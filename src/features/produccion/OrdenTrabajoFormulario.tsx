@@ -1,10 +1,16 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Eye, FileText, X } from "lucide-react";
 import Button from "@/components/ui/Button";
 import type { PedidoDetalleVista, SnapshotValor } from "@/features/comercial/comercial.types";
 import PdfPreviewModal from "@/features/productos/PDFPreViewModal";
 import type { PedidoHabilitadoConDetalles } from "./ordenes-trabajo-api";
 import { ordenesTrabajoApi } from "./ordenes-trabajo-api";
+import { useActualizarParametrosOT, useParametrosOT } from "./ordenes-trabajo.hooks";
+import type {
+  ParametrosExtrusionOT,
+  ParametrosFlexografiaOT,
+  ParametrosConfeccionOT,
+} from "./ordenes-trabajo-api";
 
 type DatosRevisionOT = Record<string, string | boolean>;
 
@@ -20,6 +26,8 @@ type Props = {
   pedido: PedidoHabilitadoConDetalles;
   line: PedidoDetalleVista;
   onClose: () => void;
+  modo?: "revision" | "edicion";
+  ordenProduccionId?: number;
 };
 
 type FieldDefinition = {
@@ -244,18 +252,67 @@ function Section({ title, description, fields, values, onChange }: SectionDefini
   );
 }
 
-export default function OrdenTrabajoFormulario({ pedido, line, onClose }: Props) {
+
+const textoOT = (value: string | boolean | undefined): string =>
+  value === undefined || value === null ? "" : String(value);
+
+const listaColoresOT = (value: string | boolean | undefined): string[] => {
+  if (typeof value !== "string" || !value.trim()) return [];
+
+  return value
+    .split(",")
+    .map((color) => color.trim())
+    .filter(Boolean);
+};
+
+export default function OrdenTrabajoFormulario({
+  pedido,
+  line,
+  onClose,
+  modo = "revision",
+  ordenProduccionId,
+}: Props) {
+  const esModoEdicion = modo === "edicion";
+
+  const {
+    data: parametrosOT,
+    isLoading: cargandoParametros,
+    isError: errorParametros,
+    error: detalleErrorParametros,
+  } = useParametrosOT(
+    esModoEdicion ? (ordenProduccionId ?? null) : null,
+  );
+  const actualizarParametros = useActualizarParametrosOT();
+
   const initialValues = useMemo(() => buildInitialValues(line), [line]);
   const [values, setValues] = useState<DatosRevisionOT>(initialValues);
   const [observaciones, setObservaciones] = useState("");
   const [previewPdf, setPreviewPdf] = useState<Blob | null>(null);
   const [error, setError] = useState("");
+  const [guardadoExitoso, setGuardadoExitoso] = useState(false);
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [generandoOT, setGenerandoOT] = useState(false);
+
+  // Los parámetros planificados de la OT se mantienen separados
+  // de la especificación técnica original utilizada para el PDF.
+  const [parametrosExtrusion, setParametrosExtrusion] =
+    useState<ParametrosExtrusionOT | null>(null);
+  const [parametrosFlexografia, setParametrosFlexografia] =
+    useState<ParametrosFlexografiaOT | null>(null);
+  const [parametrosConfeccion, setParametrosConfeccion] =
+    useState<ParametrosConfeccionOT | null>(null);
+
+  useEffect(() => {
+    if (!esModoEdicion || !parametrosOT) return;
+
+    setParametrosExtrusion(parametrosOT.extrusion);
+    setParametrosFlexografia(parametrosOT.flexografia);
+    setParametrosConfeccion(parametrosOT.confeccion);
+  }, [esModoEdicion, parametrosOT]);
 
   const snapshot = line.especificacion_snapshot;
   const isBag = Boolean(snapshot?.especificacion_bolsa);
   const isRoll = Boolean(snapshot?.especificacion_bobina);
-  const isPrinted = values.impresion === true;
   const showFlexografia = values.impresion !== false;
   const productName = line.producto_version?.nombre || snapshot?.nombre || `Producto #${line.id}`;
   const productCode = line.producto_version?.codigo || snapshot?.codigo || `DET-${line.id}`;
@@ -274,6 +331,57 @@ export default function OrdenTrabajoFormulario({ pedido, line, onClose }: Props)
     });
   };
 
+  const handleExtrusionChange = (
+    field: keyof ParametrosExtrusionOT,
+    value: string | boolean | null,
+  ) => {
+    setParametrosExtrusion((current) =>
+      current ? { ...current, [field]: value } : current,
+    );
+  };
+
+  const handleSaveExtrusion = async () => {
+    if (!ordenProduccionId || !parametrosExtrusion) return;
+
+    try {
+      setError("");
+      setGuardadoExitoso(false);
+
+      await actualizarParametros.mutateAsync({
+        ordenId: ordenProduccionId,
+        datos: {
+          area: "extrusion",
+          parametros: {
+            material: parametrosExtrusion.material,
+            ancho_extrusion: parametrosExtrusion.ancho_extrusion || null,
+            micraje: parametrosExtrusion.micraje || null,
+            metros: parametrosExtrusion.metros || null,
+            tratado: parametrosExtrusion.tratado,
+            refilado: parametrosExtrusion.refilado,
+            laminado: parametrosExtrusion.laminado,
+            medio: parametrosExtrusion.medio,
+            fuelle: parametrosExtrusion.fuelle,
+            fuelle_izquierdo: parametrosExtrusion.fuelle_izquierdo || null,
+            fuelle_derecho: parametrosExtrusion.fuelle_derecho || null,
+            fuelle_superior: parametrosExtrusion.fuelle_superior || null,
+            fuelle_inferior: parametrosExtrusion.fuelle_inferior || null,
+            configuracion_pelicula: parametrosExtrusion.configuracion_pelicula,
+            diametro_nucleo: parametrosExtrusion.diametro_nucleo || null,
+            tipo_nucleo: parametrosExtrusion.tipo_nucleo,
+          },
+          observacion: observaciones,
+        },
+      });
+
+      setGuardadoExitoso(true);
+    } catch (saveError) {
+      setError(
+        saveError instanceof Error
+          ? saveError.message
+          : "No se pudieron guardar los parámetros de Extrusión.",
+      );
+    }
+  };
   const handlePreview = async () => {
     try {
       setError("");
@@ -291,6 +399,141 @@ export default function OrdenTrabajoFormulario({ pedido, line, onClose }: Props)
     }
   };
 
+  const handleCrearOT = async () => {
+    try {
+      setError("");
+      setGuardadoExitoso(false);
+      setGenerandoOT(true);
+
+      // 1. Crear la OT desde el detalle del pedido.
+      const respuesta = await ordenesTrabajoApi.crearDesdePedido(
+        line.id,
+        observaciones,
+      );
+
+      const ordenId = respuesta.orden_produccion_id;
+      if (!ordenId) {
+        throw new Error(
+          respuesta.mensaje || "El servidor no devolvió el identificador de la OT.",
+        );
+      }
+
+      // 2. El backend crea los parámetros iniciales según la ruta del producto.
+      const parametrosIniciales =
+        await ordenesTrabajoApi.obtenerParametrosOT(ordenId);
+
+      // 3. Guardar los valores revisados de Extrusión sin tocar las relaciones
+      // ni los campos que no forman parte de esta revisión.
+      if (parametrosIniciales.extrusion) {
+        await ordenesTrabajoApi.actualizarParametrosOT(ordenId, {
+          area: "extrusion",
+          parametros: {
+            material: textoOT(values.material),
+            ancho_extrusion: textoOT(values.ancho_requerido_extrusion) || null,
+            micraje: textoOT(values.micraje) || null,
+            metros: textoOT(values.metros) || null,
+            medio: textoOT(values.medio),
+            refilado: textoOT(values.refilado),
+            laminado: textoOT(values.laminado),
+            fuelle: typeof values.fuelle === "boolean" ? values.fuelle : null,
+            fuelle_izquierdo: textoOT(values.fuelle_izquierdo) || null,
+            fuelle_derecho: textoOT(values.fuelle_derecho) || null,
+            fuelle_superior: textoOT(values.fuelle_superior) || null,
+            fuelle_inferior: textoOT(values.fuelle_inferior) || null,
+            configuracion_pelicula: textoOT(values.configuracion_pelicula),
+            diametro_nucleo: textoOT(values.diametro_nucleo) || null,
+            tipo_nucleo: textoOT(values.tipo_nucleo),
+          },
+          observacion: observaciones,
+        });
+      }
+
+      // 4. Actualizar Flexografía solo si el backend creó sus parámetros.
+      // Se conservan las FK de artes y rodillos generadas por el backend.
+      if (parametrosIniciales.flexografia) {
+        await ordenesTrabajoApi.actualizarParametrosOT(ordenId, {
+          area: "flexografia",
+          parametros: {
+            tratamiento: textoOT(values.tratamiento_impresion),
+            colores_impresion: listaColoresOT(values.color_impresion),
+          },
+          observacion: observaciones,
+        });
+      }
+
+      // 5. Actualizar Confección únicamente cuando exista en la ruta de la OT.
+      if (parametrosIniciales.confeccion) {
+        await ordenesTrabajoApi.actualizarParametrosOT(ordenId, {
+          area: "confeccion",
+          parametros: {
+            tipo_troquel: textoOT(values.tipo_troquel),
+            tipo_sello: textoOT(values.tipo_sello),
+            ancho_confeccion: textoOT(values.ancho_doblado) || null,
+            largo_confeccion: textoOT(values.largo_doblado) || null,
+          },
+          observacion: observaciones,
+        });
+      }
+
+      onClose();
+    } catch (saveError) {
+      setError(
+        saveError instanceof Error
+          ? saveError.message
+          : "No se pudo generar la orden de trabajo.",
+      );
+    } finally {
+      setGenerandoOT(false);
+    }
+  };
+
+  if (esModoEdicion && !ordenProduccionId) {
+    return (
+      <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4">
+        <div className="rounded-xl bg-background p-6">
+          <p className="text-sm text-destructive">
+            No se recibió el identificador de la orden de producción.
+          </p>
+          <div className="mt-4">
+            <Button variant="outline" onClick={onClose}>
+              Cerrar
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (esModoEdicion && cargandoParametros) {
+    return (
+      <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4">
+        <div className="rounded-xl bg-background p-6">
+          Cargando parámetros de la orden de producción...
+        </div>
+      </div>
+    );
+  }
+
+  if (esModoEdicion && errorParametros) {
+    return (
+      <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4">
+        <div className="max-w-md rounded-xl bg-background p-6">
+          <p className="text-sm text-destructive">
+            No se pudieron cargar los parámetros de la OT.
+            {detalleErrorParametros instanceof Error
+              ? ` ${detalleErrorParametros.message}`
+              : ""}
+          </p>
+          <div className="mt-4">
+            <Button variant="outline" onClick={onClose}>
+              Cerrar
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <>
       <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-3 sm:p-6">
@@ -299,7 +542,7 @@ export default function OrdenTrabajoFormulario({ pedido, line, onClose }: Props)
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <FileText className="h-5 w-5 text-primary" />
-                <h2 className="font-semibold">Revisión técnica de fabricación</h2>
+                <h2 className="font-semibold">{esModoEdicion ? "Edición de parámetros de fabricación" : "Revisión técnica de fabricación"}</h2>
               </div>
               <p className="mt-1 truncate text-sm text-muted-foreground">{pedido.pedido.numero} · {productName} · {productCode}</p>
             </div>
@@ -307,6 +550,18 @@ export default function OrdenTrabajoFormulario({ pedido, line, onClose }: Props)
           </header>
 
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
+            {esModoEdicion && (
+              <section className="rounded-xl border border-primary/20 bg-primary/5 p-4">
+                <h3 className="font-semibold">Parámetros de la OT cargados</h3>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Orden: {parametrosOT?.numero ?? ordenProduccionId} · Estado: {parametrosOT?.estado ?? "No disponible"}
+                </p>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Extrusión: {parametrosExtrusion ? "Disponible" : "No configurada"} · Flexografía: {parametrosFlexografia ? "Disponible" : "No configurada"} · Confección: {parametrosConfeccion ? "Disponible" : "No configurada"}
+                </p>
+              </section>
+            )}
+
             <div className="grid gap-3 rounded-xl bg-muted/40 p-4 sm:grid-cols-4">
               <Info label="Cliente" value={pedido.pedido.cliente_nombre || pedido.pedido.cliente_alias || "No disponible"} />
               <Info label="Cantidad" value={`${line.cantidad} ${line.unidad_comercial || ""}`} />
@@ -314,17 +569,99 @@ export default function OrdenTrabajoFormulario({ pedido, line, onClose }: Props)
               <Info label="Entrega comprometida" value={line.fecha_entrega_comprometida ? new Date(line.fecha_entrega_comprometida).toLocaleDateString("es-BO") : "No registrada"} />
             </div>
 
-            <Section title="Extrusión" description="Revisa los parámetros de material y dimensiones requeridas para extrusión." fields={extrusionFields} values={values} onChange={handleChange} />
-            {showFlexografia && (
-              <Section
-                title="Flexografía"
-                description="Parámetros de impresión. Revisa o completa los datos cuando corresponda."
-                fields={flexografiaFields}
-                values={values}
-                onChange={handleChange}
-              />
+            {esModoEdicion ? (
+              parametrosExtrusion ? (
+                <section className="space-y-4 rounded-xl border border-border p-4">
+                  <div>
+                    <h3 className="font-semibold text-foreground">Parámetros planificados · Extrusión</h3>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Estos valores pertenecen a la OT y no modifican la especificación técnica original.
+                    </p>
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {([
+                      ["material", "Material", "text"],
+                      ["ancho_extrusion", "Ancho de extrusión", "number"],
+                      ["micraje", "Micraje", "number"],
+                      ["metros", "Metros", "number"],
+                      ["tratado", "Tratado", "text"],
+                      ["refilado", "Refilado", "text"],
+                      ["laminado", "Laminado", "text"],
+                      ["medio", "Medio", "text"],
+                      ["fuelle_izquierdo", "Fuelle izquierdo", "number"],
+                      ["fuelle_derecho", "Fuelle derecho", "number"],
+                      ["fuelle_superior", "Fuelle superior", "number"],
+                      ["fuelle_inferior", "Fuelle inferior", "number"],
+                      ["configuracion_pelicula", "Configuración de película", "text"],
+                      ["diametro_nucleo", "Diámetro del núcleo", "number"],
+                      ["tipo_nucleo", "Tipo de núcleo", "text"],
+                    ] as const).map(([key, label, type]) => (
+                      <label key={key} className="block min-w-0 space-y-1.5 text-sm">
+                        <span className="font-medium text-foreground">{label}</span>
+                        <input
+                          type={type}
+                          step={type === "number" ? "any" : undefined}
+                          value={String(parametrosExtrusion[key] ?? "")}
+                          onChange={(event) => handleExtrusionChange(key, event.target.value)}
+                          className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                    ))}
+
+                    <label className="block min-w-0 space-y-1.5 text-sm">
+                      <span className="font-medium text-foreground">¿Tiene fuelle?</span>
+                      <select
+                        value={
+                          parametrosExtrusion.fuelle === true
+                            ? "true"
+                            : parametrosExtrusion.fuelle === false
+                              ? "false"
+                              : ""
+                        }
+                        onChange={(event) =>
+                          handleExtrusionChange(
+                            "fuelle",
+                            event.target.value === ""
+                              ? null
+                              : event.target.value === "true",
+                          )
+                        }
+                        className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm"
+                      >
+                        <option value="">Sin información</option>
+                        <option value="true">Sí</option>
+                        <option value="false">No</option>
+                      </select>
+                    </label>
+                  </div>
+
+                  <div className="rounded-lg border border-dashed border-border p-3 text-xs text-muted-foreground">
+                    El rodillo de Extrusión se incorporará mediante un selector conectado al catálogo RodilloExtrusion.
+                    No se permite editarlo como texto ni introducir manualmente su ID.
+                  </div>
+
+                </section>
+              ) : (
+                <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+                  Esta OT no tiene parámetros planificados de Extrusión.
+                </p>
+              )
+            ) : (
+              <>
+                <Section title="Extrusión" description="Revisa los parámetros de material y dimensiones requeridas para extrusión." fields={extrusionFields} values={values} onChange={handleChange} />
+                {showFlexografia && (
+                  <Section
+                    title="Flexografía"
+                    description="Parámetros de impresión. Revisa o completa los datos cuando corresponda."
+                    fields={flexografiaFields}
+                    values={values}
+                    onChange={handleChange}
+                  />
+                )}
+              </>
             )}
-            {isBag && !values.fuelle && (
+            {!esModoEdicion && isBag && !values.fuelle && (
               Number(values.ancho_doblado) !== Number(values.ancho_desdoblado) ||
               Number(values.largo_doblado) !== Number(values.largo_desdoblado)
             ) && (
@@ -332,21 +669,59 @@ export default function OrdenTrabajoFormulario({ pedido, line, onClose }: Props)
                   Las dimensiones dobladas no coinciden con las desdobladas aunque el producto indica que no tiene fuelle. Revisa estos valores antes de generar el PDF.
                 </div>
               )}
-            {isBag && <Section title="Confección · Bolsa" description="Dimensiones y acabados de confección." fields={bolsaFields} values={values} onChange={handleChange} />}
-            {isRoll && <Section title="Bobina" description="Dimensiones y configuración de la bobina." fields={bobinaFields} values={values} onChange={handleChange} />}
+            {!esModoEdicion && isBag && <Section title="Confección · Bolsa" description="Dimensiones y acabados de confección." fields={bolsaFields} values={values} onChange={handleChange} />}
+            {!esModoEdicion && isRoll && <Section title="Bobina" description="Dimensiones y configuración de la bobina." fields={bobinaFields} values={values} onChange={handleChange} />}
 
             <section className="space-y-2 rounded-xl border border-border p-4">
-              <label htmlFor="observaciones-jp" className="block text-sm font-semibold">Observaciones del Jefe de Producción</label>
+              <label htmlFor="observaciones-jp" className="block text-sm font-semibold">{esModoEdicion ? "Observación del cambio (para el historial)" : "Observaciones del Jefe de Producción"}</label>
               <textarea id="observaciones-jp" value={observaciones} onChange={(event) => setObservaciones(event.target.value)} rows={3} maxLength={2000} placeholder="Indicaciones adicionales para fabricación…" className="w-full rounded-md border border-border bg-background p-3 text-sm outline-none focus:border-primary" />
             </section>
 
             {error && <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
-            <p className="text-xs text-muted-foreground">Los cambios realizados aquí se utilizan para generar el PDF de revisión. No modifican la especificación original del cliente.</p>
+            {guardadoExitoso && esModoEdicion && (
+              <p role="status" className="rounded-md border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-800">
+                Los parámetros de Extrusión se guardaron correctamente.
+              </p>
+            )}
+            <p className="text-xs text-muted-foreground">
+              {esModoEdicion
+                ? "Los parámetros planificados de la OT son independientes de la especificación técnica original del cliente."
+                : "Los cambios realizados aquí se utilizan para generar el PDF de revisión. No modifican la especificación original del cliente."}
+            </p>
           </div>
 
           <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border p-4">
-            <Button variant="outline" onClick={onClose}>Cancelar</Button>
-            <Button onClick={() => void handlePreview()} disabled={previewLoading}><Eye className="h-4 w-4" />{previewLoading ? "Generando PDF…" : "Previsualizar PDF"}</Button>
+            <Button variant="outline" onClick={onClose} disabled={generandoOT || actualizarParametros.isPending}>
+              Cancelar
+            </Button>
+
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {!esModoEdicion ? (
+                <>
+                  <Button
+                    variant="outline"
+                    onClick={() => void handlePreview()}
+                    disabled={previewLoading || generandoOT}
+                  >
+                    <Eye className="h-4 w-4" />
+                    {previewLoading ? "Generando PDF…" : "Previsualizar PDF"}
+                  </Button>
+                  <Button
+                    onClick={() => void handleCrearOT()}
+                    disabled={generandoOT || previewLoading}
+                  >
+                    {generandoOT ? "Generando OT…" : "Guardar y generar OT"}
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  onClick={() => void handleSaveExtrusion()}
+                  disabled={actualizarParametros.isPending}
+                >
+                  {actualizarParametros.isPending ? "Guardando…" : "Guardar cambios"}
+                </Button>
+              )}
+            </div>
           </footer>
         </section>
       </div>

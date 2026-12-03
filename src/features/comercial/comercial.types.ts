@@ -5,16 +5,16 @@
 //=================================
 //Tipos Generales
 //================================
-export interface PaginatedResponse<T>{
-    count: number;
-    next: string | null;
-    previous: string | null;
-    results: T[];
+export interface PaginatedResponse<T> {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: T[];
 }
 // ============================================================
 // EJECUTIVO COMERCIAL
 // ============================================================
-export interface EjecutivoComercial{
+export interface EjecutivoComercial {
   id: number;
   username: string;
   first_name: string;
@@ -90,86 +90,86 @@ export interface DashboardComercialData {
 export type TipoPersona = "natural" | "juridica";
 
 export type EstadoCuenta =
-    | "prospecto"
-    | "cliente"
-    | "inactivo";
+  | "prospecto"
+  | "cliente"
+  | "inactivo";
 
-export type TipoRelacion = 
-    | "cliente"
-    | "proveedor"
-    | "ambos";
+export type TipoRelacion =
+  | "cliente"
+  | "proveedor"
+  | "ambos";
 
 export type DocumentoIdentidad =
-    | "ci"
-    | "nit"
-    | "ruce"
-    | "otro";
+  | "ci"
+  | "nit"
+  | "ruce"
+  | "otro";
 
 export type EtapaCRM = "contacto" | "lead" | "oportunidad" | "cliente" | "";
 
 export interface CuentaComercial {
-    id: number;
-    usuario: number | null;
-    ejecutivo_asignado: number | null; 
-    ejecutivo_nombre: string | null; 
+  id: number;
+  usuario: number | null;
+  ejecutivo_asignado: number | null;
+  ejecutivo_nombre: string | null;
 
-    nombres: string;
-    apellido_paterno: string;
-    apellido_materno: string;
+  nombres: string;
+  apellido_paterno: string;
+  apellido_materno: string;
 
-    tipo_persona: TipoPersona;
-    razon_social: string
-    nombre_comercial: string;
-    alias: string;
-    etapa_crm: EtapaCRM;
+  tipo_persona: TipoPersona;
+  razon_social: string
+  nombre_comercial: string;
+  alias: string;
+  etapa_crm: EtapaCRM;
 
-    codigo_cliente: number | null;
-    documento_identidad: DocumentoIdentidad | null;
-    numero_documento: string;
+  codigo_cliente: number | null;
+  documento_identidad: DocumentoIdentidad | null;
+  numero_documento: string;
 
-    telefono: string;
-    correo: string;
-    direccion: string;
+  telefono: string;
+  correo: string;
+  direccion: string;
 
-    estado: EstadoCuenta;
-    tipo_relacion: TipoRelacion | null;
+  estado: EstadoCuenta;
+  tipo_relacion: TipoRelacion | null;
 
-    fecha_alta: string;
-    
-    created_at: string;
-    updated_at: string;
-    contacto_principal: ContactoComercial | null;
-    contactos: ContactoComercial[];
-    contactos_count: number;
+  fecha_alta: string;
+
+  created_at: string;
+  updated_at: string;
+  contacto_principal: ContactoComercial | null;
+  contactos: ContactoComercial[];
+  contactos_count: number;
 
 }
 
 export interface CuentaComercialCreate {
-    usuario?: number | null;
-    ejecutivo_asignado?: number | null;
+  usuario?: number | null;
+  ejecutivo_asignado?: number | null;
 
-    nombres?: string;
-    apellido_paterno?: string;
-    apellido_materno?: string;
+  nombres?: string;
+  apellido_paterno?: string;
+  apellido_materno?: string;
 
-    tipo_persona: TipoPersona;
-    razon_social?: string;
-    nombre_comercial?: string;
-    alias?: string;
-    etapa_crm?: EtapaCRM;
+  tipo_persona: TipoPersona;
+  razon_social?: string;
+  nombre_comercial?: string;
+  alias?: string;
+  etapa_crm?: EtapaCRM;
 
-    documento_identidad?: DocumentoIdentidad | null;
-    numero_documento?: string | null;
+  documento_identidad?: DocumentoIdentidad | null;
+  numero_documento?: string | null;
 
-    telefono?: string;
-    correo?: string;
-    direccion?: string;
+  telefono?: string;
+  correo?: string;
+  direccion?: string;
 
-    estado?: EstadoCuenta;
-    tipo_relacion?: TipoRelacion | null;
+  estado?: EstadoCuenta;
+  tipo_relacion?: TipoRelacion | null;
 
-    fecha_alta: string;
-    codigo_cliente?: number | null;
+  fecha_alta: string;
+  codigo_cliente?: number | null;
 
 }
 
@@ -364,7 +364,7 @@ export interface ProductoCotizadoEnSolicitud {
     | "precio_lista"
     | "descuento_porcentaje"
     | "precio_unitario"
-    | "precio_total"    
+    | "precio_total"
     | "precio_por_kg"
     | "unidad_comercial"
     | "peso_unitario_kg"
@@ -589,12 +589,12 @@ export type VarianteColorSolicitadaUpdate =
 // ============================================================
 // Categoria Producto 
 // ============================================================
-export type ProductType = 
+export type ProductType =
   | "bag"
   | "roll"
   | "other"
   | null;
-  
+
 // ============================================================
 // ESPECIFICACIÓN DE PRODUCTO SOLICITADO
 // ============================================================
@@ -610,7 +610,7 @@ export type MaterialProducto =
   | "BOPP"
   | "OTRO";
 
-export type Opacidad = 
+export type Opacidad =
   | "alta"
   | "media"
   | "baja";
@@ -623,16 +623,16 @@ export type CaraImpresion =
   | "una_cara"
   | "dos_caras";
 
-export type TratamientoImpresion = 
+export type TratamientoImpresion =
   | "solido"
   | "degradado"
   | "trameado";
-  
+
 export type PosicionImpresion =
   | "centrada"
   | "personalizada";
 
-export type TratamientoAcabadoEspecial = 
+export type TratamientoAcabadoEspecial =
   | "film_aromatizado"
   | "oxobiodegradable"
   | "perforada"
@@ -640,7 +640,7 @@ export type TratamientoAcabadoEspecial =
   | "antideslizante"
   | "proteccion_uv";
 
-  export interface CamposImpresionPorCara {
+export interface CamposImpresionPorCara {
   tipo_impresion_cara_a: TipoImpresion | null;
   tipo_impresion_cara_b: TipoImpresion | null;
   numero_rodillo_cara_a: number | null;
@@ -1028,7 +1028,7 @@ export type MotivoRechazoCotizacion =
   | "cancelacion_cliente"
   | "otro";
 
-export type TipoComunicacion = 
+export type TipoComunicacion =
   | "llamada"
   | "correo"
   | "mensaje"
@@ -1255,8 +1255,8 @@ export interface CotizacionVersion {
   observaciones_comerciales: string;
   created_at: string;
   updated_at: string;
-  detalles?:Array<
-  Pick<CotizacionDetalle, "id" | "precio_por_kg" | "peso_unitario_kg">
+  detalles?: Array<
+    Pick<CotizacionDetalle, "id" | "precio_por_kg" | "peso_unitario_kg">
   >;
 }
 
@@ -1466,6 +1466,9 @@ export interface PedidoDetalleVista {
   estado_revision_tecnica: EstadoEvaluacionTecnica | null;
   observacion_tecnica: string;
   produccion_asociada: boolean;
+  orden_produccion_id: number | null;
+  orden_produccion_numero: string | null;
+  orden_produccion_estado: string | null;
   producto_version: {
     id: number;
     numero_version: number;
@@ -1591,7 +1594,7 @@ export type PedidoUpdate =
 export interface PedidoDetalle {
   id: number;
   pedido: number;
-  especificacion_producto_solicitado_version: number| null;
+  especificacion_producto_solicitado_version: number | null;
   producto_version: number | null;
   cantidad: string;
   precio_unitario: string;

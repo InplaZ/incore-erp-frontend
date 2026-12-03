@@ -1,5 +1,10 @@
+
 import { api } from "@/api/api.config";
-import type { PaginatedResponse, Pedido, PedidoConDetalles } from "@/features/comercial/comercial.types";
+import type {
+  PaginatedResponse,
+  Pedido,
+  PedidoConDetalles,
+} from "@/features/comercial/comercial.types";
 
 export interface PedidoHabilitadoConDetalles {
   pedido: Pedido;
@@ -14,16 +19,133 @@ export interface CrearOrdenProduccionDesdePedidoResponse {
   pedido_detalle?: number;
 }
 
+// ============================================================
+// PARÁMETROS PLANIFICADOS DE OT
+// ============================================================
+
+export type AreaParametroOT = "extrusion" | "flexografia" | "confeccion";
+
+export interface ParametrosExtrusionOT {
+  id: number;
+  orden_produccion: number;
+  material: string;
+  ancho_extrusion: string | null;
+  micraje: string | null;
+  metros: string | null;
+  rodillo: number | null;
+  tratado: string;
+  refilado: string;
+  laminado: string;
+  medio: string;
+  fuelle: boolean | null;
+  fuelle_izquierdo: string | null;
+  fuelle_derecho: string | null;
+  fuelle_superior: string | null;
+  fuelle_inferior: string | null;
+  configuracion_pelicula: string;
+  diametro_nucleo: string | null;
+  tipo_nucleo: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ParametrosFlexografiaOT {
+  id: number;
+  orden_produccion: number;
+  arte_a: number | null;
+  arte_b: number | null;
+  colores_impresion: string[];
+  tratamiento: string;
+  rodillo_cara_a: number | null;
+  rodillo_cara_b: number | null;
+  tesa: string;
+  espesor_tesa: string | null;
+  pintura: number | null;
+  alcohol: number | null;
+  solvente: number | null;
+  acetato: number | null;
+  espesor_cliche: string | null;
+  pz: string | null;
+  lpi: string | null;
+  bcm: string | null;
+  aplicacion_placa: string;
+  viscosidad: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ParametrosConfeccionOT {
+  id: number;
+  orden_produccion: number;
+  tipo_troquel: string;
+  tipo_sello: string;
+  ancho_confeccion: string | null;
+  largo_confeccion: string | null;
+  asa: string;
+  numero_troquel: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ParametrosOTResponse {
+  orden_produccion_id: number;
+  numero: string;
+  estado: string;
+  extrusion: ParametrosExtrusionOT | null;
+  flexografia: ParametrosFlexografiaOT | null;
+  confeccion: ParametrosConfeccionOT | null;
+}
+
+export interface HistorialCambioParametroOT {
+  id: number;
+  orden_produccion: number;
+  area: AreaParametroOT;
+  campo: string;
+  valor_anterior: unknown;
+  valor_nuevo: unknown;
+  usuario: number;
+  observacion: string;
+  fecha: string;
+}
+
+export interface HistorialParametrosOTResponse {
+  orden_produccion_id: number;
+  numero: string;
+  total_cambios: number;
+  historial: HistorialCambioParametroOT[];
+}
+
+export interface ActualizarParametrosOTRequest {
+  area: AreaParametroOT;
+  parametros: Record<string, unknown>;
+  observacion?: string;
+}
+
+export interface ActualizarParametrosOTResponse {
+  exito: boolean;
+  mensaje: string;
+  parametros:
+    | ParametrosExtrusionOT
+    | ParametrosFlexografiaOT
+    | ParametrosConfeccionOT;
+  cambios: number;
+}
+
 export const ordenesTrabajoApi = {
   pedidosHabilitados: async (): Promise<PedidoHabilitadoConDetalles[]> => {
     const response = await api.get<PaginatedResponse<Pedido>>(
       "/comercial/pedidos/",
       { params: { estado: "habilitado_produccion", page_size: 100 } },
     );
-    return Promise.all(response.results.map(async (pedido) => ({
-      pedido,
-      detalle: await api.get<PedidoConDetalles>(`/comercial/pedidos/${pedido.id}/con_detalles/`),
-    })));
+
+    return Promise.all(
+      response.results.map(async (pedido) => ({
+        pedido,
+        detalle: await api.get<PedidoConDetalles>(
+          `/comercial/pedidos/${pedido.id}/con_detalles/`,
+        ),
+      })),
+    );
   },
 
   previsualizarRequerimiento: (
@@ -37,9 +159,36 @@ export const ordenesTrabajoApi = {
       { config: { responseType: "blob" } },
     ),
 
-  crearDesdePedido: (pedidoDetalleId: number, observaciones = ""): Promise<CrearOrdenProduccionDesdePedidoResponse> =>
+  crearDesdePedido: (
+    pedidoDetalleId: number,
+    observaciones = "",
+  ): Promise<CrearOrdenProduccionDesdePedidoResponse> =>
     api.post<CrearOrdenProduccionDesdePedidoResponse>(
       "/produccion/ordenes-produccion/crear-desde-pedido/",
       { pedido_detalle_id: pedidoDetalleId, observaciones },
+    ),
+
+  // Consultar parámetros planificados de una OT.
+  obtenerParametrosOT: (ordenId: number): Promise<ParametrosOTResponse> =>
+    api.get<ParametrosOTResponse>(
+      `/produccion/ordenes-produccion/${ordenId}/parametros-ot/`,
+    ),
+
+  // Actualizar parámetros de un área.
+  actualizarParametrosOT: (
+    ordenId: number,
+    datos: ActualizarParametrosOTRequest,
+  ): Promise<ActualizarParametrosOTResponse> =>
+    api.patch<ActualizarParametrosOTResponse>(
+      `/produccion/ordenes-produccion/${ordenId}/actualizar-parametros-ot/`,
+      datos,
+    ),
+
+  // Consultar historial de modificaciones.
+  obtenerHistorialParametrosOT: (
+    ordenId: number,
+  ): Promise<HistorialParametrosOTResponse> =>
+    api.get<HistorialParametrosOTResponse>(
+      `/produccion/ordenes-produccion/${ordenId}/historial-parametros/`,
     ),
 };

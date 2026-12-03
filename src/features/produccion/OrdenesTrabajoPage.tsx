@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ClipboardList,
   Eye,
+  Pencil,
   RefreshCw,
   Search,
 } from "lucide-react";
@@ -111,6 +112,7 @@ export default function OrdenesTrabajoPage() {
   } = usePedidosHabilitadosParaOT();
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<PedidoProducto | null>(null);
+  const [selectedMode, setSelectedMode] = useState<"revision" | "edicion">("revision");
   const pending = useMemo(
     () =>
       orders.flatMap((item) =>
@@ -157,7 +159,11 @@ export default function OrdenesTrabajoPage() {
   const openPreview = (
     pedido: PedidoHabilitadoConDetalles,
     line: PedidoDetalleVista,
-  ) => setSelected({ pedido, line });
+    mode: "revision" | "edicion" = "revision",
+  ) => {
+    setSelectedMode(mode);
+    setSelected({ pedido, line });
+  };
 
   if (!canManage) {
     return (
@@ -373,10 +379,22 @@ export default function OrdenesTrabajoPage() {
                           {line.cantidad} {line.unidad_comercial}
                         </p>
                       </div>
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-1 text-xs font-medium text-emerald-800">
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        OT generada
-                      </span>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-1 text-xs font-medium text-emerald-800">
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          OT generada
+                        </span>
+                        {line.orden_produccion_id ? (
+                          <Button
+                            variant="outline"
+                            onClick={() => openPreview(pedido, line, "edicion")}
+                            className="w-full sm:w-auto"
+                          >
+                            <Pencil className="h-4 w-4" />
+                            Editar parámetros
+                          </Button>
+                        ) : null}
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -391,6 +409,12 @@ export default function OrdenesTrabajoPage() {
           pedido={selected.pedido}
           line={selected.line}
           onClose={closePreview}
+          modo={selectedMode}
+          ordenProduccionId={
+            selectedMode === "edicion" || "revision"
+              ? selected.line.orden_produccion_id ?? undefined
+              : undefined
+          }
         />
       )}
     </main>
