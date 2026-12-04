@@ -74,6 +74,7 @@ export interface ParametrosFlexografiaOT {
   arte_a: number | null;
   arte_b: number | null;
   colores_impresion: string[];
+  cantidad_colores: number;
   tratamiento: string;
   fecha: string | null;
   observaciones: string;

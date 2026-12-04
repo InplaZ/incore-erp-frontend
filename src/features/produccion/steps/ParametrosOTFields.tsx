@@ -24,6 +24,8 @@ function Field({
   onChange,
   type = "text",
   suffix,
+  min,
+  step,
   children,
 }: {
   label: string;
@@ -31,6 +33,8 @@ function Field({
   onChange?: (v: string) => void;
   type?: string;
   suffix?: string;
+  min?: number;
+  step?: number | "any";
   children?: ReactNode;
 }) {
   return (
@@ -40,7 +44,8 @@ function Field({
         <span className="flex h-10 items-center rounded-md border border-border bg-background focus-within:border-primary">
           <input
             type={type}
-            step={type === "number" ? "any" : undefined}
+            step={type === "number" ? step ?? "any" : undefined}
+            min={type === "number" ? min : undefined}
             value={value ?? ""}
             onChange={(e) => onChange?.(e.target.value)}
             className="h-full min-w-0 flex-1 rounded-md bg-transparent px-3 outline-none"
@@ -204,9 +209,18 @@ export function ExtrusionOTFields({
 
       {/* Columna 2: tratamientos y procesos */}
       <Column>
-        <Field
+        <SelectField
           label="Tratado"
           value={value.tratado}
+          options={[
+            ...(value.tratado &&
+            !["1 CARA", "2 CARAS", "NO"].includes(value.tratado)
+              ? [{ value: value.tratado, label: `${value.tratado} (histórico)` }]
+              : []),
+            { value: "1 CARA", label: "1 CARA" },
+            { value: "2 CARAS", label: "2 CARAS" },
+            { value: "NO", label: "NO" },
+          ]}
           onChange={(v) => text("tratado", v)}
         />
         <Field
@@ -369,6 +383,16 @@ export function FlexografiaOTFields({
                   .map((color) => color.trim())
                   .filter(Boolean)
               )
+            }
+          />
+          <Field
+            label="Cantidad de colores"
+            value={value.cantidad_colores}
+            type="number"
+            min={0}
+            step={1}
+            onChange={(v) =>
+              onChange("cantidad_colores", Math.max(0, Math.trunc(Number(v) || 0)))
             }
           />
         </Column>

@@ -226,6 +226,13 @@ const listaColoresOT = (value: string | boolean | undefined): string[] => {
     .filter(Boolean);
 };
 
+const contarColoresUnicosOT = (colores: string[]): number =>
+  new Set(
+    colores
+      .map((color) => color.trim().toLowerCase())
+      .filter(Boolean),
+  ).size;
+
 function crearParametrosInicialesRevision(values: DatosRevisionOT) {
   return {
     extrusion: {
@@ -247,6 +254,7 @@ function crearParametrosInicialesRevision(values: DatosRevisionOT) {
     flexografia: {
       id: 0, orden_produccion: 0, arte_a: null, arte_b: null,
       colores_impresion: listaColoresOT(values.color_impresion),
+      cantidad_colores: contarColoresUnicosOT(listaColoresOT(values.color_impresion)),
       tratamiento: textoOT(values.tratamiento_impresion), fecha: null, observaciones: "",
       rodillo_cara_a: null, rodillo_cara_b: null, tesa: "", tesa_catalogo: null,
       espesor_tesa: null, pintura: null, alcohol: null, solvente: null, acetato: null,
@@ -291,7 +299,7 @@ export default function OrdenTrabajoFormulario({
   const [previewLoading, setPreviewLoading] = useState(false);
   const [generandoOT, setGenerandoOT] = useState(false);
   const [guardandoBorrador, setGuardandoBorrador] = useState(false);
-  const [cargandoBorrador, setCargandoBorrador] = useState(false);
+  const [cargandoBorrador, setCargandoBorrador] = useState(!esModoEdicion);
   const [fechaGuardadoBorrador, setFechaGuardadoBorrador] = useState<string | null>(null);
   const [currentStep, setCurrentStep] = useState(0);
 
@@ -301,6 +309,7 @@ export default function OrdenTrabajoFormulario({
     useState<ParametrosExtrusionOT | null>(null);
   const [parametrosFlexografia, setParametrosFlexografia] =
     useState<ParametrosFlexografiaOT | null>(null);
+  const [cantidadColoresManual, setCantidadColoresManual] = useState(false);
   const [parametrosConfeccion, setParametrosConfeccion] =
     useState<ParametrosConfeccionOT | null>(null);
 
@@ -309,6 +318,7 @@ export default function OrdenTrabajoFormulario({
 
     setParametrosExtrusion(parametrosOT.extrusion);
     setParametrosFlexografia(parametrosOT.flexografia);
+    setCantidadColoresManual(true);
     setParametrosConfeccion(parametrosOT.confeccion);
   }, [esModoEdicion, parametrosOT]);
 
@@ -317,6 +327,7 @@ export default function OrdenTrabajoFormulario({
     const iniciales = crearParametrosInicialesRevision(initialValues);
     setParametrosExtrusion(iniciales.extrusion);
     setParametrosFlexografia(iniciales.flexografia);
+    setCantidadColoresManual(false);
     setParametrosConfeccion(iniciales.confeccion);
   }, [esModoEdicion, initialValues]);
 
@@ -333,6 +344,9 @@ export default function OrdenTrabajoFormulario({
         if (datos.__parametros_ot) {
           setParametrosExtrusion(datos.__parametros_ot.extrusion ?? null);
           setParametrosFlexografia(datos.__parametros_ot.flexografia ?? null);
+          setCantidadColoresManual(
+            Boolean(datos.__parametros_ot.cantidad_colores_manual),
+          );
           setParametrosConfeccion(datos.__parametros_ot.confeccion ?? null);
         }
         setObservaciones(borrador.observaciones || "");
@@ -409,6 +423,35 @@ export default function OrdenTrabajoFormulario({
     );
   };
 
+  const handleFlexografiaChange = (
+    field: keyof ParametrosFlexografiaOT,
+    value: string | number | boolean | string[] | null,
+  ) => {
+    if (field === "cantidad_colores") {
+      setCantidadColoresManual(true);
+      setParametrosFlexografia((current) =>
+        current
+          ? {
+              ...current,
+              cantidad_colores: Math.max(0, Math.trunc(Number(value) || 0)),
+            }
+          : current,
+      );
+      return;
+    }
+
+    setParametrosFlexografia((current) => {
+      if (!current) return current;
+      const actualizado = { ...current, [field]: value } as ParametrosFlexografiaOT;
+      if (field === "colores_impresion" && !cantidadColoresManual) {
+        actualizado.cantidad_colores = contarColoresUnicosOT(
+          Array.isArray(value) ? value : [],
+        );
+      }
+      return actualizado;
+    });
+  };
+
   const handleSaveArea = async (area: "extrusion" | "flexografia" | "confeccion") => {
     if (!ordenProduccionId) return;
     const parametros = area === "extrusion" ? parametrosExtrusion : area === "flexografia" ? parametrosFlexografia : parametrosConfeccion;
@@ -431,7 +474,12 @@ export default function OrdenTrabajoFormulario({
       setGuardandoBorrador(true);
       const respuesta = await ordenesTrabajoApi.guardarBorradorRevision(line.id, {
         ...values,
-        __parametros_ot: { extrusion: parametrosExtrusion, flexografia: parametrosFlexografia, confeccion: parametrosConfeccion },
+        __parametros_ot: {
+          extrusion: parametrosExtrusion,
+          flexografia: parametrosFlexografia,
+          confeccion: parametrosConfeccion,
+          cantidad_colores_manual: cantidadColoresManual,
+        },
       }, observaciones);
       setFechaGuardadoBorrador(respuesta.actualizado_en);
       setGuardadoExitoso(true);
@@ -445,10 +493,25 @@ export default function OrdenTrabajoFormulario({
   const handlePreview = async () => {
     try {
       setError("");
+      setPreviewPdf(null);
       setPreviewLoading(true);
+      const datosRevisionPdf = {
+        ...values,
+        __parametros_ot: {
+          extrusion: parametrosExtrusion,
+          flexografia: parametrosFlexografia,
+          confeccion: parametrosConfeccion,
+          mostrar_flexografia: esModoEdicion
+            ? Boolean(parametrosFlexografia)
+            : showFlexografia,
+          mostrar_confeccion: esModoEdicion
+            ? Boolean(parametrosConfeccion)
+            : isBag,
+        },
+      };
       const blob = await ordenesTrabajoApi.previsualizarRequerimiento(
         line.id,
-        values,
+        datosRevisionPdf,
         observaciones,
       );
       setPreviewPdf(blob);
@@ -624,7 +687,7 @@ export default function OrdenTrabajoFormulario({
 
             {esModoEdicion && activeStep?.id === "flexografia" && parametrosFlexografia && (
               <OrdenTrabajoStepPanel stepNumber={currentStep + 1} title="Parámetros planificados · Flexografía" description="Datos de impresión, artes, rodillos y consumibles de catálogo.">
-                <FlexografiaOTFields value={parametrosFlexografia} onChange={(field, value) => setParametrosFlexografia(current => current ? ({ ...current, [field]: value } as ParametrosFlexografiaOT) : current)} />
+                <FlexografiaOTFields value={parametrosFlexografia} onChange={handleFlexografiaChange} />
               </OrdenTrabajoStepPanel>
             )}
 
@@ -640,7 +703,7 @@ export default function OrdenTrabajoFormulario({
                 title="Flexografía"
                 description="Parámetros de impresión. Revisa o completa los datos correspondientes a este proceso."
               >
-                {parametrosFlexografia ? <FlexografiaOTFields value={parametrosFlexografia} onChange={(field, value) => setParametrosFlexografia(current => current ? ({ ...current, [field]: value } as ParametrosFlexografiaOT) : current)} /> : <p className="text-sm text-muted-foreground">Cargando parámetros de Flexografía…</p>}
+                {parametrosFlexografia ? <FlexografiaOTFields value={parametrosFlexografia} onChange={handleFlexografiaChange} /> : <p className="text-sm text-muted-foreground">Cargando parámetros de Flexografía…</p>}
               </OrdenTrabajoStepPanel>
             )}
 
@@ -718,7 +781,7 @@ export default function OrdenTrabajoFormulario({
                           <ArrowLeft className="h-4 w-4" /> Anterior
                         </Button>
                       )}
-                      <Button variant="outline" onClick={() => void handlePreview()} disabled={previewLoading || generandoOT || guardandoBorrador}>
+                      <Button variant="outline" onClick={() => void handlePreview()} disabled={previewLoading || generandoOT || guardandoBorrador || cargandoBorrador}>
                         <Eye className="h-4 w-4" />
                         {previewLoading ? "Generando PDF…" : "Previsualizar PDF"}
                       </Button>
