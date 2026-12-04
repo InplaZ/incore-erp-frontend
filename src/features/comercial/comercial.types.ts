@@ -1506,6 +1506,7 @@ export interface PedidoDetalleVista {
   cantidad: number;
   unidad_comercial: string;
   peso_kg: number | null;
+  peso_unitario_kg?: string | number | null;
   precio_unitario: number;
   precio_total: number;
   fecha_entrega_comprometida: string;

@@ -14,8 +14,9 @@ import type {
   ParametrosFlexografiaOT,
   ParametrosConfeccionOT,
 } from "./ordenes-trabajo-api";
+import { ExtrusionOTFields, FlexografiaOTFields, ConfeccionOTFields } from "./steps/ParametrosOTFields";
 
-type DatosRevisionOT = Record<string, string | boolean>;
+type DatosRevisionOT = Record<string, any>;
 
 const valorSnapshot = (value: SnapshotValor | undefined): string | boolean => {
   if (value === null || value === undefined) return "";
@@ -270,6 +271,43 @@ const listaColoresOT = (value: string | boolean | undefined): string[] => {
     .filter(Boolean);
 };
 
+function crearParametrosInicialesRevision(values: DatosRevisionOT) {
+  return {
+    extrusion: {
+      id: 0, orden_produccion: 0, material: textoOT(values.material),
+      ancho_extrusion: textoOT(values.ancho_doblado || values.ancho_requerido_extrusion) || null,
+      ancho_desdoblado: textoOT(values.ancho_desdoblado) || null,
+      micraje: textoOT(values.micraje) || null, metros: textoOT(values.metros) || null,
+      rodillo: null, tratado: textoOT(values.tratado), refilado: textoOT(values.refilado),
+      laminado: textoOT(values.laminado), medio: textoOT(values.medio),
+      fuelle: typeof values.fuelle === "boolean" ? values.fuelle : null,
+      fuelle_izquierdo: textoOT(values.fuelle_izquierdo) || null,
+      fuelle_derecho: textoOT(values.fuelle_derecho) || null,
+      fuelle_superior: textoOT(values.fuelle_superior) || null,
+      fuelle_inferior: textoOT(values.fuelle_inferior) || null,
+      configuracion_pelicula: textoOT(values.configuracion_pelicula),
+      diametro_nucleo: textoOT(values.diametro_nucleo) || null,
+      tipo_nucleo: textoOT(values.tipo_nucleo), created_at: "", updated_at: "",
+    } as ParametrosExtrusionOT,
+    flexografia: {
+      id: 0, orden_produccion: 0, arte_a: null, arte_b: null,
+      colores_impresion: listaColoresOT(values.color_impresion),
+      tratamiento: textoOT(values.tratamiento_impresion), fecha: null, observaciones: "",
+      rodillo_cara_a: null, rodillo_cara_b: null, tesa: "", tesa_catalogo: null,
+      espesor_tesa: null, pintura: null, alcohol: null, solvente: null, acetato: null,
+      espesor_cliche: null, pz: null, lpi: null, bcm: null, aplicacion_placa: "",
+      viscosidad: null, created_at: "", updated_at: "",
+    } as ParametrosFlexografiaOT,
+    confeccion: {
+      id: 0, orden_produccion: 0, tipo_troquel: textoOT(values.tipo_troquel),
+      tipo_sello: textoOT(values.tipo_sello), ancho_confeccion: textoOT(values.ancho_desdoblado) || null,
+      largo_confeccion: textoOT(values.largo_desdoblado) || null, asa: null,
+      numero_troquel: "", created_at: "", updated_at: "",
+    } as ParametrosConfeccionOT,
+  };
+}
+
+
 export default function OrdenTrabajoFormulario({
   pedido,
   line,
@@ -319,6 +357,14 @@ export default function OrdenTrabajoFormulario({
     setParametrosConfeccion(parametrosOT.confeccion);
   }, [esModoEdicion, parametrosOT]);
 
+  useEffect(() => {
+    if (esModoEdicion) return;
+    const iniciales = crearParametrosInicialesRevision(initialValues);
+    setParametrosExtrusion(iniciales.extrusion);
+    setParametrosFlexografia(iniciales.flexografia);
+    setParametrosConfeccion(iniciales.confeccion);
+  }, [esModoEdicion, initialValues]);
+
   // Recuperar el avance guardado al volver a abrir la revisión del pedido.
   useEffect(() => {
     if (esModoEdicion) return;
@@ -327,7 +373,13 @@ export default function OrdenTrabajoFormulario({
     ordenesTrabajoApi.obtenerBorradorRevision(line.id)
       .then((borrador) => {
         if (!activo || !borrador.existe) return;
-        setValues((actuales) => ({ ...actuales, ...borrador.datos_revision }));
+        const datos = borrador.datos_revision as Record<string, any>;
+        setValues((actuales) => ({ ...actuales, ...datos }));
+        if (datos.__parametros_ot) {
+          setParametrosExtrusion(datos.__parametros_ot.extrusion ?? null);
+          setParametrosFlexografia(datos.__parametros_ot.flexografia ?? null);
+          setParametrosConfeccion(datos.__parametros_ot.confeccion ?? null);
+        }
         setObservaciones(borrador.observaciones || "");
         setFechaGuardadoBorrador(borrador.actualizado_en ?? null);
         setGuardadoExitoso(true);
@@ -395,61 +447,37 @@ export default function OrdenTrabajoFormulario({
 
   const handleExtrusionChange = (
     field: keyof ParametrosExtrusionOT,
-    value: string | boolean | null,
+    value: string | number | boolean | null,
   ) => {
     setParametrosExtrusion((current) =>
       current ? { ...current, [field]: value } : current,
     );
   };
 
-  const handleSaveExtrusion = async () => {
-    if (!ordenProduccionId || !parametrosExtrusion) return;
-
+  const handleSaveArea = async (area: "extrusion" | "flexografia" | "confeccion") => {
+    if (!ordenProduccionId) return;
+    const parametros = area === "extrusion" ? parametrosExtrusion : area === "flexografia" ? parametrosFlexografia : parametrosConfeccion;
+    if (!parametros) return;
     try {
-      setError("");
-      setGuardadoExitoso(false);
-
-      await actualizarParametros.mutateAsync({
-        ordenId: ordenProduccionId,
-        datos: {
-          area: "extrusion",
-          parametros: {
-            material: parametrosExtrusion.material,
-            ancho_extrusion: parametrosExtrusion.ancho_extrusion || null,
-            micraje: parametrosExtrusion.micraje || null,
-            metros: parametrosExtrusion.metros || null,
-            tratado: parametrosExtrusion.tratado,
-            refilado: parametrosExtrusion.refilado,
-            laminado: parametrosExtrusion.laminado,
-            medio: parametrosExtrusion.medio,
-            fuelle: parametrosExtrusion.fuelle,
-            fuelle_izquierdo: parametrosExtrusion.fuelle_izquierdo || null,
-            fuelle_derecho: parametrosExtrusion.fuelle_derecho || null,
-            fuelle_superior: parametrosExtrusion.fuelle_superior || null,
-            fuelle_inferior: parametrosExtrusion.fuelle_inferior || null,
-            configuracion_pelicula: parametrosExtrusion.configuracion_pelicula,
-            diametro_nucleo: parametrosExtrusion.diametro_nucleo || null,
-            tipo_nucleo: parametrosExtrusion.tipo_nucleo,
-          },
-          observacion: observaciones,
-        },
-      });
-
+      setError(""); setGuardadoExitoso(false);
+      const payload = { ...parametros } as Record<string, unknown>;
+      delete payload.id; delete payload.orden_produccion; delete payload.created_at; delete payload.updated_at;
+      await actualizarParametros.mutateAsync({ ordenId: ordenProduccionId, datos: { area, parametros: payload, observacion: observaciones } });
       setGuardadoExitoso(true);
     } catch (saveError) {
-      setError(
-        saveError instanceof Error
-          ? saveError.message
-          : "No se pudieron guardar los parámetros de Extrusión.",
-      );
+      setError(saveError instanceof Error ? saveError.message : `No se pudieron guardar los parámetros de ${area}.`);
     }
   };
+
   const handleGuardarAvance = async () => {
     try {
       setError("");
       setGuardadoExitoso(false);
       setGuardandoBorrador(true);
-      const respuesta = await ordenesTrabajoApi.guardarBorradorRevision(line.id, values, observaciones);
+      const respuesta = await ordenesTrabajoApi.guardarBorradorRevision(line.id, {
+        ...values,
+        __parametros_ot: { extrusion: parametrosExtrusion, flexografia: parametrosFlexografia, confeccion: parametrosConfeccion },
+      }, observaciones);
       setFechaGuardadoBorrador(respuesta.actualizado_en);
       setGuardadoExitoso(true);
     } catch (saveError) {
@@ -499,57 +527,21 @@ export default function OrdenTrabajoFormulario({
       const parametrosIniciales =
         await ordenesTrabajoApi.obtenerParametrosOT(ordenId);
 
-      // 3. Guardar los valores revisados de Extrusión sin tocar las relaciones
-      // ni los campos que no forman parte de esta revisión.
-      if (parametrosIniciales.extrusion) {
-        await ordenesTrabajoApi.actualizarParametrosOT(ordenId, {
-          area: "extrusion",
-          parametros: {
-            material: textoOT(values.material),
-            ancho_extrusion: textoOT(values.ancho_requerido_extrusion) || null,
-            micraje: textoOT(values.micraje) || null,
-            metros: textoOT(values.metros) || null,
-            medio: textoOT(values.medio),
-            refilado: textoOT(values.refilado),
-            laminado: textoOT(values.laminado),
-            fuelle: typeof values.fuelle === "boolean" ? values.fuelle : null,
-            fuelle_izquierdo: textoOT(values.fuelle_izquierdo) || null,
-            fuelle_derecho: textoOT(values.fuelle_derecho) || null,
-            fuelle_superior: textoOT(values.fuelle_superior) || null,
-            fuelle_inferior: textoOT(values.fuelle_inferior) || null,
-            configuracion_pelicula: textoOT(values.configuracion_pelicula),
-            diametro_nucleo: textoOT(values.diametro_nucleo) || null,
-            tipo_nucleo: textoOT(values.tipo_nucleo),
-          },
-          observacion: observaciones,
-        });
+      // Guardar los valores editados en los mismos formularios usados en revisión.
+      if (parametrosIniciales.extrusion && parametrosExtrusion) {
+        const payload = { ...parametrosExtrusion } as Record<string, unknown>;
+        delete payload.id; delete payload.orden_produccion; delete payload.created_at; delete payload.updated_at;
+        await ordenesTrabajoApi.actualizarParametrosOT(ordenId, { area: "extrusion", parametros: payload, observacion: observaciones });
       }
-
-      // 4. Actualizar Flexografía solo si el backend creó sus parámetros.
-      // Se conservan las FK de artes y rodillos generadas por el backend.
-      if (parametrosIniciales.flexografia) {
-        await ordenesTrabajoApi.actualizarParametrosOT(ordenId, {
-          area: "flexografia",
-          parametros: {
-            tratamiento: textoOT(values.tratamiento_impresion),
-            colores_impresion: listaColoresOT(values.color_impresion),
-          },
-          observacion: observaciones,
-        });
+      if (parametrosIniciales.flexografia && parametrosFlexografia) {
+        const payload = { ...parametrosFlexografia } as Record<string, unknown>;
+        delete payload.id; delete payload.orden_produccion; delete payload.created_at; delete payload.updated_at;
+        await ordenesTrabajoApi.actualizarParametrosOT(ordenId, { area: "flexografia", parametros: payload, observacion: observaciones });
       }
-
-      // 5. Actualizar Confección únicamente cuando exista en la ruta de la OT.
-      if (parametrosIniciales.confeccion) {
-        await ordenesTrabajoApi.actualizarParametrosOT(ordenId, {
-          area: "confeccion",
-          parametros: {
-            tipo_troquel: textoOT(values.tipo_troquel),
-            tipo_sello: textoOT(values.tipo_sello),
-            ancho_confeccion: textoOT(values.ancho_doblado) || null,
-            largo_confeccion: textoOT(values.largo_doblado) || null,
-          },
-          observacion: observaciones,
-        });
+      if (parametrosIniciales.confeccion && parametrosConfeccion) {
+        const payload = { ...parametrosConfeccion } as Record<string, unknown>;
+        delete payload.id; delete payload.orden_produccion; delete payload.created_at; delete payload.updated_at;
+        await ordenesTrabajoApi.actualizarParametrosOT(ordenId, { area: "confeccion", parametros: payload, observacion: observaciones });
       }
 
       // El borrador se limpia cuando la OT y los parámetros ya se guardaron.
@@ -641,12 +633,15 @@ export default function OrdenTrabajoFormulario({
               </section>
             )}
 
-            <div className="grid gap-3 rounded-xl bg-muted/40 p-4 sm:grid-cols-4">
-              <Info label="Cliente" value={pedido.pedido.cliente_nombre || pedido.pedido.cliente_alias || "No disponible"} />
-              <Info label="Cantidad" value={`${line.cantidad} ${line.unidad_comercial || ""}`} />
-              <Info label="Peso" value={line.peso_kg ? `${line.peso_kg} kg` : "No registrado"} />
-              <Info label="Entrega comprometida" value={line.fecha_entrega_comprometida ? new Date(line.fecha_entrega_comprometida).toLocaleDateString("es-BO") : "No registrada"} />
-            </div>
+            <section className="rounded-xl border border-border p-4">
+              <h3 className="mb-3 text-sm font-semibold">Cabecera de la Orden de Trabajo</h3>
+              <div className="grid gap-4 md:grid-cols-3">
+                <div className="grid gap-3"><Info label="Fecha de emisión" value={pedido.pedido.fecha_pedido ? new Date(pedido.pedido.fecha_pedido).toLocaleDateString("es-BO") : "No registrada"} /><Info label="Lote" value="Pendiente de asignación en producción" /><Info label="Producto" value={productName} /><Info label="Venta por" value={line.unidad_comercial || "No especificado"} /></div>
+                <div className="grid gap-3"><Info label="Doc. autorizado" value={pedido.pedido.numero || "No disponible"} /><Info label="Peso por unidad" value={line.peso_unitario_kg !== null && line.peso_unitario_kg !== undefined ? `${line.peso_unitario_kg} kg` : "No registrado en la cotización"} /></div>
+                <div className="grid gap-3"><Info label="Fecha entregada" value={line.fecha_entrega_comprometida ? new Date(line.fecha_entrega_comprometida).toLocaleDateString("es-BO") : "No registrada"} /><Info label="Solicitud en kilos" value={line.peso_kg !== null && line.peso_kg !== undefined ? `${line.peso_kg} kg` : "No registrado"} /><Info label="Cantidad en unidades" value={`${line.cantidad} ${line.unidad_comercial || ""}`} /></div>
+              </div>
+              <p className="mt-3 text-xs text-muted-foreground">Cliente: {pedido.pedido.cliente_nombre || pedido.pedido.cliente_alias || "No disponible"}</p>
+            </section>
 
             <div className="rounded-xl border border-border bg-muted/20 p-4 sm:p-5">
               <OrdenTrabajoStepper
@@ -659,94 +654,28 @@ export default function OrdenTrabajoFormulario({
             {activeStep?.id === "extrusion" && (
               esModoEdicion ? (
                 parametrosExtrusion ? (
-                  <OrdenTrabajoStepPanel
-                    stepNumber={currentStep + 1}
-                    title="Parámetros planificados · Extrusión"
-                    description="Estos valores pertenecen a la OT y no modifican la especificación técnica original."
-                  >
-                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                      {([
-                        ["material", "Material", "text"],
-                        ["ancho_extrusion", "Ancho de extrusión", "number"],
-                        ["micraje", "Micraje", "number"],
-                        ["metros", "Metros", "number"],
-                        ["tratado", "Tratado", "text"],
-                        ["refilado", "Refilado", "text"],
-                        ["laminado", "Laminado", "text"],
-                        ["medio", "Medio", "text"],
-                        ["fuelle_izquierdo", "Fuelle izquierdo", "number"],
-                        ["fuelle_derecho", "Fuelle derecho", "number"],
-                        ["fuelle_superior", "Fuelle superior", "number"],
-                        ["fuelle_inferior", "Fuelle inferior", "number"],
-                        ["configuracion_pelicula", "Configuración de película", "text"],
-                        ["diametro_nucleo", "Diámetro del núcleo", "number"],
-                        ["tipo_nucleo", "Tipo de núcleo", "text"],
-                      ] as const).map(([key, label, type]) => (
-                        <label key={key} className="block min-w-0 space-y-1.5 text-sm">
-                          <span className="font-medium text-foreground">{label}</span>
-                          <input
-                            type={type}
-                            step={type === "number" ? "any" : undefined}
-                            value={String(parametrosExtrusion[key] ?? "")}
-                            onChange={(event) => handleExtrusionChange(key, event.target.value)}
-                            className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm outline-none focus:border-primary"
-                          />
-                        </label>
-                      ))}
-
-                      <label className="block min-w-0 space-y-1.5 text-sm">
-                        <span className="font-medium text-foreground">¿Tiene fuelle?</span>
-                        <select
-                          value={parametrosExtrusion.fuelle === true ? "true" : parametrosExtrusion.fuelle === false ? "false" : ""}
-                          onChange={(event) => handleExtrusionChange("fuelle", event.target.value === "" ? null : event.target.value === "true")}
-                          className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm"
-                        >
-                          <option value="">Sin información</option>
-                          <option value="true">Sí</option>
-                          <option value="false">No</option>
-                        </select>
-                      </label>
-                    </div>
-                    <div className="rounded-lg border border-dashed border-border p-3 text-xs text-muted-foreground">
-                      El rodillo de Extrusión se incorporará mediante un selector conectado al catálogo RodilloExtrusion. No se permite editarlo como texto ni introducir manualmente su ID.
-                    </div>
+                  <OrdenTrabajoStepPanel stepNumber={currentStep + 1} title="Parámetros planificados · Extrusión" description="Ancho desdoblado solicitado y ancho plegado calculado/validado para la película.">
+                    <ExtrusionOTFields value={parametrosExtrusion} onChange={(field, value) => handleExtrusionChange(field as keyof ParametrosExtrusionOT, value as string | number | boolean | null)} />
+                    {parametrosExtrusion.ancho_desdoblado && parametrosExtrusion.fuelle_izquierdo !== null && parametrosExtrusion.fuelle_derecho !== null && <p className="text-xs text-muted-foreground">Referencia: ancho plegado = ancho desdoblado − fuelle izquierdo − fuelle derecho.</p>}
                   </OrdenTrabajoStepPanel>
-                ) : (
-                  <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Esta OT no tiene parámetros planificados de Extrusión.</p>
-                )
+                ) : <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Esta OT no tiene parámetros planificados de Extrusión.</p>
               ) : (
-                <OrdenTrabajoStepPanel
-                  stepNumber={currentStep + 1}
-                  title="Extrusión"
-                  description="Revisa los parámetros de material y dimensiones requeridas para extrusión."
-                >
-                  <Section title="" fields={extrusionFields} values={values} onChange={handleChange} />
+                <OrdenTrabajoStepPanel stepNumber={currentStep + 1} title="Extrusión" description="Revisa los parámetros de material y dimensiones requeridas para extrusión.">
+                  {parametrosExtrusion ? <ExtrusionOTFields value={parametrosExtrusion} onChange={(field, value) => setParametrosExtrusion(current => current ? ({ ...current, [field]: value } as ParametrosExtrusionOT) : current)} /> : <p className="text-sm text-muted-foreground">Cargando parámetros de Extrusión…</p>}
                   {isRoll && <Section title="Bobina" description="Dimensiones y configuración de la bobina." fields={bobinaFields} values={values} onChange={handleChange} />}
                 </OrdenTrabajoStepPanel>
               )
             )}
 
-            {esModoEdicion && activeStep?.id === "flexografia" && (
-              <OrdenTrabajoStepPanel
-                stepNumber={currentStep + 1}
-                title="Parámetros planificados · Flexografía"
-                description="Esta área está presente en la ruta de fabricación de la OT. En la siguiente fase conectaremos sus campos con los parámetros cargados desde el backend."
-              >
-                <div className="rounded-lg border border-dashed border-border bg-muted/20 p-4 text-sm text-muted-foreground">
-                  Diseño del paso preparado. Los campos y la actualización de Flexografía se incorporarán en la fase de formularios y consumo de datos.
-                </div>
+            {esModoEdicion && activeStep?.id === "flexografia" && parametrosFlexografia && (
+              <OrdenTrabajoStepPanel stepNumber={currentStep + 1} title="Parámetros planificados · Flexografía" description="Datos de impresión, artes, rodillos y consumibles de catálogo.">
+                <FlexografiaOTFields value={parametrosFlexografia} onChange={(field, value) => setParametrosFlexografia(current => current ? ({ ...current, [field]: value } as ParametrosFlexografiaOT) : current)} />
               </OrdenTrabajoStepPanel>
             )}
 
-            {esModoEdicion && activeStep?.id === "confeccion" && (
-              <OrdenTrabajoStepPanel
-                stepNumber={currentStep + 1}
-                title="Parámetros planificados · Confección"
-                description="Esta área está presente en la ruta de fabricación de la OT. En la siguiente fase conectaremos sus campos con los parámetros cargados desde el backend."
-              >
-                <div className="rounded-lg border border-dashed border-border bg-muted/20 p-4 text-sm text-muted-foreground">
-                  Diseño del paso preparado. Los campos y la actualización de Confección se incorporarán en la fase de formularios y consumo de datos.
-                </div>
+            {esModoEdicion && activeStep?.id === "confeccion" && parametrosConfeccion && (
+              <OrdenTrabajoStepPanel stepNumber={currentStep + 1} title="Parámetros planificados · Confección" description="Dimensiones y características de confección de la bolsa.">
+                <ConfeccionOTFields value={parametrosConfeccion} onChange={(field, value) => setParametrosConfeccion(current => current ? ({ ...current, [field]: value } as ParametrosConfeccionOT) : current)} />
               </OrdenTrabajoStepPanel>
             )}
 
@@ -756,7 +685,7 @@ export default function OrdenTrabajoFormulario({
                 title="Flexografía"
                 description="Parámetros de impresión. Revisa o completa los datos correspondientes a este proceso."
               >
-                <Section title="" fields={flexografiaFields} values={values} onChange={handleChange} />
+                {parametrosFlexografia ? <FlexografiaOTFields value={parametrosFlexografia} onChange={(field, value) => setParametrosFlexografia(current => current ? ({ ...current, [field]: value } as ParametrosFlexografiaOT) : current)} /> : <p className="text-sm text-muted-foreground">Cargando parámetros de Flexografía…</p>}
               </OrdenTrabajoStepPanel>
             )}
 
@@ -766,7 +695,7 @@ export default function OrdenTrabajoFormulario({
                 title="Confección · Bolsa"
                 description="Revisa las dimensiones, fuelles y acabados requeridos para la confección."
               >
-                <Section title="" fields={bolsaFields} values={values} onChange={handleChange} />
+                {parametrosConfeccion ? <ConfeccionOTFields value={parametrosConfeccion} onChange={(field, value) => setParametrosConfeccion(current => current ? ({ ...current, [field]: value } as ParametrosConfeccionOT) : current)} /> : <p className="text-sm text-muted-foreground">Cargando parámetros de Confección…</p>}
                 {!values.fuelle && (
                   Number(values.ancho_doblado) !== Number(values.ancho_desdoblado) ||
                   Number(values.largo_doblado) !== Number(values.largo_desdoblado)
@@ -853,12 +782,10 @@ export default function OrdenTrabajoFormulario({
                   lastStepLabel="Guardar cambios"
                   disabled={actualizarParametros.isPending}
                 />
-              ) : activeStep?.id === "extrusion" ? (
-                <Button onClick={() => void handleSaveExtrusion()} disabled={actualizarParametros.isPending}>
+              ) : (
+                <Button onClick={() => void handleSaveArea(activeStep?.id as "extrusion" | "flexografia" | "confeccion")} disabled={actualizarParametros.isPending || !activeStep}>
                   {actualizarParametros.isPending ? "Guardando…" : "Guardar cambios"}
                 </Button>
-              ) : (
-                <Button disabled title="Se conectará en la siguiente fase">Guardar cambios</Button>
               )}
             </div>
           </footer>

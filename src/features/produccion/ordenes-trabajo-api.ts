@@ -16,7 +16,7 @@ export interface BorradorRevisionOTResponse {
   existe: boolean;
   id?: number;
   pedido_detalle_id?: number;
-  datos_revision: Record<string, string | boolean>;
+  datos_revision: Record<string, any>;
   observaciones: string;
   actualizado_en?: string;
   actualizado_por?: string;
@@ -48,6 +48,7 @@ export interface ParametrosExtrusionOT {
   orden_produccion: number;
   material: string;
   ancho_extrusion: string | null;
+  ancho_desdoblado: string | null;
   micraje: string | null;
   metros: string | null;
   rodillo: number | null;
@@ -74,9 +75,12 @@ export interface ParametrosFlexografiaOT {
   arte_b: number | null;
   colores_impresion: string[];
   tratamiento: string;
+  fecha: string | null;
+  observaciones: string;
   rodillo_cara_a: number | null;
   rodillo_cara_b: number | null;
   tesa: string;
+  tesa_catalogo: number | null;
   espesor_tesa: string | null;
   pintura: number | null;
   alcohol: number | null;
@@ -99,7 +103,7 @@ export interface ParametrosConfeccionOT {
   tipo_sello: string;
   ancho_confeccion: string | null;
   largo_confeccion: string | null;
-  asa: string;
+  asa: number | null;
   numero_troquel: string;
   created_at: string;
   updated_at: string;
@@ -149,11 +153,30 @@ export interface ActualizarParametrosOTResponse {
   cambios: number;
 }
 
+export interface CatalogoRodilloFlexografia { id: number; codigo: string; identificacion: string; medida: string | null; unidad: string; estado: string; }
+export interface CatalogoDiseno { id: number; nombre: string; version: number; estado: string; }
+export interface CatalogoPintura { id: number; codigo: string; nombre: string; }
+export interface CatalogoRodilloExtrusion { id: number; codigo: string; identificacion: string; medida: string; unidad: string; estado: string; }
+export interface CatalogoTesa { id: number; codigo: string; nombre: string; espesor: string; unidad_medida: string; activo: boolean; }
+export interface CatalogoDisolvente { id: number; codigo: string; nombre: string; tipo: "alcohol" | "solvente" | "acetato"; unidad_medida: string; activo: boolean; }
+
 export const ordenesTrabajoApi = {
+  obtenerRodillosFlexografia: (): Promise<CatalogoRodilloFlexografia[]> =>
+    api.get<CatalogoRodilloFlexografia[]>("/recursos/rodillos/", { params: { page_size: 200 } }).then((r: any) => Array.isArray(r) ? r : r.results ?? []),
+  obtenerDisenos: (): Promise<CatalogoDiseno[]> =>
+    api.get<CatalogoDiseno[]>("/recursos/disenos/", { params: { page_size: 200 } }).then((r: any) => Array.isArray(r) ? r : r.results ?? []),
+  obtenerPinturas: (): Promise<CatalogoPintura[]> =>
+    api.get<CatalogoPintura[]>("/inventario/pinturas/", { params: { page_size: 200 } }).then((r: any) => Array.isArray(r) ? r : r.results ?? []),
+  obtenerRodillosExtrusion: (): Promise<CatalogoRodilloExtrusion[]> =>
+    api.get<CatalogoRodilloExtrusion[]>("/recursos/rodillos-extrusion/", { params: { page_size: 200 } }).then((r: any) => Array.isArray(r) ? r : r.results ?? []),
+  obtenerTesas: (): Promise<CatalogoTesa[]> =>
+    api.get<CatalogoTesa[]>("/inventario/tesas/", { params: { page_size: 200 } }).then((r: any) => Array.isArray(r) ? r : r.results ?? []),
+  obtenerDisolventes: (tipo?: CatalogoDisolvente["tipo"]): Promise<CatalogoDisolvente[]> =>
+    api.get<CatalogoDisolvente[]>("/inventario/disolventes/", { params: { page_size: 200, ...(tipo ? { tipo } : {}) } }).then((r: any) => (Array.isArray(r) ? r : r.results ?? []).filter((x: CatalogoDisolvente) => !tipo || x.tipo === tipo)),
   obtenerBorradorRevision: (pedidoDetalleId: number): Promise<BorradorRevisionOTResponse> =>
     api.get<BorradorRevisionOTResponse>("/produccion/ordenes-produccion/borrador-revision/", { params: { pedido_detalle_id: pedidoDetalleId } }),
 
-  guardarBorradorRevision: (pedidoDetalleId: number, datosRevision: Record<string, string | boolean>, observaciones = ""): Promise<GuardarBorradorRevisionOTResponse> =>
+  guardarBorradorRevision: (pedidoDetalleId: number, datosRevision: Record<string, any>, observaciones = ""): Promise<GuardarBorradorRevisionOTResponse> =>
     api.post<GuardarBorradorRevisionOTResponse>("/produccion/ordenes-produccion/borrador-revision/", { pedido_detalle_id: pedidoDetalleId, datos_revision: datosRevision, observaciones }),
 
   eliminarBorradorRevision: (pedidoDetalleId: number): Promise<{ exito: boolean; mensaje: string }> =>
@@ -177,7 +200,7 @@ export const ordenesTrabajoApi = {
 
   previsualizarRequerimiento: (
     pedidoDetalleId: number,
-    datosRevision: Record<string, string | boolean>,
+    datosRevision: Record<string, any>,
     observaciones = "",
   ): Promise<Blob> =>
     api.post<Blob>(
