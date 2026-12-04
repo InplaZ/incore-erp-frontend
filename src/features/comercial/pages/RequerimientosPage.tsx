@@ -682,6 +682,7 @@ export default function RequerimientosPage() {
           descuento_porcentaje: String(item.cotizacionDetalle.descuento_porcentaje ?? "0"),
           costo_estimado: item.cotizacionDetalle.costo_estimado,
           unidad_comercial: item.cotizacionDetalle.unidad_comercial || "unidad",
+          venta_por: item.cotizacionDetalle.venta_por || (esBobina ? "bobina" : "bolsa"),
           peso_kg: item.cotizacionDetalle.peso_kg,
           peso_unitario_kg: item.cotizacionDetalle.peso_unitario_kg,
           nombre: item.producto?.nombre || `Producto solicitado · ${item.categoria?.nombre || "sin categoría"}`,
@@ -897,6 +898,7 @@ export default function RequerimientosPage() {
       descuento_porcentaje: "0",
       costo_estimado: null,
       unidad_comercial: producto.unidad_medida,
+      venta_por: producto.especificacion_bobina ? "bobina" : "bolsa",
       peso_kg: null,
       cotizador_margen_id: "",
       cotizador_mano_obra_kg: parametroManoObra?.valor ?? "",
@@ -1107,6 +1109,7 @@ export default function RequerimientosPage() {
         unidad_comercial: esProductoNuevo
           ? (tipoProducto === "bobina" ? "kg" : "unidad")
           : productoSeleccionado!.unidad_medida,
+        venta_por: tipoProducto === "bobina" ? "bobina" : "bolsa",
         peso_kg: tipoProducto === "bobina" ? (peso || null) : null,
         cotizador_margen_id: "",
         cotizador_mano_obra_kg: parametroManoObra?.valor ?? "",
@@ -1332,10 +1335,11 @@ export default function RequerimientosPage() {
         precio_lista: linea.precio_lista,
         descuento_porcentaje: linea.descuento_porcentaje,
         unidad_comercial: linea.unidad_comercial,
+        venta_por: linea.venta_por,
         peso_unitario_kg: linea.peso_unitario_kg,
         peso_kg: linea.peso_kg,
       });
-      mostrarToast("Línea actualizada", "Se guardaron cantidad, unidad, precio y descuento.");
+      mostrarToast("Línea actualizada", "Se guardaron cantidad, venta por, unidad, precio y descuento.");
     } catch (error) {
       const message = (error as { response?: { data?: { mensaje?: string; detail?: string } } })?.response?.data;
       mostrarToast("No se pudo actualizar", message?.mensaje || message?.detail || "Intenta nuevamente.");
@@ -1746,8 +1750,9 @@ export default function RequerimientosPage() {
                 </div>
                 <p className="px-3 pb-3 text-[11px] text-slate-500">Los valores iniciales de mano de obra y costos indirectos se toman de los parámetros activos del Cotizador; puedes ajustarlos para esta línea.</p>
               </details>
-              <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
                 <label className="min-w-0 text-xs text-slate-500">Cantidad<input type="number" min="0.01" step="0.01" disabled={bloqueada} value={linea.cantidad} onChange={(event) => setLineasCotizacion((items) => items.map((item) => item.key === linea.key ? { ...item, cantidad: event.target.value } : item))} className="mt-1 w-full min-w-0 rounded-lg border border-slate-200 px-2 py-2 text-sm text-slate-800 disabled:bg-slate-100" /></label>
+                <label className="min-w-0 text-xs text-slate-500">Venta por<select disabled={bloqueada} value={linea.venta_por} onChange={(event) => setLineasCotizacion((items) => items.map((item) => item.key === linea.key ? { ...item, venta_por: event.target.value as "bolsa" | "kilo" | "bobina" } : item))} className="mt-1 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm text-slate-800 disabled:bg-slate-100"><option value="bolsa">Bolsa</option><option value="kilo">Kilo</option><option value="bobina">Bobina</option></select></label>
                 <label className="min-w-0 text-xs text-slate-500">Unidad<select disabled={bloqueada} value={linea.unidad_comercial} onChange={(event) => setLineasCotizacion((items) => items.map((item) => item.key === linea.key ? { ...item, unidad_comercial: event.target.value } : item))} className="mt-1 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm text-slate-800 disabled:bg-slate-100"><option value="unidad">Unidades</option><option value="kg">Kg</option><option value="bobina">Bobina</option><option value="fajo">Fajo</option><option value="metro">Metro</option></select></label>
                 <label className="min-w-0 text-xs text-slate-500">Precio Bs<input type="number" min="0" step="0.01" readOnly disabled={bloqueada} value={linea.precio_lista} className="mt-1 w-full min-w-0 rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 text-sm text-slate-800" /><span className="mt-1 block text-[10px] text-slate-500">{motivoPrecioPendiente}</span></label>
                 <label className="min-w-0 text-xs text-slate-500">Descuento %<input type="number" min="0" max="100" step="0.01" disabled={bloqueada} value={linea.descuento_porcentaje} onChange={(event) => setLineasCotizacion((items) => items.map((item) => item.key === linea.key ? { ...item, descuento_porcentaje: event.target.value } : item))} className="mt-1 w-full min-w-0 rounded-lg border border-slate-200 px-2 py-2 text-sm text-slate-800 disabled:bg-slate-100" /></label>
@@ -1760,7 +1765,7 @@ export default function RequerimientosPage() {
                   <PesoProductoNuevo tipoProducto={linea.tipo_producto} cantidad={linea.cantidad} especificacion={linea.especificacion} especificacionBolsa={linea.especificacion_bolsa} especificacionBobina={linea.especificacion_bobina} lineaKey={linea.key} onPesosChange={actualizarPesosLinea} /> : null}</div>
                 {/**/}
                 <div className="flex shrink-0 flex-wrap gap-2">
-                  {/*<button type="button" disabled={bloqueada || formalizarCotizacion.isPending} onClick={() => void actualizarLinea(linea)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-blue-700 disabled:opacity-50">Actualizar</button>*/}
+                  {linea.persistida && <button type="button" disabled={bloqueada || formalizarCotizacion.isPending} onClick={() => void actualizarLinea(linea)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-blue-700 disabled:opacity-50">Actualizar</button>}
                   <button type="button" disabled={bloqueada || formalizarCotizacion.isPending} onClick={() => void quitarLinea(linea)} className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 disabled:opacity-50">Quitar</button></div>
               </div>
             </article>;
@@ -1908,7 +1913,7 @@ export default function RequerimientosPage() {
                   const unitario = Number(linea.precio_lista || 0) * (1 - Number(linea.descuento_porcentaje || 0) / 100);
                   const subtotal = Number(linea.cantidad || 0) * unitario;
                   return (
-                    <div key={linea.key} className="grid gap-3 rounded-lg border border-border p-4 lg:grid-cols-[minmax(200px,2fr)_110px_120px_110px_120px_130px_auto] lg:items-end">
+                    <div key={linea.key} className="grid gap-3 rounded-lg border border-border p-4 lg:grid-cols-[minmax(200px,2fr)_100px_110px_110px_110px_110px_130px_auto] lg:items-end">
                       <div className="min-w-0">
                         <p className="text-xs text-muted-foreground">Línea {index + 1} · {linea.tipo_producto}</p>
                         <p className="truncate font-medium">{linea.nombre}</p>
@@ -1916,6 +1921,11 @@ export default function RequerimientosPage() {
                       </div>
                       <label className="text-xs text-muted-foreground">Cantidad
                         <input type="number" min="0.01" step="0.01" value={linea.cantidad} onChange={(event) => setLineasCotizacion((items) => items.map((item) => item.key === linea.key ? { ...item, cantidad: event.target.value } : item))} className="mt-1 w-full rounded border border-border bg-background px-2 py-2 text-sm text-foreground" />
+                      </label>
+                      <label className="text-xs text-muted-foreground">Venta por
+                        <select value={linea.venta_por} onChange={(event) => setLineasCotizacion((items) => items.map((item) => item.key === linea.key ? { ...item, venta_por: event.target.value as "bolsa" | "kilo" | "bobina" } : item))} className="mt-1 w-full rounded border border-border bg-background px-2 py-2 text-sm text-foreground">
+                          <option value="bolsa">Bolsa</option><option value="kilo">Kilo</option><option value="bobina">Bobina</option>
+                        </select>
                       </label>
                       <label className="text-xs text-muted-foreground">Unidad comercial
                         <select value={linea.unidad_comercial} onChange={(event) => setLineasCotizacion((items) => items.map((item) => item.key === linea.key ? { ...item, unidad_comercial: event.target.value } : item))} className="mt-1 w-full rounded border border-border bg-background px-2 py-2 text-sm text-foreground">
@@ -2354,6 +2364,7 @@ export default function RequerimientosPage() {
             descuento_porcentaje: "0",
             costo_estimado: null,
             unidad_comercial: datosCantidad.unidad_comercial,
+            venta_por: tipoProducto === "bobina" ? "bobina" : "bolsa",
 
             peso_kg:
               tipoProducto === "bobina"

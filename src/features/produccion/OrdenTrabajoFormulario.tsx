@@ -47,51 +47,6 @@ type SectionDefinition = {
   fields: FieldDefinition[];
 };
 
-const extrusionFields: FieldDefinition[] = [
-  { key: "material", label: "Material" },
-  { key: "color_bolsa", label: "Color de bolsa" },
-  { key: "impresion", label: "¿Requiere impresión?", type: "boolean" },
-  { key: "capas", label: "Capas" },
-  { key: "micraje", label: "Micraje", type: "number", suffix: "µm" },
-  { key: "ancho_requerido_extrusion", label: "Ancho requerido", type: "number", suffix: "cm" },
-  { key: "medio", label: "Medio" },
-  { key: "refilado", label: "Refilado" },
-  { key: "laminado", label: "Laminado" },
-  { key: "metros", label: "Metros", type: "number", suffix: "m" },
-];
-
-const flexografiaFields: FieldDefinition[] = [
-  { key: "cara_impresion", label: "Caras de impresión" },
-  { key: "tipo_impresion", label: "Tipo de impresión" },
-  { key: "tratamiento_impresion", label: "Tratamiento" },
-  { key: "colores_cara_a", label: "Colores cara A", type: "number" },
-  { key: "colores_cara_b", label: "Colores cara B", type: "number" },
-  { key: "tipo_impresion_cara_a", label: "Tipo impresión cara A" },
-  { key: "tipo_impresion_cara_b", label: "Tipo impresión cara B" },
-  { key: "numero_rodillo_cara_a", label: "Rodillo cara A" },
-  { key: "numero_rodillo_cara_b", label: "Rodillo cara B" },
-  { key: "denominacion_arte_cara_a", label: "Arte cara A" },
-  { key: "denominacion_arte_cara_b", label: "Arte cara B" },
-  { key: "color_impresion", label: "Colores de impresión" },
-];
-
-const bolsaFields: FieldDefinition[] = [
-  { key: "ancho_desdoblado", label: "Ancho desdoblado", type: "number", suffix: "cm" },
-  { key: "ancho_doblado", label: "Ancho doblado", type: "number", suffix: "cm" },
-  { key: "largo_desdoblado", label: "Largo desdoblado", type: "number", suffix: "cm" },
-  { key: "largo_doblado", label: "Largo doblado", type: "number", suffix: "cm" },
-  { key: "fuelle", label: "¿Tiene fuelle?", type: "boolean" },
-  { key: "fuelle_izquierdo", label: "Fuelle izquierdo", type: "number", suffix: "cm" },
-  { key: "fuelle_derecho", label: "Fuelle derecho", type: "number", suffix: "cm" },
-  { key: "fuelle_superior", label: "Fuelle superior", type: "number", suffix: "cm" },
-  { key: "fuelle_inferior", label: "Fuelle inferior", type: "number", suffix: "cm" },
-  { key: "tipo_sello", label: "Tipo de sello" },
-  { key: "tipo_troquel", label: "Tipo de troquel" },
-  { key: "pestana", label: "Pestaña" },
-  { key: "acabado_especial", label: "Acabado especial" },
-  { key: "otras_caracteristicas", label: "Otras características" },
-];
-
 const bobinaFields: FieldDefinition[] = [
   { key: "ancho_bobina", label: "Ancho", type: "number", suffix: "cm" },
   { key: "ancho_doblado_bobina", label: "Ancho doblado", type: "number", suffix: "cm" },
@@ -634,11 +589,11 @@ export default function OrdenTrabajoFormulario({
             )}
 
             <section className="rounded-xl border border-border p-4">
-              <h3 className="mb-3 text-sm font-semibold">Cabecera de la Orden de Trabajo</h3>
+              <h3 className="mb-3 text-sm font-semibold">Información General</h3>
               <div className="grid gap-4 md:grid-cols-3">
-                <div className="grid gap-3"><Info label="Fecha de emisión" value={pedido.pedido.fecha_pedido ? new Date(pedido.pedido.fecha_pedido).toLocaleDateString("es-BO") : "No registrada"} /><Info label="Lote" value="Pendiente de asignación en producción" /><Info label="Producto" value={productName} /><Info label="Venta por" value={line.unidad_comercial || "No especificado"} /></div>
+                <div className="grid gap-3"><Info label="Fecha de emisión" value={pedido.pedido.fecha_pedido ? new Date(pedido.pedido.fecha_pedido).toLocaleDateString("es-BO") : "No registrada"} /><Info label="Lote" value="Pendiente de asignación en producción" /><Info label="Producto" value={productName} /><Info label="Venta por" value={line.venta_por === "kilo" ? "Kilo" : line.venta_por === "bobina" ? "Bobina" : line.venta_por === "bolsa" ? "Bolsa" : "No especificado"} /></div>
                 <div className="grid gap-3"><Info label="Doc. autorizado" value={pedido.pedido.numero || "No disponible"} /><Info label="Peso por unidad" value={line.peso_unitario_kg !== null && line.peso_unitario_kg !== undefined ? `${line.peso_unitario_kg} kg` : "No registrado en la cotización"} /></div>
-                <div className="grid gap-3"><Info label="Fecha entregada" value={line.fecha_entrega_comprometida ? new Date(line.fecha_entrega_comprometida).toLocaleDateString("es-BO") : "No registrada"} /><Info label="Solicitud en kilos" value={line.peso_kg !== null && line.peso_kg !== undefined ? `${line.peso_kg} kg` : "No registrado"} /><Info label="Cantidad en unidades" value={`${line.cantidad} ${line.unidad_comercial || ""}`} /></div>
+                <div className="grid gap-3"><Info label="Fecha entregada" value={line.fecha_entrega_comprometida ? new Date(line.fecha_entrega_comprometida).toLocaleDateString("es-BO") : "No registrada"} /><Info label="Solicitud en kilos" value={line.peso_kg !== null && line.peso_kg !== undefined ? `${line.peso_kg} kg` : "No registrado"} /><Info label="Cantidad en unidades" value={`${line.cantidad} uds`} /></div>
               </div>
               <p className="mt-3 text-xs text-muted-foreground">Cliente: {pedido.pedido.cliente_nombre || pedido.pedido.cliente_alias || "No disponible"}</p>
             </section>
@@ -712,7 +667,7 @@ export default function OrdenTrabajoFormulario({
             )}
 
             <section className="space-y-2 rounded-xl border border-border p-4">
-              <label htmlFor="observaciones-jp" className="block text-sm font-semibold">{esModoEdicion ? "Observación del cambio (para el historial)" : "Observaciones del Jefe de Producción"}</label>
+              <label htmlFor="observaciones-jp" className="block text-sm font-semibold">{esModoEdicion ? "Observación del cambio (para el historial)" : "Observaciones"}</label>
               <textarea id="observaciones-jp" value={observaciones} onChange={(event) => { setObservaciones(event.target.value); setGuardadoExitoso(false); }} rows={3} maxLength={2000} placeholder="Indicaciones adicionales para fabricación…" className="w-full rounded-md border border-border bg-background p-3 text-sm outline-none focus:border-primary" />
             </section>
 

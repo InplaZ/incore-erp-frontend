@@ -1304,6 +1304,7 @@ export interface CotizacionDetalle {
   precio_unitario: string;
   precio_total: string;
   unidad_comercial: string;
+  venta_por: "bolsa" | "kilo" | "bobina";
   peso_unitario_kg: string | null;
   peso_kg: string | null;
   precio_por_kg: string | null;
@@ -1320,6 +1321,7 @@ export interface CotizacionDetalleCreate {
   precio_lista: string;
   descuento_porcentaje?: string;
   unidad_comercial?: string;
+  venta_por?: "bolsa" | "kilo" | "bobina";
   peso_unitario_kg?: string | null;
   peso_kg?: string | null;
 }
@@ -1505,6 +1507,7 @@ export interface PedidoDetalleVista {
   } | null;
   cantidad: number;
   unidad_comercial: string;
+  venta_por: "bolsa" | "kilo" | "bobina";
   peso_kg: number | null;
   peso_unitario_kg?: string | number | null;
   precio_unitario: number;
@@ -1824,6 +1827,7 @@ export interface FormalizarCotizacionWizardPayload {
     descuento_porcentaje: string;
     costo_estimado?: string | null;
     unidad_comercial: string;
+    venta_por: "bolsa" | "kilo" | "bobina";
     peso_unitario_kg?: string | null;
     peso_kg?: string | null;
   }>;
