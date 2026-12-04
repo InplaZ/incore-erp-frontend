@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { Eye, FileText, X } from "lucide-react";
+import { ArrowLeft, Eye, FileText, X } from "lucide-react";
 import Button from "@/components/ui/Button";
+import OrdenTrabajoStepper, { type OrdenTrabajoStep } from "./components/OrdenTrabajoStepper";
+import OrdenTrabajoStepPanel from "./components/OrdenTrabajoStepPanel";
+import OrdenTrabajoStepFooter from "./components/OrdenTrabajoStepFooter";
 import type { PedidoDetalleVista, SnapshotValor } from "@/features/comercial/comercial.types";
 import PdfPreviewModal from "@/features/productos/PDFPreViewModal";
 import type { PedidoHabilitadoConDetalles } from "./ordenes-trabajo-api";
@@ -202,11 +205,13 @@ function Section({ title, description, fields, values, onChange }: SectionDefini
     return field.type === "boolean" || values[field.key] !== undefined;
   });
   return (
-    <section className="space-y-3 rounded-xl border border-border p-4">
-      <div>
-        <h3 className="font-semibold text-foreground">{title}</h3>
-        {description && <p className="mt-1 text-xs text-muted-foreground">{description}</p>}
-      </div>
+    <section className="space-y-3">
+      {(title || description) && (
+        <div>
+          {title && <h3 className="font-semibold text-foreground">{title}</h3>}
+          {description && <p className="mt-1 text-xs text-muted-foreground">{description}</p>}
+        </div>
+      )}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {visibleFields.map((field) => (
           <label key={field.key} className="block min-w-0 space-y-1.5 text-sm">
@@ -292,6 +297,10 @@ export default function OrdenTrabajoFormulario({
   const [guardadoExitoso, setGuardadoExitoso] = useState(false);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [generandoOT, setGenerandoOT] = useState(false);
+  const [guardandoBorrador, setGuardandoBorrador] = useState(false);
+  const [cargandoBorrador, setCargandoBorrador] = useState(false);
+  const [fechaGuardadoBorrador, setFechaGuardadoBorrador] = useState<string | null>(null);
+  const [currentStep, setCurrentStep] = useState(0);
 
   // Los parámetros planificados de la OT se mantienen separados
   // de la especificación técnica original utilizada para el PDF.
@@ -310,15 +319,68 @@ export default function OrdenTrabajoFormulario({
     setParametrosConfeccion(parametrosOT.confeccion);
   }, [esModoEdicion, parametrosOT]);
 
+  // Recuperar el avance guardado al volver a abrir la revisión del pedido.
+  useEffect(() => {
+    if (esModoEdicion) return;
+    let activo = true;
+    setCargandoBorrador(true);
+    ordenesTrabajoApi.obtenerBorradorRevision(line.id)
+      .then((borrador) => {
+        if (!activo || !borrador.existe) return;
+        setValues((actuales) => ({ ...actuales, ...borrador.datos_revision }));
+        setObservaciones(borrador.observaciones || "");
+        setFechaGuardadoBorrador(borrador.actualizado_en ?? null);
+        setGuardadoExitoso(true);
+      })
+      .catch((loadError) => {
+        if (activo) setError(loadError instanceof Error ? `No se pudo recuperar el avance guardado: ${loadError.message}` : "No se pudo recuperar el avance guardado.");
+      })
+      .finally(() => { if (activo) setCargandoBorrador(false); });
+    return () => { activo = false; };
+  }, [esModoEdicion, line.id]);
+
   const snapshot = line.especificacion_snapshot;
   const isBag = Boolean(snapshot?.especificacion_bolsa);
   const isRoll = Boolean(snapshot?.especificacion_bobina);
   const showFlexografia = values.impresion !== false;
+  const stepItems = useMemo<OrdenTrabajoStep[]>(() => {
+    if (esModoEdicion) {
+      const steps: OrdenTrabajoStep[] = [];
+      if (parametrosExtrusion) {
+        steps.push({ id: "extrusion", label: "Extrusión", description: "Parámetros de extrusión" });
+      }
+      if (parametrosFlexografia) {
+        steps.push({ id: "flexografia", label: "Flexografía", description: "Parámetros de impresión" });
+      }
+      if (parametrosConfeccion) {
+        steps.push({ id: "confeccion", label: "Confección", description: "Dimensiones y acabados" });
+      }
+      return steps;
+    }
+
+    const steps: OrdenTrabajoStep[] = [
+      { id: "extrusion", label: "Extrusión", description: "Material y dimensiones" },
+    ];
+    if (showFlexografia) {
+      steps.push({ id: "flexografia", label: "Flexografía", description: "Parámetros de impresión" });
+    }
+    if (isBag) {
+      steps.push({ id: "confeccion", label: "Confección", description: "Dimensiones y acabados" });
+    }
+    return steps;
+  }, [esModoEdicion, parametrosExtrusion, parametrosFlexografia, parametrosConfeccion, showFlexografia, isBag]);
+  useEffect(() => {
+    if (currentStep >= stepItems.length) {
+      setCurrentStep(Math.max(0, stepItems.length - 1));
+    }
+  }, [currentStep, stepItems.length]);
+  const activeStep = stepItems[currentStep];
   const productName = line.producto_version?.nombre || snapshot?.nombre || `Producto #${line.id}`;
   const productCode = line.producto_version?.codigo || snapshot?.codigo || `DET-${line.id}`;
   const filename = `Requerimiento_${pedido.pedido.numero}_${productCode}.pdf`;
 
   const handleChange = (key: string, value: string | boolean) => {
+    setGuardadoExitoso(false);
     setValues((current) => {
       const next = { ...current, [key]: value };
       if (key === "ancho_bobina") {
@@ -382,6 +444,21 @@ export default function OrdenTrabajoFormulario({
       );
     }
   };
+  const handleGuardarAvance = async () => {
+    try {
+      setError("");
+      setGuardadoExitoso(false);
+      setGuardandoBorrador(true);
+      const respuesta = await ordenesTrabajoApi.guardarBorradorRevision(line.id, values, observaciones);
+      setFechaGuardadoBorrador(respuesta.actualizado_en);
+      setGuardadoExitoso(true);
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : "No se pudo guardar el avance de la revisión.");
+    } finally {
+      setGuardandoBorrador(false);
+    }
+  };
+
   const handlePreview = async () => {
     try {
       setError("");
@@ -475,6 +552,8 @@ export default function OrdenTrabajoFormulario({
         });
       }
 
+      // El borrador se limpia cuando la OT y los parámetros ya se guardaron.
+      try { await ordenesTrabajoApi.eliminarBorradorRevision(line.id); } catch { /* La OT ya fue generada; no revertir el éxito por limpieza. */ }
       onClose();
     } catch (saveError) {
       setError(
@@ -569,115 +648,154 @@ export default function OrdenTrabajoFormulario({
               <Info label="Entrega comprometida" value={line.fecha_entrega_comprometida ? new Date(line.fecha_entrega_comprometida).toLocaleDateString("es-BO") : "No registrada"} />
             </div>
 
-            {esModoEdicion ? (
-              parametrosExtrusion ? (
-                <section className="space-y-4 rounded-xl border border-border p-4">
-                  <div>
-                    <h3 className="font-semibold text-foreground">Parámetros planificados · Extrusión</h3>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Estos valores pertenecen a la OT y no modifican la especificación técnica original.
-                    </p>
-                  </div>
+            <div className="rounded-xl border border-border bg-muted/20 p-4 sm:p-5">
+              <OrdenTrabajoStepper
+                steps={stepItems}
+                currentStep={currentStep}
+                onStepChange={setCurrentStep}
+              />
+            </div>
 
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {([
-                      ["material", "Material", "text"],
-                      ["ancho_extrusion", "Ancho de extrusión", "number"],
-                      ["micraje", "Micraje", "number"],
-                      ["metros", "Metros", "number"],
-                      ["tratado", "Tratado", "text"],
-                      ["refilado", "Refilado", "text"],
-                      ["laminado", "Laminado", "text"],
-                      ["medio", "Medio", "text"],
-                      ["fuelle_izquierdo", "Fuelle izquierdo", "number"],
-                      ["fuelle_derecho", "Fuelle derecho", "number"],
-                      ["fuelle_superior", "Fuelle superior", "number"],
-                      ["fuelle_inferior", "Fuelle inferior", "number"],
-                      ["configuracion_pelicula", "Configuración de película", "text"],
-                      ["diametro_nucleo", "Diámetro del núcleo", "number"],
-                      ["tipo_nucleo", "Tipo de núcleo", "text"],
-                    ] as const).map(([key, label, type]) => (
-                      <label key={key} className="block min-w-0 space-y-1.5 text-sm">
-                        <span className="font-medium text-foreground">{label}</span>
-                        <input
-                          type={type}
-                          step={type === "number" ? "any" : undefined}
-                          value={String(parametrosExtrusion[key] ?? "")}
-                          onChange={(event) => handleExtrusionChange(key, event.target.value)}
-                          className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm outline-none focus:border-primary"
-                        />
+            {activeStep?.id === "extrusion" && (
+              esModoEdicion ? (
+                parametrosExtrusion ? (
+                  <OrdenTrabajoStepPanel
+                    stepNumber={currentStep + 1}
+                    title="Parámetros planificados · Extrusión"
+                    description="Estos valores pertenecen a la OT y no modifican la especificación técnica original."
+                  >
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      {([
+                        ["material", "Material", "text"],
+                        ["ancho_extrusion", "Ancho de extrusión", "number"],
+                        ["micraje", "Micraje", "number"],
+                        ["metros", "Metros", "number"],
+                        ["tratado", "Tratado", "text"],
+                        ["refilado", "Refilado", "text"],
+                        ["laminado", "Laminado", "text"],
+                        ["medio", "Medio", "text"],
+                        ["fuelle_izquierdo", "Fuelle izquierdo", "number"],
+                        ["fuelle_derecho", "Fuelle derecho", "number"],
+                        ["fuelle_superior", "Fuelle superior", "number"],
+                        ["fuelle_inferior", "Fuelle inferior", "number"],
+                        ["configuracion_pelicula", "Configuración de película", "text"],
+                        ["diametro_nucleo", "Diámetro del núcleo", "number"],
+                        ["tipo_nucleo", "Tipo de núcleo", "text"],
+                      ] as const).map(([key, label, type]) => (
+                        <label key={key} className="block min-w-0 space-y-1.5 text-sm">
+                          <span className="font-medium text-foreground">{label}</span>
+                          <input
+                            type={type}
+                            step={type === "number" ? "any" : undefined}
+                            value={String(parametrosExtrusion[key] ?? "")}
+                            onChange={(event) => handleExtrusionChange(key, event.target.value)}
+                            className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm outline-none focus:border-primary"
+                          />
+                        </label>
+                      ))}
+
+                      <label className="block min-w-0 space-y-1.5 text-sm">
+                        <span className="font-medium text-foreground">¿Tiene fuelle?</span>
+                        <select
+                          value={parametrosExtrusion.fuelle === true ? "true" : parametrosExtrusion.fuelle === false ? "false" : ""}
+                          onChange={(event) => handleExtrusionChange("fuelle", event.target.value === "" ? null : event.target.value === "true")}
+                          className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm"
+                        >
+                          <option value="">Sin información</option>
+                          <option value="true">Sí</option>
+                          <option value="false">No</option>
+                        </select>
                       </label>
-                    ))}
-
-                    <label className="block min-w-0 space-y-1.5 text-sm">
-                      <span className="font-medium text-foreground">¿Tiene fuelle?</span>
-                      <select
-                        value={
-                          parametrosExtrusion.fuelle === true
-                            ? "true"
-                            : parametrosExtrusion.fuelle === false
-                              ? "false"
-                              : ""
-                        }
-                        onChange={(event) =>
-                          handleExtrusionChange(
-                            "fuelle",
-                            event.target.value === ""
-                              ? null
-                              : event.target.value === "true",
-                          )
-                        }
-                        className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm"
-                      >
-                        <option value="">Sin información</option>
-                        <option value="true">Sí</option>
-                        <option value="false">No</option>
-                      </select>
-                    </label>
-                  </div>
-
-                  <div className="rounded-lg border border-dashed border-border p-3 text-xs text-muted-foreground">
-                    El rodillo de Extrusión se incorporará mediante un selector conectado al catálogo RodilloExtrusion.
-                    No se permite editarlo como texto ni introducir manualmente su ID.
-                  </div>
-
-                </section>
+                    </div>
+                    <div className="rounded-lg border border-dashed border-border p-3 text-xs text-muted-foreground">
+                      El rodillo de Extrusión se incorporará mediante un selector conectado al catálogo RodilloExtrusion. No se permite editarlo como texto ni introducir manualmente su ID.
+                    </div>
+                  </OrdenTrabajoStepPanel>
+                ) : (
+                  <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Esta OT no tiene parámetros planificados de Extrusión.</p>
+                )
               ) : (
-                <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-                  Esta OT no tiene parámetros planificados de Extrusión.
-                </p>
+                <OrdenTrabajoStepPanel
+                  stepNumber={currentStep + 1}
+                  title="Extrusión"
+                  description="Revisa los parámetros de material y dimensiones requeridas para extrusión."
+                >
+                  <Section title="" fields={extrusionFields} values={values} onChange={handleChange} />
+                  {isRoll && <Section title="Bobina" description="Dimensiones y configuración de la bobina." fields={bobinaFields} values={values} onChange={handleChange} />}
+                </OrdenTrabajoStepPanel>
               )
-            ) : (
-              <>
-                <Section title="Extrusión" description="Revisa los parámetros de material y dimensiones requeridas para extrusión." fields={extrusionFields} values={values} onChange={handleChange} />
-                {showFlexografia && (
-                  <Section
-                    title="Flexografía"
-                    description="Parámetros de impresión. Revisa o completa los datos cuando corresponda."
-                    fields={flexografiaFields}
-                    values={values}
-                    onChange={handleChange}
-                  />
-                )}
-              </>
             )}
-            {!esModoEdicion && isBag && !values.fuelle && (
-              Number(values.ancho_doblado) !== Number(values.ancho_desdoblado) ||
-              Number(values.largo_doblado) !== Number(values.largo_desdoblado)
-            ) && (
-                <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-                  Las dimensiones dobladas no coinciden con las desdobladas aunque el producto indica que no tiene fuelle. Revisa estos valores antes de generar el PDF.
+
+            {esModoEdicion && activeStep?.id === "flexografia" && (
+              <OrdenTrabajoStepPanel
+                stepNumber={currentStep + 1}
+                title="Parámetros planificados · Flexografía"
+                description="Esta área está presente en la ruta de fabricación de la OT. En la siguiente fase conectaremos sus campos con los parámetros cargados desde el backend."
+              >
+                <div className="rounded-lg border border-dashed border-border bg-muted/20 p-4 text-sm text-muted-foreground">
+                  Diseño del paso preparado. Los campos y la actualización de Flexografía se incorporarán en la fase de formularios y consumo de datos.
                 </div>
-              )}
-            {!esModoEdicion && isBag && <Section title="Confección · Bolsa" description="Dimensiones y acabados de confección." fields={bolsaFields} values={values} onChange={handleChange} />}
-            {!esModoEdicion && isRoll && <Section title="Bobina" description="Dimensiones y configuración de la bobina." fields={bobinaFields} values={values} onChange={handleChange} />}
+              </OrdenTrabajoStepPanel>
+            )}
+
+            {esModoEdicion && activeStep?.id === "confeccion" && (
+              <OrdenTrabajoStepPanel
+                stepNumber={currentStep + 1}
+                title="Parámetros planificados · Confección"
+                description="Esta área está presente en la ruta de fabricación de la OT. En la siguiente fase conectaremos sus campos con los parámetros cargados desde el backend."
+              >
+                <div className="rounded-lg border border-dashed border-border bg-muted/20 p-4 text-sm text-muted-foreground">
+                  Diseño del paso preparado. Los campos y la actualización de Confección se incorporarán en la fase de formularios y consumo de datos.
+                </div>
+              </OrdenTrabajoStepPanel>
+            )}
+
+            {!esModoEdicion && activeStep?.id === "flexografia" && (
+              <OrdenTrabajoStepPanel
+                stepNumber={currentStep + 1}
+                title="Flexografía"
+                description="Parámetros de impresión. Revisa o completa los datos correspondientes a este proceso."
+              >
+                <Section title="" fields={flexografiaFields} values={values} onChange={handleChange} />
+              </OrdenTrabajoStepPanel>
+            )}
+
+            {!esModoEdicion && activeStep?.id === "confeccion" && isBag && (
+              <OrdenTrabajoStepPanel
+                stepNumber={currentStep + 1}
+                title="Confección · Bolsa"
+                description="Revisa las dimensiones, fuelles y acabados requeridos para la confección."
+              >
+                <Section title="" fields={bolsaFields} values={values} onChange={handleChange} />
+                {!values.fuelle && (
+                  Number(values.ancho_doblado) !== Number(values.ancho_desdoblado) ||
+                  Number(values.largo_doblado) !== Number(values.largo_desdoblado)
+                ) && (
+                  <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+                    Las dimensiones dobladas no coinciden con las desdobladas aunque el producto indica que no tiene fuelle. Revisa estos valores antes de generar el PDF.
+                  </div>
+                )}
+              </OrdenTrabajoStepPanel>
+            )}
+
+            {esModoEdicion && !activeStep && (
+              <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Esta OT no tiene áreas de fabricación disponibles para editar.</p>
+            )}
 
             <section className="space-y-2 rounded-xl border border-border p-4">
               <label htmlFor="observaciones-jp" className="block text-sm font-semibold">{esModoEdicion ? "Observación del cambio (para el historial)" : "Observaciones del Jefe de Producción"}</label>
-              <textarea id="observaciones-jp" value={observaciones} onChange={(event) => setObservaciones(event.target.value)} rows={3} maxLength={2000} placeholder="Indicaciones adicionales para fabricación…" className="w-full rounded-md border border-border bg-background p-3 text-sm outline-none focus:border-primary" />
+              <textarea id="observaciones-jp" value={observaciones} onChange={(event) => { setObservaciones(event.target.value); setGuardadoExitoso(false); }} rows={3} maxLength={2000} placeholder="Indicaciones adicionales para fabricación…" className="w-full rounded-md border border-border bg-background p-3 text-sm outline-none focus:border-primary" />
             </section>
 
+            {cargandoBorrador && !esModoEdicion && (
+              <p role="status" className="rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">Recuperando el avance guardado…</p>
+            )}
             {error && <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
+            {guardadoExitoso && !esModoEdicion && (
+              <p role="status" className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+                Avance guardado correctamente{fechaGuardadoBorrador ? ` · ${new Date(fechaGuardadoBorrador).toLocaleString("es-BO")}` : ""}. Puedes cerrar y continuar después.
+              </p>
+            )}
             {guardadoExitoso && esModoEdicion && (
               <p role="status" className="rounded-md border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-800">
                 Los parámetros de Extrusión se guardaron correctamente.
@@ -691,35 +809,56 @@ export default function OrdenTrabajoFormulario({
           </div>
 
           <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border p-4">
-            <Button variant="outline" onClick={onClose} disabled={generandoOT || actualizarParametros.isPending}>
+            <Button variant="outline" onClick={onClose} disabled={generandoOT || guardandoBorrador || actualizarParametros.isPending}>
               Cancelar
             </Button>
 
             <div className="flex flex-wrap items-center justify-end gap-2">
               {!esModoEdicion ? (
                 <>
-                  <Button
-                    variant="outline"
-                    onClick={() => void handlePreview()}
-                    disabled={previewLoading || generandoOT}
-                  >
-                    <Eye className="h-4 w-4" />
-                    {previewLoading ? "Generando PDF…" : "Previsualizar PDF"}
+                  <Button variant="outline" onClick={() => void handleGuardarAvance()} disabled={cargandoBorrador || guardandoBorrador || generandoOT || previewLoading}>
+                    {guardandoBorrador ? "Guardando avance…" : "Guardar avance"}
                   </Button>
-                  <Button
-                    onClick={() => void handleCrearOT()}
-                    disabled={generandoOT || previewLoading}
-                  >
-                    {generandoOT ? "Generando OT…" : "Guardar y generar OT"}
-                  </Button>
+                  {currentStep < stepItems.length - 1 ? (
+                    <OrdenTrabajoStepFooter
+                      currentStep={currentStep}
+                      totalSteps={stepItems.length}
+                      onPrevious={() => setCurrentStep((step) => Math.max(0, step - 1))}
+                      onNext={() => setCurrentStep((step) => Math.min(stepItems.length - 1, step + 1))}
+                      disabled={cargandoBorrador || guardandoBorrador || generandoOT || previewLoading}
+                    />
+                  ) : (
+                    <>
+                      {currentStep > 0 && (
+                        <Button variant="outline" onClick={() => setCurrentStep((step) => Math.max(0, step - 1))}>
+                          <ArrowLeft className="h-4 w-4" /> Anterior
+                        </Button>
+                      )}
+                      <Button variant="outline" onClick={() => void handlePreview()} disabled={previewLoading || generandoOT || guardandoBorrador}>
+                        <Eye className="h-4 w-4" />
+                        {previewLoading ? "Generando PDF…" : "Previsualizar PDF"}
+                      </Button>
+                      <Button onClick={() => void handleCrearOT()} disabled={generandoOT || previewLoading || guardandoBorrador || cargandoBorrador}>
+                        {generandoOT ? "Generando OT…" : "Generar OT"}
+                      </Button>
+                    </>
+                  )}
                 </>
-              ) : (
-                <Button
-                  onClick={() => void handleSaveExtrusion()}
+              ) : currentStep < stepItems.length - 1 ? (
+                <OrdenTrabajoStepFooter
+                  currentStep={currentStep}
+                  totalSteps={stepItems.length}
+                  onPrevious={() => setCurrentStep((step) => Math.max(0, step - 1))}
+                  onNext={() => setCurrentStep((step) => Math.min(stepItems.length - 1, step + 1))}
+                  lastStepLabel="Guardar cambios"
                   disabled={actualizarParametros.isPending}
-                >
+                />
+              ) : activeStep?.id === "extrusion" ? (
+                <Button onClick={() => void handleSaveExtrusion()} disabled={actualizarParametros.isPending}>
                   {actualizarParametros.isPending ? "Guardando…" : "Guardar cambios"}
                 </Button>
+              ) : (
+                <Button disabled title="Se conectará en la siguiente fase">Guardar cambios</Button>
               )}
             </div>
           </footer>

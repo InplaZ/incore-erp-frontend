@@ -11,6 +11,24 @@ export interface PedidoHabilitadoConDetalles {
   detalle: PedidoConDetalles;
 }
 
+
+export interface BorradorRevisionOTResponse {
+  existe: boolean;
+  id?: number;
+  pedido_detalle_id?: number;
+  datos_revision: Record<string, string | boolean>;
+  observaciones: string;
+  actualizado_en?: string;
+  actualizado_por?: string;
+}
+
+export interface GuardarBorradorRevisionOTResponse {
+  exito: boolean;
+  mensaje: string;
+  id: number;
+  actualizado_en: string;
+}
+
 export interface CrearOrdenProduccionDesdePedidoResponse {
   exito: boolean;
   orden_produccion_id?: number;
@@ -132,6 +150,15 @@ export interface ActualizarParametrosOTResponse {
 }
 
 export const ordenesTrabajoApi = {
+  obtenerBorradorRevision: (pedidoDetalleId: number): Promise<BorradorRevisionOTResponse> =>
+    api.get<BorradorRevisionOTResponse>("/produccion/ordenes-produccion/borrador-revision/", { params: { pedido_detalle_id: pedidoDetalleId } }),
+
+  guardarBorradorRevision: (pedidoDetalleId: number, datosRevision: Record<string, string | boolean>, observaciones = ""): Promise<GuardarBorradorRevisionOTResponse> =>
+    api.post<GuardarBorradorRevisionOTResponse>("/produccion/ordenes-produccion/borrador-revision/", { pedido_detalle_id: pedidoDetalleId, datos_revision: datosRevision, observaciones }),
+
+  eliminarBorradorRevision: (pedidoDetalleId: number): Promise<{ exito: boolean; mensaje: string }> =>
+    api.delete<{ exito: boolean; mensaje: string }>("/produccion/ordenes-produccion/borrador-revision/", { params: { pedido_detalle_id: pedidoDetalleId } }),
+
   pedidosHabilitados: async (): Promise<PedidoHabilitadoConDetalles[]> => {
     const response = await api.get<PaginatedResponse<Pedido>>(
       "/comercial/pedidos/",
