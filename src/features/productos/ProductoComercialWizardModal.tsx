@@ -36,10 +36,11 @@ type Wizard = {
   materialCotizadorId: string;
   width: string; widthFlat: string; length: string; foldLength: string;
   fuelle: boolean;
-  sides: string[];
   sideMeasures: Record<string, string>;
-  sideSymmetry: "simetrico" | "asimetrico";
+  sideSymmetry: "ninguno" | "simetrico" | "asimetrico";
   commonSideMeasure: string;
+  lengthSideSymmetry: "ninguno" | "simetrico" | "asimetrico";
+  commonLengthSideMeasure: string;
   filmCutSides: string[];
   troquel: string; sello: string; pestana: string; meters: string; diameter: string;
   coreDiameter: string; coreType: string; weight: string;
@@ -84,10 +85,11 @@ const initialForm: Wizard = {
   materialCotizadorId: "",
   width: "", widthFlat: "", length: "", foldLength: "",
   fuelle: false,
-  sides: [],
   sideMeasures: { Arriba: "", Abajo: "", Izquierda: "", Derecha: "" },
-  sideSymmetry: "simetrico",
+  sideSymmetry: "ninguno",
   commonSideMeasure: "",
+  lengthSideSymmetry: "ninguno",
+  commonLengthSideMeasure: "",
   filmCutSides: [],
   troquel: "plana", sello: "fondo",
   pestana: "sin_pestana", meters: "", diameter: "", coreDiameter: "", coreType: "", weight: "",
@@ -129,7 +131,6 @@ const initialForm: Wizard = {
 // permanecen separados de las etiquetas legibles que ve el usuario.
 const layers = [["monocapa", "Monocapa"], ["bicapa", "Bicapa"], ["tricapa", "Tricapa"]];
 const applications = ["Empaque primario alimenticio", "Empaque secundario alimenticio", "Empaque industrial", "Agricultura y horticultura", "Comercio y supermercados", "Textil y confecciones", "Presentación de marca", "Agrupación y transporte", "Higiene y limpieza", "Otros usos"];
-const sides = ["Arriba", "Abajo", "Izquierda", "Derecha"];
 const troqueles = [
   { value: "plana", label: "Plana" },
   { value: "camiseta", label: "Camiseta" },
@@ -141,6 +142,58 @@ const troqueles = [
   { value: "cierre_facil", label: "Cinta cierre fácil" },
   { value: "sello_doble_fondo", label: "Sello doble fondo" },
 ];
+const opcionesModalidadFuelle = [
+  { value: "ninguno", label: "Sin fuelle", description: "No aplica" },
+  { value: "simetrico", label: "Simétrico", description: "Misma medida" },
+  { value: "asimetrico", label: "Asimétrico", description: "Medidas distintas" },
+] as const;
+
+function tieneMedidaFuelle(valor: string | number | null | undefined): boolean {
+  return valor !== null && valor !== undefined && String(valor).trim() !== "";
+}
+
+function medidaFuelleLateral(
+  form: Wizard,
+  lado: "Izquierda" | "Derecha",
+): string | null {
+  if (form.sideSymmetry === "ninguno") return null;
+  const medida = form.sideSymmetry === "simetrico"
+    ? form.commonSideMeasure
+    : form.sideMeasures[lado];
+  return medida?.trim() ? medida.trim() : null;
+}
+
+function medidaFuelleSuperiorInferior(
+  form: Wizard,
+  lado: "Arriba" | "Abajo",
+): string | null {
+  if (form.lengthSideSymmetry === "ninguno") return null;
+  const medida = form.lengthSideSymmetry === "simetrico"
+    ? form.commonLengthSideMeasure
+    : form.sideMeasures[lado];
+  return medida?.trim() ? medida.trim() : null;
+}
+
+function configuracionFuellePar(
+  izquierdo: string | number | null | undefined,
+  derecho: string | number | null | undefined,
+) {
+  const tieneIzquierdo = tieneMedidaFuelle(izquierdo);
+  const tieneDerecho = tieneMedidaFuelle(derecho);
+  const textoIzquierdo = dimensionComoTexto(izquierdo);
+  const textoDerecho = dimensionComoTexto(derecho);
+  const iguales = tieneIzquierdo && tieneDerecho
+    && Number(textoIzquierdo) === Number(textoDerecho);
+
+  return {
+    modo: !tieneIzquierdo && !tieneDerecho
+      ? "ninguno" as const
+      : iguales ? "simetrico" as const : "asimetrico" as const,
+    medidaComun: iguales ? textoIzquierdo : "",
+    izquierdo: textoIzquierdo,
+    derecho: textoDerecho,
+  };
+}
 
 type TroquelSVGProps = {
   type: string;
@@ -342,58 +395,65 @@ function TroquelSVG({ type }: TroquelSVGProps) {
 }
 
 type FuelleSVGProps = {
-  sides: string[];
+  sideSymmetry: Wizard["sideSymmetry"];
+  lengthSideSymmetry: Wizard["lengthSideSymmetry"];
+  leftMeasure: string | null;
+  rightMeasure: string | null;
+  topMeasure: string | null;
+  bottomMeasure: string | null;
 };
 
-function FuelleSVG({ sides }: FuelleSVGProps) {
+function FuelleSVG({ sideSymmetry, lengthSideSymmetry, leftMeasure, rightMeasure, topMeasure, bottomMeasure }: FuelleSVGProps) {
+  const lateralesActivos = sideSymmetry !== "ninguno";
+  const superiorInferiorActivos = lengthSideSymmetry !== "ninguno";
   return (
     <svg
-      viewBox="0 0 175 197"
-      className="w-full max-w-[170px]"
+      viewBox="0 0 260 220"
+      className="h-[220px] w-full max-w-[260px]"
       role="img"
-      aria-label="Ubicaciones de fuelle"
+      aria-label={`Fuelles laterales ${sideSymmetry}; superior e inferior ${lengthSideSymmetry}; izquierdo ${leftMeasure ?? "sin medida"} cm; derecho ${rightMeasure ?? "sin medida"} cm; superior ${topMeasure ?? "sin medida"} cm; inferior ${bottomMeasure ?? "sin medida"} cm`}
     >
       <rect
-        x="35"
-        y="30"
-        width="105"
-        height="138"
+        x="70"
+        y="38"
+        width="120"
+        height="144"
         rx="4"
         fill="#e8f1f9"
         stroke="#567083"
         strokeWidth="2"
       />
 
-      {sides.includes("Arriba") && (
+      {superiorInferiorActivos && (
         <path
-          d="M38 35 L87 53 L137 35 M38 43 L87 61 L137 43"
+          d="M73 43 L130 64 L187 43 M73 51 L130 72 L187 51"
           fill="none"
           stroke="#1c77b7"
           strokeWidth="3"
         />
       )}
 
-      {sides.includes("Abajo") && (
+      {superiorInferiorActivos && (
         <path
-          d="M38 163 L87 145 L137 163 M38 155 L87 137 L137 155"
+          d="M73 177 L130 156 L187 177 M73 169 L130 148 L187 169"
           fill="none"
           stroke="#1c77b7"
           strokeWidth="3"
         />
       )}
 
-      {sides.includes("Izquierda") && (
+      {lateralesActivos && (
         <path
-          d="M39 34 L58 99 L39 164 M47 34 L66 99 L47 164"
+          d="M74 41 L96 110 L74 179 M82 41 L104 110 L82 179"
           fill="none"
           stroke="#1c77b7"
           strokeWidth="3"
         />
       )}
 
-      {sides.includes("Derecha") && (
+      {lateralesActivos && (
         <path
-          d="M137 34 L117 99 L137 164 M129 34 L109 99 L129 164"
+          d="M186 41 L164 110 L186 179 M178 41 L156 110 L178 179"
           fill="none"
           stroke="#1c77b7"
           strokeWidth="3"
@@ -401,24 +461,42 @@ function FuelleSVG({ sides }: FuelleSVGProps) {
       )}
 
       <text
-        x="87"
-        y="103"
-        fontSize="10"
+        x="130"
+        y="22"
+        fontSize="9"
         textAnchor="middle"
-        fill="#60738b"
+        fill="#1c77b7"
       >
-        ANCHO TOTAL
+        {`Superior: ${topMeasure ?? "—"}${topMeasure !== null ? " cm" : ""}`}
+      </text>
+      <text
+        x="130"
+        y="202"
+        fontSize="9"
+        textAnchor="middle"
+        fill="#1c77b7"
+      >
+        {`Inferior: ${bottomMeasure ?? "—"}${bottomMeasure !== null ? " cm" : ""}`}
+      </text>
+      <text
+        x="30"
+        y="113"
+        fontSize="9"
+        textAnchor="middle"
+        fill="#1c77b7"
+      >
+        {`Izq: ${leftMeasure ?? "—"}${leftMeasure !== null ? " cm" : ""}`}
+      </text>
+      <text
+        x="230"
+        y="113"
+        fontSize="9"
+        textAnchor="middle"
+        fill="#1c77b7"
+      >
+        {`Der: ${rightMeasure ?? "—"}${rightMeasure !== null ? " cm" : ""}`}
       </text>
 
-      <text
-        x="87"
-        y="187"
-        fontSize="10"
-        textAnchor="middle"
-        fill="currentColor"
-      >
-        FUELLES
-      </text>
     </svg>
   );
 }
@@ -589,23 +667,27 @@ export default function ProductoComercialWizardModal({
 
   const bolsaDimensiones = useMemo(() => {
     const leerFuelle = (lado: string) => {
-      if (!form.sides.includes(lado)) return 0;
+      if (lado === "Izquierda" || lado === "Derecha") {
+        const valorLateral = medidaFuelleLateral(form, lado);
+        if (valorLateral === null) return form.sideSymmetry === "ninguno" ? 0 : null;
+        const medidaLateral = Number(valorLateral);
+        return Number.isFinite(medidaLateral) && medidaLateral >= 0 ? medidaLateral : null;
+      }
+      const valorSuperiorInferior = lado === "Arriba" || lado === "Abajo"
+        ? medidaFuelleSuperiorInferior(form, lado)
+        : null;
+      if (valorSuperiorInferior === null) {
+        return form.lengthSideSymmetry === "ninguno" ? 0 : null;
+      }
 
-      const valor = form.sideMeasures[lado] ?? "";
-      if (!valor.trim()) return null;
-
-      const medida = Number(valor);
+      const medida = Number(valorSuperiorInferior);
       return Number.isFinite(medida) && medida >= 0 ? medida : null;
     };
 
     // Determinar si existen fuelles que afectan cada dimensión.
-    const hayFuelleAncho =
-      form.sides.includes("Izquierda") ||
-      form.sides.includes("Derecha");
+    const hayFuelleAncho = form.sideSymmetry !== "ninguno";
 
-    const hayFuelleLargo =
-      form.sides.includes("Arriba") ||
-      form.sides.includes("Abajo");
+    const hayFuelleLargo = form.lengthSideSymmetry !== "ninguno";
 
     // ANCHO: desdoblado - fuelles izquierdo y derecho.
     const ancho = Number(form.widthFlat);
@@ -658,8 +740,11 @@ export default function ProductoComercialWizardModal({
   }, [
     form.widthFlat,
     form.foldLength,
-    form.sides,
     form.sideMeasures,
+    form.sideSymmetry,
+    form.commonSideMeasure,
+    form.lengthSideSymmetry,
+    form.commonLengthSideMeasure,
   ]);
 
 
@@ -764,6 +849,14 @@ export default function ProductoComercialWizardModal({
     ];
     const largosSimetricos = medidasBobinaLongitudSeleccionadas.length > 0
       && medidasBobinaLongitudSeleccionadas.every(medida => medida === medidasBobinaLongitudSeleccionadas[0]);
+    const fuellesLaterales = configuracionFuellePar(
+      bolsa?.fuelle_izquierdo,
+      bolsa?.fuelle_derecho,
+    );
+    const fuellesSuperiorInferior = configuracionFuellePar(
+      bolsa?.fuelle_superior,
+      bolsa?.fuelle_inferior,
+    );
     const categoriaTipo = tipoProductoDesdeCategoria(
       categories.find(c => c.id === detalle.categoria)?.nombre,
     );
@@ -783,16 +876,12 @@ export default function ProductoComercialWizardModal({
       widthFlat: String(bolsa?.ancho_desdoblado ?? ""),
       length: String(bolsa?.largo_doblado ?? ""),
       foldLength: String(bolsa?.largo_desdoblado ?? ""),
-      fuelle: bolsa?.fuelle ?? false,
-      sides: [
-        ...(bolsa?.fuelle_superior ? ["Arriba"] : []),
-        ...(bolsa?.fuelle_inferior ? ["Abajo"] : []),
-        ...(bolsa?.fuelle_izquierdo ? ["Izquierda"] : []),
-        ...(bolsa?.fuelle_derecho ? ["Derecha"] : []),
-      ],
       sideMeasures: { Izquierda: String(bolsa?.fuelle_izquierdo ?? ""), Derecha: String(bolsa?.fuelle_derecho ?? ""), Abajo: String(bolsa?.fuelle_inferior ?? ""), Arriba: String(bolsa?.fuelle_superior ?? "") },
-      sideSymmetry: bolsa?.fuelle_izquierdo && bolsa?.fuelle_derecho && String(bolsa.fuelle_izquierdo) === String(bolsa.fuelle_derecho) ? "simetrico" : "asimetrico",
-      commonSideMeasure: bolsa?.fuelle_izquierdo && bolsa?.fuelle_izquierdo === bolsa?.fuelle_derecho ? String(bolsa.fuelle_izquierdo) : "",
+      sideSymmetry: fuellesLaterales.modo,
+      commonSideMeasure: fuellesLaterales.medidaComun,
+      lengthSideSymmetry: fuellesSuperiorInferior.modo,
+      commonLengthSideMeasure: fuellesSuperiorInferior.medidaComun,
+      fuelle: Boolean(bolsa?.fuelle || fuellesLaterales.modo !== "ninguno" || fuellesSuperiorInferior.modo !== "ninguno"),
       troquel: bolsa?.tipo_troquel ?? initialForm.troquel,
       sello: bolsa?.tipo_sello ?? initialForm.sello,
       pestana: bolsa?.pestana ?? initialForm.pestana,
@@ -910,9 +999,10 @@ export default function ProductoComercialWizardModal({
             ancho_desdoblado: s.widthFlat,
             largo_doblado: bolsaDimensiones.largoDoblado ?? Number(s.foldLength),
             largo_desdoblado: s.foldLength,
-            fuelle: s.fuelle, fuelle_izquierdo: s.sideMeasures.Izquierda || null,
-            fuelle_derecho: s.sideMeasures.Derecha || null, fuelle_inferior: s.sideMeasures.Abajo || null,
-            fuelle_superior: s.sideMeasures.Arriba || null, tipo_troquel: s.troquel,
+            fuelle: s.fuelle, fuelle_izquierdo: medidaFuelleLateral(s, "Izquierda"),
+            fuelle_derecho: medidaFuelleLateral(s, "Derecha"),
+            fuelle_inferior: medidaFuelleSuperiorInferior(s, "Abajo"),
+            fuelle_superior: medidaFuelleSuperiorInferior(s, "Arriba"), tipo_troquel: s.troquel,
             tipo_sello: s.sello, pestana: s.pestana,
             acabado_especial: [...s.finishes.filter(v => v !== "otro"), ...(s.finishes.includes("otro") && s.otherFinish ? [s.otherFinish.trim().toLowerCase()] : [])].join(","),
             otras_caracteristicas: s.troquel === "sello_doble_fondo"
@@ -1104,6 +1194,15 @@ export default function ProductoComercialWizardModal({
       if (!ref) { setError("La ficha homologada no tiene una versión visible en el catálogo."); return; }
       const category = activeCategories.find(c => c.nombre === ref.categoria);
       const tipoReferencia = ref.especificacion_bobina ? "bobina" : "bolsa";
+      const bolsaReferencia = ref.especificacion_bolsa;
+      const fuellesBolsaReferencia = configuracionFuellePar(
+        bolsaReferencia?.fuelle_izquierdo,
+        bolsaReferencia?.fuelle_derecho,
+      );
+      const fuellesSuperiorInferiorReferencia = configuracionFuellePar(
+        bolsaReferencia?.fuelle_superior,
+        bolsaReferencia?.fuelle_inferior,
+      );
       const bobinaIzquierdo = dimensionComoTexto(ref.especificacion_bobina?.fuelle_izquierdo);
       const bobinaDerecho = dimensionComoTexto(ref.especificacion_bobina?.fuelle_derecho);
       const bobinaSuperior = dimensionComoTexto(ref.especificacion_bobina?.fuelle_superior);
@@ -1140,6 +1239,17 @@ export default function ProductoComercialWizardModal({
         widthFlat: String(ref.especificacion_bolsa?.ancho_desdoblado ?? ""),
         length: String(ref.especificacion_bolsa?.largo_doblado ?? ""),
         foldLength: String(ref.especificacion_bolsa?.largo_desdoblado ?? ""),
+        fuelle: Boolean(bolsaReferencia?.fuelle || fuellesBolsaReferencia.modo !== "ninguno" || fuellesSuperiorInferiorReferencia.modo !== "ninguno"),
+        sideMeasures: {
+          Izquierda: fuellesBolsaReferencia.izquierdo,
+          Derecha: fuellesBolsaReferencia.derecho,
+          Arriba: dimensionComoTexto(bolsaReferencia?.fuelle_superior),
+          Abajo: dimensionComoTexto(bolsaReferencia?.fuelle_inferior),
+        },
+        sideSymmetry: fuellesBolsaReferencia.modo,
+        commonSideMeasure: fuellesBolsaReferencia.medidaComun,
+        lengthSideSymmetry: fuellesSuperiorInferiorReferencia.modo,
+        commonLengthSideMeasure: fuellesSuperiorInferiorReferencia.medidaComun,
         meters: String(ref.especificacion_bobina?.longitud ?? ""), diameter: String(ref.especificacion_bobina?.diametro ?? ""),
         coreDiameter: String(ref.especificacion_bobina?.diametro_nucleo ?? ""), coreType: ref.especificacion_bobina?.tipo_nucleo ?? prev.coreType,
         weight: String(ref.especificacion_bobina?.peso ?? ""), sello: ref.especificacion_bolsa?.tipo_sello ?? prev.sello,
@@ -1218,8 +1328,9 @@ export default function ProductoComercialWizardModal({
           largo_doblado: largoDobladoBolsa ?? form.length,
           largo_desdoblado: form.foldLength,
           fuelle: form.fuelle,
-          fuelle_izquierdo: form.sideMeasures.Izquierda || null, fuelle_derecho: form.sideMeasures.Derecha || null,
-          fuelle_inferior: form.sideMeasures.Abajo || null, fuelle_superior: form.sideMeasures.Arriba || null,
+          fuelle_izquierdo: medidaFuelleLateral(form, "Izquierda"), fuelle_derecho: medidaFuelleLateral(form, "Derecha"),
+          fuelle_inferior: medidaFuelleSuperiorInferior(form, "Abajo"),
+          fuelle_superior: medidaFuelleSuperiorInferior(form, "Arriba"),
           tipo_troquel: form.troquel, tipo_sello: form.sello, pestana: form.pestana,
           acabado_especial: [...form.finishes.filter(v => v !== "otro"), ...(form.finishes.includes("otro") && form.otherFinish.trim() ? [form.otherFinish.trim().toLowerCase()] : [])].join(","), otras_caracteristicas: form.notes
         }
@@ -1703,76 +1814,147 @@ export default function ProductoComercialWizardModal({
       {
         form.productType === "bolsa" && (
           <div className="border-t border-slate-200 pt-4">
-            <h4 className="mb-3 text-sm font-semibold">
-              Fuelles · Posición y simetría
-            </h4>
+            <div className="mb-4 flex flex-col gap-1">
+              <h4 className="text-sm font-semibold text-slate-800">Fuelles · Posición y simetría</h4>
+              <p className="text-xs text-slate-500">Configura cada pareja de lados de forma independiente.</p>
+            </div>
 
-            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(250px,350px)]">
-              {/* IZQUIERDA: posiciones y medidas */}
-              <div className="min-w-0">
-                <div className="grid grid-cols-2 gap-3">
-                  {sides.map(side => (
-                    <label
-                      key={side}
-                      className="flex items-center gap-2 text-sm"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={form.sides.includes(side)}
-                        onChange={e =>
-                          setForm(f => {
-                            const nuevasPosiciones = e.target.checked
-                              ? [...f.sides, side]
-                              : f.sides.filter(x => x !== side);
-
+            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(260px,0.9fr)]">
+              {/* Configuración */}
+              <div className="grid min-w-0 gap-3">
+                <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <div className="mb-3 flex items-start justify-between gap-3">
+                    <div>
+                      <h5 className="text-sm font-semibold text-slate-800">Fuelles laterales</h5>
+                      <p className="mt-0.5 text-xs text-slate-500">Izquierdo y derecho</p>
+                    </div>
+                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600">Ancho</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2" role="group" aria-label="Modalidad de fuelles laterales">
+                    {opcionesModalidadFuelle.map(option => {
+                      const selected = form.sideSymmetry === option.value;
+                      return (
+                        <button
+                          key={option.value}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => setForm(f => {
+                            const sideMeasures = option.value === "asimetrico" && f.sideSymmetry === "simetrico" && f.commonSideMeasure
+                              ? { ...f.sideMeasures, Izquierda: f.commonSideMeasure, Derecha: f.commonSideMeasure }
+                              : f.sideMeasures;
                             return {
                               ...f,
-                              sides: nuevasPosiciones,
-                              fuelle: nuevasPosiciones.length > 0,
+                              sideSymmetry: option.value,
+                              commonSideMeasure: option.value === "simetrico"
+                                ? f.sideSymmetry === "simetrico"
+                                  ? f.commonSideMeasure
+                                  : sideMeasures.Izquierda && sideMeasures.Izquierda === sideMeasures.Derecha ? sideMeasures.Izquierda : ""
+                                : f.commonSideMeasure,
+                              sideMeasures,
+                              fuelle: option.value !== "ninguno" || f.lengthSideSymmetry !== "ninguno",
                             };
-                          })
-                        }
-                      />
-                      {side}
-                    </label>
-                  ))}
-                </div>
-
-                {form.sides.length > 0 && (
-                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                    {form.sides.map(side => (
-                      <label key={side} className="block">
-                        <span className={labelClass}>
-                          Fuelle {side} (cm)
-                        </span>
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
-                          className={inputClass}
-                          value={form.sideMeasures[side]}
-                          onChange={e =>
-                            setForm(f => ({
-                              ...f,
-                              sideMeasures: {
-                                ...f.sideMeasures,
-                                [side]: e.target.value,
-                              },
-                            }))
-                          }
-                        />
-                      </label>
-                    ))}
+                          })}
+                          className={`min-h-[58px] rounded-lg border px-2 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 ${selected ? "border-blue-500 bg-blue-50 ring-1 ring-blue-200" : "border-slate-200 bg-white hover:border-blue-300 hover:bg-slate-50"}`}
+                        >
+                          <span className={`block text-xs font-semibold ${selected ? "text-blue-700" : "text-slate-700"}`}>{option.label}</span>
+                          <span className="mt-0.5 block text-[10px] text-slate-500">{option.description}</span>
+                        </button>
+                      );
+                    })}
                   </div>
-                )}
+                  {form.sideSymmetry === "simetrico" && (
+                    <label className="mt-3 block max-w-sm">
+                      <span className={labelClass}>Medida del fuelle lateral (cm)</span>
+                      <input type="number" min="0" step="any" className={inputClass} value={form.commonSideMeasure} onChange={e => setForm(f => ({ ...f, commonSideMeasure: e.target.value, fuelle: true }))} placeholder="Ej. 5" />
+                      <span className="mt-1 block text-[11px] text-slate-500">Se aplicará a ambos lados.</span>
+                    </label>
+                  )}
+                  {form.sideSymmetry === "asimetrico" && (
+                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                      {([ ["Izquierda", "Fuelle izquierdo"], ["Derecha", "Fuelle derecho"] ] as const).map(([side, label]) => (
+                        <label key={side} className="block">
+                          <span className={labelClass}>{label} (cm)</span>
+                          <input type="number" min="0" step="any" className={inputClass} value={form.sideMeasures[side]} onChange={e => setForm(f => ({ ...f, fuelle: true, sideMeasures: { ...f.sideMeasures, [side]: e.target.value } }))} placeholder="Medida en cm" />
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </section>
+
+                <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <div className="mb-3 flex items-start justify-between gap-3">
+                    <div>
+                      <h5 className="text-sm font-semibold text-slate-800">Fuelles superior e inferior</h5>
+                      <p className="mt-0.5 text-xs text-slate-500">Parte superior e inferior de la bolsa</p>
+                    </div>
+                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600">Largo</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2" role="group" aria-label="Modalidad de fuelles superior e inferior">
+                    {opcionesModalidadFuelle.map(option => {
+                      const selected = form.lengthSideSymmetry === option.value;
+                      return (
+                        <button
+                          key={option.value}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => setForm(f => {
+                            const sideMeasures = option.value === "asimetrico" && f.lengthSideSymmetry === "simetrico" && f.commonLengthSideMeasure
+                              ? { ...f.sideMeasures, Arriba: f.commonLengthSideMeasure, Abajo: f.commonLengthSideMeasure }
+                              : f.sideMeasures;
+                            return {
+                              ...f,
+                              lengthSideSymmetry: option.value,
+                              commonLengthSideMeasure: option.value === "simetrico"
+                                ? f.lengthSideSymmetry === "simetrico"
+                                  ? f.commonLengthSideMeasure
+                                  : sideMeasures.Arriba && sideMeasures.Arriba === sideMeasures.Abajo ? sideMeasures.Arriba : ""
+                                : f.commonLengthSideMeasure,
+                              sideMeasures,
+                              fuelle: option.value !== "ninguno" || f.sideSymmetry !== "ninguno",
+                            };
+                          })}
+                          className={`min-h-[58px] rounded-lg border px-2 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 ${selected ? "border-blue-500 bg-blue-50 ring-1 ring-blue-200" : "border-slate-200 bg-white hover:border-blue-300 hover:bg-slate-50"}`}
+                        >
+                          <span className={`block text-xs font-semibold ${selected ? "text-blue-700" : "text-slate-700"}`}>{option.label}</span>
+                          <span className="mt-0.5 block text-[10px] text-slate-500">{option.description}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {form.lengthSideSymmetry === "simetrico" && (
+                    <label className="mt-3 block max-w-sm">
+                      <span className={labelClass}>Medida del fuelle superior/inferior (cm)</span>
+                      <input type="number" min="0" step="any" className={inputClass} value={form.commonLengthSideMeasure} onChange={e => setForm(f => ({ ...f, commonLengthSideMeasure: e.target.value, fuelle: true }))} placeholder="Ej. 5" />
+                      <span className="mt-1 block text-[11px] text-slate-500">Se aplicará a ambos lados.</span>
+                    </label>
+                  )}
+                  {form.lengthSideSymmetry === "asimetrico" && (
+                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                      {([ ["Arriba", "Fuelle superior"], ["Abajo", "Fuelle inferior"] ] as const).map(([side, label]) => (
+                        <label key={side} className="block">
+                          <span className={labelClass}>{label} (cm)</span>
+                          <input type="number" min="0" step="any" className={inputClass} value={form.sideMeasures[side]} onChange={e => setForm(f => ({ ...f, fuelle: true, sideMeasures: { ...f.sideMeasures, [side]: e.target.value } }))} placeholder="Medida en cm" />
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </section>
               </div>
 
-              {/* DERECHA: dibujo dinámico */}
-              <div className="flex flex-col items-center rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <FuelleSVG sides={form.sides} />
-                <p className="mt-1 text-center text-xs text-slate-500">
-                  Las líneas azules indican las posiciones seleccionadas.
-                </p>
+              {/* Esquema */}
+              <div className="flex flex-col items-center rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <div className="mb-1 w-full text-left">
+                  <h5 className="text-sm font-semibold text-slate-800">Vista de los fuelles</h5>
+                  <p className="text-xs text-slate-500">Las etiquetas muestran las medidas asignadas.</p>
+                </div>
+                <FuelleSVG
+                  sideSymmetry={form.sideSymmetry}
+                  lengthSideSymmetry={form.lengthSideSymmetry}
+                  leftMeasure={medidaFuelleLateral(form, "Izquierda")}
+                  rightMeasure={medidaFuelleLateral(form, "Derecha")}
+                  topMeasure={medidaFuelleSuperiorInferior(form, "Arriba")}
+                  bottomMeasure={medidaFuelleSuperiorInferior(form, "Abajo")}
+                />
               </div>
             </div>
 
@@ -2432,15 +2614,19 @@ export default function ProductoComercialWizardModal({
               ? [
                 {
                   label: "Fuelle izquierdo (bolsa)",
-                  value: form.fuelle && form.sides.includes("Izquierda")
-                    ? form.sideMeasures.Izquierda ? `${form.sideMeasures.Izquierda} cm` : "Medida pendiente"
-                    : "Sin fuelle",
+                  value: form.sideSymmetry === "ninguno"
+                    ? "Sin fuelle"
+                    : medidaFuelleLateral(form, "Izquierda") !== null
+                      ? `${medidaFuelleLateral(form, "Izquierda")} cm`
+                      : "Medida pendiente",
                 },
                 {
                   label: "Fuelle derecho (bolsa)",
-                  value: form.fuelle && form.sides.includes("Derecha")
-                    ? form.sideMeasures.Derecha ? `${form.sideMeasures.Derecha} cm` : "Medida pendiente"
-                    : "Sin fuelle",
+                  value: form.sideSymmetry === "ninguno"
+                    ? "Sin fuelle"
+                    : medidaFuelleLateral(form, "Derecha") !== null
+                      ? `${medidaFuelleLateral(form, "Derecha")} cm`
+                      : "Medida pendiente",
                 },
               ]
               : [

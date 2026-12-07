@@ -106,6 +106,26 @@ function Column({ children }: { children: ReactNode }) {
   return <div className="min-w-0 space-y-3">{children}</div>;
 }
 
+type ModoFuelle = "ninguno" | "simetrico" | "asimetrico";
+
+function determinarModoFuelle(
+  izquierdo: string | null,
+  derecho: string | null,
+): ModoFuelle {
+  const leerMedida = (medida: string | null): number | null => {
+    if (medida === null || medida.trim() === "") return null;
+    const numero = Number(medida);
+    return Number.isFinite(numero) ? numero : null;
+  };
+  const medidaIzquierda = leerMedida(izquierdo);
+  const medidaDerecha = leerMedida(derecho);
+  if (medidaIzquierda === null && medidaDerecha === null) return "ninguno";
+  if (medidaIzquierda !== null && medidaDerecha !== null && medidaIzquierda === medidaDerecha) {
+    return "simetrico";
+  }
+  return "asimetrico";
+}
+
 export function ExtrusionOTFields({
   value,
   onChange,
@@ -143,6 +163,12 @@ export function ExtrusionOTFields({
   const widthChange = (key: keyof ParametrosExtrusionOT, v: string) => {
     const n = v === "" ? null : Number(v);
     onChange(key, n);
+    if (
+      (key === "fuelle_izquierdo" || key === "fuelle_derecho") &&
+      v !== ""
+    ) {
+      onChange("fuelle", true);
+    }
 
     const desdoblado =
       key === "ancho_desdoblado" ? n : Number(value.ancho_desdoblado);
@@ -162,6 +188,28 @@ export function ExtrusionOTFields({
         Math.max(0, desdoblado - (izquierdo || 0) - (derecho || 0))
       );
     }
+  };
+
+  const modoFuelleLateral = determinarModoFuelle(
+    value.fuelle_izquierdo,
+    value.fuelle_derecho,
+  );
+  const modoFuelleSuperiorInferior = determinarModoFuelle(
+    value.fuelle_superior,
+    value.fuelle_inferior,
+  );
+
+  const cambiarFuelleLateralSimetrico = (v: string) => {
+    widthChange("fuelle_izquierdo", v);
+    widthChange("fuelle_derecho", v);
+    if (v !== "") onChange("fuelle", true);
+  };
+
+  const cambiarFuelleSuperiorInferiorSimetrico = (v: string) => {
+    const medida = v === "" ? null : Number(v);
+    onChange("fuelle_superior", medida);
+    onChange("fuelle_inferior", medida);
+    if (v !== "") onChange("fuelle", true);
   };
 
   return (
@@ -242,33 +290,81 @@ export function ExtrusionOTFields({
 
       {/* Columna 3: fuelles y ancho plegado */}
       <Column>
-        <SelectField
-          label="Fuelle"
-          value={
-            value.fuelle === null ? "" : value.fuelle ? "true" : "false"
-          }
-          options={[
-            { value: "true", label: "Sí" },
-            { value: "false", label: "No" },
-          ]}
-          onChange={(v) =>
-            onChange("fuelle", v === "" ? null : v === "true")
-          }
-        />
-        <Field
-          label="Fuelle 1 (izquierdo)"
-          value={value.fuelle_izquierdo}
-          type="number"
-          suffix="cm"
-          onChange={(v) => widthChange("fuelle_izquierdo", v)}
-        />
-        <Field
-          label="Fuelle 2 (derecho)"
-          value={value.fuelle_derecho}
-          type="number"
-          suffix="cm"
-          onChange={(v) => widthChange("fuelle_derecho", v)}
-        />
+        {modoFuelleLateral === "simetrico" && (
+          <Field
+            label="Fuelle"
+            value={value.fuelle_izquierdo}
+            type="number"
+            min={0}
+            suffix="cm"
+            onChange={cambiarFuelleLateralSimetrico}
+          />
+        )}
+        {modoFuelleLateral === "asimetrico" && (
+          <>
+            <Field
+              label="Fuelle 1 (izquierdo)"
+              value={value.fuelle_izquierdo}
+              type="number"
+              min={0}
+              suffix="cm"
+              onChange={(v) => widthChange("fuelle_izquierdo", v)}
+            />
+            <Field
+              label="Fuelle 2 (derecho)"
+              value={value.fuelle_derecho}
+              type="number"
+              min={0}
+              suffix="cm"
+              onChange={(v) => widthChange("fuelle_derecho", v)}
+            />
+          </>
+        )}
+        {modoFuelleSuperiorInferior === "simetrico" && (
+          <Field
+            label="Fuelle superior/inferior"
+            value={value.fuelle_superior}
+            type="number"
+            min={0}
+            suffix="cm"
+            onChange={cambiarFuelleSuperiorInferiorSimetrico}
+          />
+        )}
+        {modoFuelleSuperiorInferior === "asimetrico" && (
+          <>
+            <Field
+              label="Fuelle superior"
+              value={value.fuelle_superior}
+              type="number"
+              min={0}
+              suffix="cm"
+              onChange={(v) => num("fuelle_superior", v)}
+            />
+            <Field
+              label="Fuelle inferior"
+              value={value.fuelle_inferior}
+              type="number"
+              min={0}
+              suffix="cm"
+              onChange={(v) => num("fuelle_inferior", v)}
+            />
+          </>
+        )}
+        {modoFuelleLateral === "ninguno" && modoFuelleSuperiorInferior === "ninguno" && (
+          <SelectField
+            label="Fuelle"
+            value={
+              value.fuelle === null ? "" : value.fuelle ? "true" : "false"
+            }
+            options={[
+              { value: "true", label: "Sí" },
+              { value: "false", label: "No" },
+            ]}
+            onChange={(v) =>
+              onChange("fuelle", v === "" ? null : v === "true")
+            }
+          />
+        )}
         <Field
           label="Ancho plegado (ancho doblado)"
           value={value.ancho_extrusion}
