@@ -1464,12 +1464,15 @@ export interface PedidoDetalleVista {
   id: number;
   version_aceptada_id: number | null;
   es_historico: boolean;
+  numero_registro_lote: number | null;
+  lote: string | null;
   especificacion_snapshot: EspecificacionTecnicaSnapshot | null;
   estado_revision_tecnica: EstadoEvaluacionTecnica | null;
   observacion_tecnica: string;
   produccion_asociada: boolean;
   orden_produccion_id: number | null;
   orden_produccion_numero: string | null;
+  orden_produccion_lote: string | null;
   orden_produccion_estado: string | null;
   producto_version: {
     id: number;
@@ -1604,6 +1607,8 @@ export interface PedidoDetalle {
   precio_unitario: string;
   precio_total: string;
   unidad_comercial: string;
+  numero_registro_lote: number | null;
+  lote: string | null;
   peso_kg: string | null;
   fecha_entrega_comprometida: string;
   observaciones: string;

@@ -293,6 +293,7 @@ export default function OrdenTrabajoFormulario({
   const initialValues = useMemo(() => buildInitialValues(line), [line]);
   const [values, setValues] = useState<DatosRevisionOT>(initialValues);
   const [observaciones, setObservaciones] = useState("");
+  const [loteActual, setLoteActual] = useState<string | null>(line.orden_produccion_lote);
   const [previewPdf, setPreviewPdf] = useState<Blob | null>(null);
   const [error, setError] = useState("");
   const [guardadoExitoso, setGuardadoExitoso] = useState(false);
@@ -312,6 +313,10 @@ export default function OrdenTrabajoFormulario({
   const [cantidadColoresManual, setCantidadColoresManual] = useState(false);
   const [parametrosConfeccion, setParametrosConfeccion] =
     useState<ParametrosConfeccionOT | null>(null);
+
+  useEffect(() => {
+    setLoteActual(line.orden_produccion_lote ?? null);
+  }, [line.id, line.orden_produccion_lote]);
 
   useEffect(() => {
     if (!esModoEdicion || !parametrosOT) return;
@@ -339,6 +344,7 @@ export default function OrdenTrabajoFormulario({
     ordenesTrabajoApi.obtenerBorradorRevision(line.id)
       .then((borrador) => {
         if (!activo || !borrador.existe) return;
+        setLoteActual(borrador.lote ?? null);
         const datos = borrador.datos_revision as Record<string, any>;
         setValues((actuales) => ({ ...actuales, ...datos }));
         if (datos.__parametros_ot) {
@@ -481,6 +487,7 @@ export default function OrdenTrabajoFormulario({
           cantidad_colores_manual: cantidadColoresManual,
         },
       }, observaciones);
+      setLoteActual(respuesta.lote ?? null);
       setFechaGuardadoBorrador(respuesta.actualizado_en);
       setGuardadoExitoso(true);
     } catch (saveError) {
@@ -654,7 +661,7 @@ export default function OrdenTrabajoFormulario({
             <section className="rounded-xl border border-border p-4">
               <h3 className="mb-3 text-sm font-semibold">Información General</h3>
               <div className="grid gap-4 md:grid-cols-3">
-                <div className="grid gap-3"><Info label="Fecha de emisión" value={pedido.pedido.fecha_pedido ? new Date(pedido.pedido.fecha_pedido).toLocaleDateString("es-BO") : "No registrada"} /><Info label="Lote" value="Pendiente de asignación en producción" /><Info label="Producto" value={productName} /><Info label="Venta por" value={line.venta_por === "kilo" ? "Kilo" : line.venta_por === "bobina" ? "Bobina" : line.venta_por === "bolsa" ? "Bolsa" : "No especificado"} /></div>
+                <div className="grid gap-3"><Info label="Fecha de emisión" value={pedido.pedido.fecha_pedido ? new Date(pedido.pedido.fecha_pedido).toLocaleDateString("es-BO") : "No registrada"} /><Info label="Lote" value={loteActual || (line.orden_produccion_id ? "Sin lote asignado" : "Pendiente de asignación")} /><Info label="Producto" value={productName} /><Info label="Venta por" value={line.venta_por === "kilo" ? "Kilo" : line.venta_por === "bobina" ? "Bobina" : line.venta_por === "bolsa" ? "Bolsa" : "No especificado"} /></div>
                 <div className="grid gap-3"><Info label="Doc. autorizado" value={pedido.pedido.numero || "No disponible"} /><Info label="Peso por unidad" value={line.peso_unitario_kg !== null && line.peso_unitario_kg !== undefined ? `${line.peso_unitario_kg} kg` : "No registrado en la cotización"} /></div>
                 <div className="grid gap-3"><Info label="Fecha entregada" value={line.fecha_entrega_comprometida ? new Date(line.fecha_entrega_comprometida).toLocaleDateString("es-BO") : "No registrada"} /><Info label="Solicitud en kilos" value={line.peso_kg !== null && line.peso_kg !== undefined ? `${line.peso_kg} kg` : "No registrado"} /><Info label="Cantidad en unidades" value={`${line.cantidad} uds`} /></div>
               </div>

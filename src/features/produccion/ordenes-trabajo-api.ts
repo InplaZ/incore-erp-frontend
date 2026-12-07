@@ -18,6 +18,8 @@ export interface BorradorRevisionOTResponse {
   pedido_detalle_id?: number;
   datos_revision: Record<string, any>;
   observaciones: string;
+  numero_registro_lote?: number | null;
+  lote?: string | null;
   actualizado_en?: string;
   actualizado_por?: string;
 }
@@ -27,6 +29,8 @@ export interface GuardarBorradorRevisionOTResponse {
   mensaje: string;
   id: number;
   actualizado_en: string;
+  numero_registro_lote?: number;
+  lote?: string;
 }
 
 export interface CrearOrdenProduccionDesdePedidoResponse {
