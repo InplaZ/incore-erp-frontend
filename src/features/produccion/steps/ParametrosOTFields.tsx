@@ -2,20 +2,19 @@ import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import {
   ordenesTrabajoApi,
-  type CatalogoTesa,
   type CatalogoDisolvente,
   type CatalogoRodilloFlexografia,
-  type CatalogoRodilloExtrusion,
   type CatalogoDiseno,
   type CatalogoPintura,
   type ParametrosExtrusionOT,
   type ParametrosFlexografiaOT,
+  type ColorParametroFlexografiaOT,
   type ParametrosConfeccionOT,
 } from "../ordenes-trabajo-api";
 
 type Change<T> = (
   field: keyof T,
-  value: string | number | boolean | string[] | null
+  value: string | number | boolean | string[] | ColorParametroFlexografiaOT[] | null
 ) => void;
 
 function Field({
@@ -136,27 +135,6 @@ export function ExtrusionOTFields({
   value: ParametrosExtrusionOT;
   onChange: Change<ParametrosExtrusionOT>;
 }) {
-  const [rodillos, setRodillos] = useState<CatalogoRodilloExtrusion[]>([]);
-
-  useEffect(() => {
-    let active = true;
-
-    ordenesTrabajoApi
-      .obtenerRodillosExtrusion()
-      .then((items) => {
-        if (active) {
-          setRodillos(
-            items.filter((rodillo) => rodillo.estado.toLowerCase() !== "inactivo")
-          );
-        }
-      })
-      .catch(() => setRodillos([]));
-
-    return () => {
-      active = false;
-    };
-  }, []);
-
   const text = (key: keyof ParametrosExtrusionOT, v: string) =>
     onChange(key, v);
 
@@ -239,17 +217,6 @@ export function ExtrusionOTFields({
           type="number"
           suffix="m"
           onChange={(v) => num("metros", v)}
-        />
-        <SelectField
-          label="Rodillo"
-          value={value.rodillo}
-          options={rodillos.map((rodillo) => ({
-            value: rodillo.id,
-            label: `${rodillo.codigo} · ${rodillo.identificacion}${
-              rodillo.medida ? ` · ${rodillo.medida} ${rodillo.unidad}` : ""
-            }`,
-          }))}
-          onChange={(v) => onChange("rodillo", v ? Number(v) : null)}
         />
         <Field
           label="Material"
@@ -385,15 +352,16 @@ export function FlexografiaOTFields({
   value,
   onChange,
   carasImpresion,
+  tipoImpresionProducto = "",
+  readOnly = false,
 }: {
   value: ParametrosFlexografiaOT;
   onChange: Change<ParametrosFlexografiaOT>;
   carasImpresion: "una_cara" | "dos_caras" | "";
+  tipoImpresionProducto?: string;
+  readOnly?: boolean;
 }) {
-  const [tesas, setTesas] = useState<CatalogoTesa[]>([]);
-  const [alcohol, setAlcohol] = useState<CatalogoDisolvente[]>([]);
   const [solventes, setSolventes] = useState<CatalogoDisolvente[]>([]);
-  const [acetatos, setAcetatos] = useState<CatalogoDisolvente[]>([]);
   const [rodillos, setRodillos] = useState<CatalogoRodilloFlexografia[]>([]);
   const [disenos, setDisenos] = useState<CatalogoDiseno[]>([]);
   const [pinturas, setPinturas] = useState<CatalogoPintura[]>([]);
@@ -402,20 +370,14 @@ export function FlexografiaOTFields({
     let active = true;
 
     Promise.all([
-      ordenesTrabajoApi.obtenerTesas(),
-      ordenesTrabajoApi.obtenerDisolventes("alcohol"),
       ordenesTrabajoApi.obtenerDisolventes("solvente"),
-      ordenesTrabajoApi.obtenerDisolventes("acetato"),
       ordenesTrabajoApi.obtenerRodillosFlexografia(),
       ordenesTrabajoApi.obtenerDisenos(),
       ordenesTrabajoApi.obtenerPinturas(),
     ])
-      .then(([t, a, s, c, r, d, p]) => {
+      .then(([s, r, d, p]) => {
         if (active) {
-          setTesas(t);
-          setAlcohol(a);
           setSolventes(s);
-          setAcetatos(c);
           setRodillos(r);
           setDisenos(d);
           setPinturas(p);
@@ -451,200 +413,206 @@ export function FlexografiaOTFields({
     />
   );
 
+  const choiceGroup = (
+    label: string,
+    key: "tipo_tratado" | "tipo_trabajo" | "modalidad_impresion",
+    options: { value: string; label: string }[],
+  ) => (
+    <fieldset className="min-w-0 space-y-2">
+      <legend className="text-sm font-medium">{label}</legend>
+      <div className="flex flex-wrap gap-x-4 gap-y-2">
+        {options.map((option) => (
+          <label key={option.value} className="inline-flex items-center gap-2 text-sm">
+            <input
+              type="radio"
+              name={`flexografia-${key}`}
+              value={option.value}
+              checked={value[key] === option.value}
+              onChange={() => txt(key, option.value)}
+              className="h-4 w-4 accent-primary"
+            />
+            {option.label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+
+  const [caraActiva, setCaraActiva] = useState<"cara_a" | "cara_b">("cara_a");
+  const caraTabla = carasImpresion === "dos_caras" ? caraActiva : "cara_a";
+  const colorVacio = (numero: number): ColorParametroFlexografiaOT => ({
+    cara: caraTabla,
+    numero_color: numero,
+    color: value.colores_impresion?.[numero - 1] ?? "",
+    lpi: null,
+    bcm: null,
+    peso_inicial: null,
+    peso_final: null,
+    aplicacion: "",
+    viscosidad: null,
+  });
+  const rowForColor = (numero: number): ColorParametroFlexografiaOT => {
+    const stored = value.detalles_color?.find(
+      (row) => row.cara === caraTabla && row.numero_color === numero,
+    );
+    if (stored) return stored;
+    const legacy = caraTabla === "cara_a" && !value.detalles_color?.length;
+    return legacy
+      ? {
+          ...colorVacio(numero),
+          lpi: value.lpi,
+          bcm: value.bcm,
+          peso_inicial: value.peso_inicial,
+          peso_final: value.peso_final,
+          aplicacion: value.aplicacion_placa,
+          viscosidad: value.viscosidad,
+        }
+      : colorVacio(numero);
+  };
+  const updateColorRow = (
+    numero: number,
+    field: keyof ColorParametroFlexografiaOT,
+    raw: string,
+  ) => {
+    const current = rowForColor(numero);
+    const numericFields = new Set(["lpi", "bcm", "peso_inicial", "peso_final", "viscosidad"]);
+    const nextRow = {
+      ...current,
+      [field]: numericFields.has(field)
+        ? raw === "" ? null : raw
+        : raw,
+    } as ColorParametroFlexografiaOT;
+    const allRows = (value.detalles_color ?? []).filter(
+      (row) => !(row.cara === caraTabla && row.numero_color === numero),
+    );
+    const rowsOnActiveFace = (value.detalles_color ?? []).filter((row) => row.cara === caraTabla);
+    const seedRows = rowsOnActiveFace.length === 0 && caraTabla === "cara_a"
+      ? Array.from({ length: 6 }, (_, index) => rowForColor(index + 1))
+      : [];
+    const preservedRows = seedRows.length
+      ? [...(value.detalles_color ?? []).filter((row) => row.cara !== caraTabla), ...seedRows]
+      : allRows;
+    onChange("detalles_color", [...preservedRows.filter(
+      (row) => !(row.cara === caraTabla && row.numero_color === numero),
+    ), nextRow].sort(
+      (a, b) => a.cara.localeCompare(b.cara) || a.numero_color - b.numero_color,
+    ));
+    if (caraTabla === "cara_a" && field === "color") {
+      const names = Array.from({ length: 6 }, (_, index) =>
+        index + 1 === numero ? raw.trim() : rowForColor(index + 1).color.trim(),
+      ).filter(Boolean);
+      onChange("colores_impresion", names);
+    }
+  };
+
   return (
     <div className="space-y-4">
-      <ThreeColumnLayout>
-        {/* Columna 1: arte y colores */}
-        <Column>
-          <SelectField
-            label="Arte A"
-            value={value.arte_a}
-            options={disenos.map((diseno) => ({
-              value: diseno.id,
-              label: `${diseno.nombre} · V${diseno.version}`,
-            }))}
-            onChange={(v) => onChange("arte_a", v ? Number(v) : null)}
-          />
-          {carasImpresion === "dos_caras" && (
+      <section className="space-y-4 rounded-lg border border-border p-4">
+        <div className="grid gap-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)]">
+          <div className="space-y-3">
+            <h4 className="text-sm font-semibold">Diseño y colores de impresión</h4>
             <SelectField
-              label="Arte B"
-              value={value.arte_b}
-              options={disenos.map((diseno) => ({
-                value: diseno.id,
-                label: `${diseno.nombre} · V${diseno.version}`,
-              }))}
-              onChange={(v) => onChange("arte_b", v ? Number(v) : null)}
+              label="Diseño cara A"
+              value={value.arte_a}
+              options={disenos.map((diseno) => ({ value: diseno.id, label: `${diseno.nombre} · V${diseno.version}` }))}
+              onChange={(v) => onChange("arte_a", v ? Number(v) : null)}
             />
-          )}
-          <Field
-            label="Colores de impresión (separados por coma)"
-            value={value.colores_impresion.join(", ")}
-            onChange={(v) =>
-              onChange(
-                "colores_impresion",
-                v
-                  .split(",")
-                  .map((color) => color.trim())
-                  .filter(Boolean)
-              )
-            }
-          />
-          <Field
-            label="Cantidad de colores"
-            value={value.cantidad_colores}
-            type="number"
-            min={0}
-            step={1}
-            onChange={(v) =>
-              onChange("cantidad_colores", Math.max(0, Math.trunc(Number(v) || 0)))
-            }
-          />
-        </Column>
-
-        {/* Columna 2: datos de impresión */}
-        <Column>
-          <Field
-            label="Fecha"
-            value={value.fecha}
-            type="date"
-            onChange={(v) => txt("fecha", v)}
-          />
-          <Field
-            label="Tratamiento"
-            value={value.tratamiento}
-            onChange={(v) => txt("tratamiento", v)}
-          />
-          <SelectField
-            label="Rodillo cara A"
-            value={value.rodillo_cara_a}
-            options={rodillos.map((rodillo) => ({
-              value: rodillo.id,
-              label: `${rodillo.codigo} · ${rodillo.identificacion}`,
-            }))}
-            onChange={(v) =>
-              onChange("rodillo_cara_a", v ? Number(v) : null)
-            }
-          />
-          {carasImpresion === "dos_caras" && (
+            {carasImpresion === "dos_caras" && (
+              <SelectField
+                label="Diseño cara B"
+                value={value.arte_b}
+                options={disenos.map((diseno) => ({ value: diseno.id, label: `${diseno.nombre} · V${diseno.version}` }))}
+                onChange={(v) => onChange("arte_b", v ? Number(v) : null)}
+              />
+            )}
+          </div>
+          <div className="space-y-3">
             <SelectField
-              label="Rodillo cara B"
-              value={value.rodillo_cara_b}
-              options={rodillos.map((rodillo) => ({
-                value: rodillo.id,
-                label: `${rodillo.codigo} · ${rodillo.identificacion}`,
-              }))}
-              onChange={(v) =>
-                onChange("rodillo_cara_b", v ? Number(v) : null)
-              }
+              label="Rodillo cara A"
+              value={value.rodillo_cara_a}
+              options={rodillos.map((rodillo) => ({ value: rodillo.id, label: `${rodillo.codigo} · ${rodillo.identificacion}` }))}
+              onChange={(v) => onChange("rodillo_cara_a", v ? Number(v) : null)}
             />
-          )}
-          <SelectField
-            label="Tipo de tinta"
-            value={value.pintura}
-            options={pinturas.map((pintura) => ({
-              value: pintura.id,
-              label: `${pintura.codigo} · ${pintura.nombre}`,
-            }))}
-            onChange={(v) => onChange("pintura", v ? Number(v) : null)}
-          />
-          <Field
-            label="Espesor cliché"
-            value={value.espesor_cliche}
-            type="number"
-            onChange={(v) => num("espesor_cliche", v)}
-          />
-        </Column>
+            {carasImpresion === "dos_caras" && (
+              <SelectField
+                label="Rodillo cara B"
+                value={value.rodillo_cara_b}
+                options={rodillos.map((rodillo) => ({ value: rodillo.id, label: `${rodillo.codigo} · ${rodillo.identificacion}` }))}
+                onChange={(v) => onChange("rodillo_cara_b", v ? Number(v) : null)}
+              />
+            )}
+            <SelectField
+              label="Tipo de tinta"
+              value={value.pintura}
+              options={pinturas.map((pintura) => ({ value: pintura.id, label: `${pintura.codigo} · ${pintura.nombre}` }))}
+              onChange={(v) => onChange("pintura", v ? Number(v) : null)}
+            />
+          </div>
+          <div className="space-y-3">
+            <Field label="Metros/min" value={value.metros_min} type="number" min={0} step="any" onChange={(v) => num("metros_min", v)} />
+            {solventSelect("Solvente", "solvente", value.solvente, solventes)}
+            {tipoImpresionProducto && <p className="text-xs text-muted-foreground">Tipo comercial: {tipoImpresionProducto === "corrida" ? "Corrida" : tipoImpresionProducto === "dimensionada" ? "Dimensionada" : tipoImpresionProducto}</p>}
+          </div>
+        </div>
+        <div className="grid gap-4 border-t border-border pt-4 md:grid-cols-3">
+          {choiceGroup("Tratado", "tipo_tratado", [
+            { value: "interno", label: "Interno" }, { value: "externo", label: "Externo" }, { value: "ambas", label: "Ambas" },
+          ])}
+          {choiceGroup("Trabajo", "tipo_trabajo", [
+            { value: "nuevo", label: "Nuevo" }, { value: "repeticion", label: "Repetición" }, { value: "con_cambios", label: "Con cambios" },
+          ])}
+          {choiceGroup("Tipo de impresión", "modalidad_impresion", [
+            { value: "superficie", label: "Superficie" }, { value: "laminacion", label: "Laminación" },
+          ])}
+        </div>
+      </section>
 
-        {/* Columna 3: tesa y disolventes */}
-        <Column>
-          <Field
-            label="Tesa (cm)"
-            value={value.tesa}
-            type="number"
-            suffix="cm"
-            onChange={(v) => txt("tesa", v)}
-          />
-          <SelectField
-            label="Tesa (catálogo de referencia)"
-            value={value.tesa_catalogo}
-            options={tesas
-              .filter((tesa) => tesa.activo)
-              .map((tesa) => ({
-                value: tesa.id,
-                label: `${tesa.codigo} · ${tesa.nombre} · ${tesa.espesor} ${tesa.unidad_medida}`,
-              }))}
-            onChange={(v) =>
-              onChange("tesa_catalogo", v ? Number(v) : null)
-            }
-          />
-          <Field
-            label="Espesor Tesa"
-            value={value.espesor_tesa}
-            type="number"
-            suffix="cm"
-            onChange={(v) => num("espesor_tesa", v)}
-          />
-          {solventSelect("Alcohol", "alcohol", value.alcohol, alcohol)}
-          {solventSelect("Solvente", "solvente", value.solvente, solventes)}
-          {solventSelect("Acetato", "acetato", value.acetato, acetatos)}
-        </Column>
-      </ThreeColumnLayout>
-
-      {/* Parámetros adicionales debajo de las tres columnas */}
-      <div className="border-t border-border pt-4">
-        <h4 className="mb-3 text-sm font-semibold">Parámetros adicionales</h4>
-        <ThreeColumnLayout>
-          <Column>
-            <Field
-              label="PZ"
-              value={value.pz}
-              type="number"
-              onChange={(v) => num("pz", v)}
-            />
-          </Column>
-          <Column>
-            <Field
-              label="LPI"
-              value={value.lpi}
-              type="number"
-              onChange={(v) => num("lpi", v)}
-            />
-          </Column>
-          <Column>
-            <Field
-              label="BCM"
-              value={value.bcm}
-              type="number"
-              onChange={(v) => num("bcm", v)}
-            />
-          </Column>
-          <Column>
-            <Field
-              label="Aplicación placa"
-              value={value.aplicacion_placa}
-              onChange={(v) => txt("aplicacion_placa", v)}
-            />
-          </Column>
-          <Column>
-            <Field
-              label="Viscosidad"
-              value={value.viscosidad}
-              type="number"
-              onChange={(v) => num("viscosidad", v)}
-            />
-          </Column>
-        </ThreeColumnLayout>
-      </div>
-
-      <label className="block space-y-1.5 text-sm">
-        <span className="font-medium">Observaciones</span>
-        <textarea
-          rows={3}
-          value={value.observaciones}
-          onChange={(e) => txt("observaciones", e.target.value)}
-          className="w-full rounded-md border border-border bg-background p-3"
-        />
-      </label>
+      <section className="overflow-x-auto rounded-lg border border-border">
+        {carasImpresion === "dos_caras" && (
+          <div className="flex gap-2 border-b border-border p-3">
+            {(["cara_a", "cara_b"] as const).map((cara) => (
+              <button
+                key={cara}
+                type="button"
+                onClick={() => setCaraActiva(cara)}
+                className={`rounded-md px-3 py-2 text-sm ${caraActiva === cara ? "bg-primary text-primary-foreground" : "border border-border hover:bg-muted"}`}
+                aria-pressed={caraActiva === cara}
+              >
+                {cara === "cara_a" ? "Cara A" : "Cara B"}
+              </button>
+            ))}
+          </div>
+        )}
+        <table className="w-full min-w-[900px] border-collapse text-sm">
+          <thead className="bg-muted/60 text-left">
+            <tr>
+              {["COLOR", "ANILOX LINEATURA Y BCM", "PESO INICIAL", "PESO FINAL", "APLICACIÓN", "VISCOSIDAD"].map((heading) => (
+                <th key={heading} className="border-b border-border px-3 py-2 font-semibold">{heading}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {Array.from({ length: 6 }, (_, index) => {
+              const numero = index + 1;
+              const row = rowForColor(numero);
+              const inputClass = "h-9 w-full min-w-0 rounded-md border border-border bg-background px-2 read-only:bg-muted/50";
+              const numberInput = (field: "lpi" | "bcm" | "peso_inicial" | "peso_final" | "viscosidad", label: string) => (
+                <input aria-label={`${label} color ${numero}`} type="number" step="any" min={0} readOnly={readOnly} value={row[field] ?? ""} onChange={(e) => updateColorRow(numero, field, e.target.value)} className={inputClass} />
+              );
+              return <tr key={numero}>
+                <td className="border-b border-r border-border p-2">
+                  <div className="flex items-center gap-2"><span className="font-semibold">{numero}</span><input aria-label={`Nombre color ${numero}`} readOnly={readOnly} value={row.color} onChange={(e) => updateColorRow(numero, "color", e.target.value)} className={inputClass} /></div>
+                </td>
+                <td className="border-b border-r border-border p-2"><div className="grid grid-cols-2 gap-2">{numberInput("lpi", "LPI")}{numberInput("bcm", "BCM")}</div></td>
+                <td className="border-b border-r border-border p-2">{numberInput("peso_inicial", "Peso inicial")}</td>
+                <td className="border-b border-r border-border p-2">{numberInput("peso_final", "Peso final")}</td>
+                <td className="border-b border-r border-border p-2"><input aria-label={`Aplicación color ${numero}`} readOnly={readOnly} value={row.aplicacion} onChange={(e) => updateColorRow(numero, "aplicacion", e.target.value)} className={inputClass} /></td>
+                <td className="border-b border-border p-2">{numberInput("viscosidad", "Viscosidad")}</td>
+              </tr>;
+            })}
+          </tbody>
+        </table>
+      </section>
     </div>
   );
 }

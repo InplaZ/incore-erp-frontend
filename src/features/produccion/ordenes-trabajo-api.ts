@@ -78,8 +78,15 @@ export interface ParametrosFlexografiaOT {
   arte_a: number | null;
   arte_b: number | null;
   colores_impresion: string[];
+  detalles_color: ColorParametroFlexografiaOT[];
   cantidad_colores: number;
   tratamiento: string;
+  metros_min: string | null;
+  tipo_tratado: "interno" | "externo" | "ambas" | "";
+  tipo_trabajo: "nuevo" | "repeticion" | "con_cambios" | "";
+  modalidad_impresion: "superficie" | "laminacion" | "";
+  peso_inicial: string | null;
+  peso_final: string | null;
   fecha: string | null;
   observaciones: string;
   rodillo_cara_a: number | null;
@@ -99,6 +106,19 @@ export interface ParametrosFlexografiaOT {
   viscosidad: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface ColorParametroFlexografiaOT {
+  id?: number;
+  cara: "cara_a" | "cara_b";
+  numero_color: number;
+  color: string;
+  lpi: string | null;
+  bcm: string | null;
+  peso_inicial: string | null;
+  peso_final: string | null;
+  aplicacion: string;
+  viscosidad: string | null;
 }
 
 export interface ParametrosConfeccionOT {

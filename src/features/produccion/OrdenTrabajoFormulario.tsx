@@ -12,6 +12,7 @@ import { useActualizarParametrosOT, useParametrosOT } from "./ordenes-trabajo.ho
 import type {
   ParametrosExtrusionOT,
   ParametrosFlexografiaOT,
+  ColorParametroFlexografiaOT,
   ParametrosConfeccionOT,
 } from "./ordenes-trabajo-api";
 import { ExtrusionOTFields, FlexografiaOTFields, ConfeccionOTFields } from "./steps/ParametrosOTFields";
@@ -254,8 +255,27 @@ function crearParametrosInicialesRevision(values: DatosRevisionOT) {
     flexografia: {
       id: 0, orden_produccion: 0, arte_a: null, arte_b: null,
       colores_impresion: listaColoresOT(values.color_impresion),
+      detalles_color: ["cara_a", ...(values.cara_impresion === "dos_caras" ? ["cara_b"] : [])]
+        .flatMap((cara) => Array.from({ length: 6 }, (_, index) => ({
+          cara: cara as "cara_a" | "cara_b",
+          numero_color: index + 1,
+          color: listaColoresOT(values.color_impresion)[index] ?? "",
+          lpi: null,
+          bcm: null,
+          peso_inicial: null,
+          peso_final: null,
+          aplicacion: "",
+          viscosidad: null,
+        }))),
       cantidad_colores: contarColoresUnicosOT(listaColoresOT(values.color_impresion)),
-      tratamiento: textoOT(values.tratamiento_impresion), fecha: null, observaciones: "",
+      tratamiento: textoOT(values.tratamiento_impresion),
+      metros_min: null,
+      tipo_tratado: "",
+      tipo_trabajo: "",
+      modalidad_impresion: "",
+      peso_inicial: null,
+      peso_final: null,
+      observaciones: "",
       rodillo_cara_a: null, rodillo_cara_b: null, tesa: "", tesa_catalogo: null,
       espesor_tesa: null, pintura: null, alcohol: null, solvente: null, acetato: null,
       espesor_cliche: null, pz: null, lpi: null, bcm: null, aplicacion_placa: "",
@@ -285,8 +305,39 @@ function parametrosFlexografiaPorCaras(
   parametros: ParametrosFlexografiaOT | null,
   caras: "una_cara" | "dos_caras" | "",
 ): ParametrosFlexografiaOT | null {
-  if (!parametros || caras !== "una_cara") return parametros;
-  return { ...parametros, arte_b: null, rodillo_cara_b: null };
+  if (!parametros) return null;
+  const carasVisibles: Array<"cara_a" | "cara_b"> = caras === "dos_caras"
+    ? ["cara_a", "cara_b"]
+    : ["cara_a"];
+  const detalles = [...(parametros.detalles_color ?? [])];
+  for (const cara of carasVisibles) {
+    for (let numero = 1; numero <= 6; numero += 1) {
+      if (detalles.some((row) => row.cara === cara && row.numero_color === numero)) continue;
+      detalles.push({
+        cara,
+        numero_color: numero,
+        color: cara === "cara_a" ? parametros.colores_impresion?.[numero - 1] ?? "" : "",
+        lpi: null,
+        bcm: null,
+        peso_inicial: null,
+        peso_final: null,
+        aplicacion: "",
+        viscosidad: null,
+      });
+    }
+  }
+  const completo = {
+    ...parametros,
+    detalles_color: detalles.sort(
+      (a, b) => a.cara.localeCompare(b.cara) || a.numero_color - b.numero_color,
+    ),
+  };
+  if (caras !== "una_cara") return completo;
+  return {
+    ...completo,
+    arte_b: null,
+    rodillo_cara_b: null,
+  };
 }
 
 function valoresRevisionPorCaras(values: DatosRevisionOT) {
@@ -389,9 +440,9 @@ export default function OrdenTrabajoFormulario({
         if (datos.__parametros_ot) {
           setParametrosExtrusion(datos.__parametros_ot.extrusion
             ? {
-                ...datos.__parametros_ot.extrusion,
-                tratado: tratadoSegunCaras(initialValues),
-              }
+              ...datos.__parametros_ot.extrusion,
+              tratado: tratadoSegunCaras(initialValues),
+            }
             : null);
           setParametrosFlexografia(datos.__parametros_ot.flexografia ?? null);
           setCantidadColoresManual(
@@ -425,7 +476,8 @@ export default function OrdenTrabajoFormulario({
       ? "Flexografía · 2 Caras"
       : "Flexografía";
   const carasParametrosFlexografia = carasImpresion || (
-    parametrosFlexografia?.arte_b || parametrosFlexografia?.rodillo_cara_b
+    parametrosFlexografia?.arte_b || parametrosFlexografia?.rodillo_cara_b ||
+      parametrosFlexografia?.detalles_color?.some((row) => row.cara === "cara_b")
       ? "dos_caras"
       : ""
   );
@@ -490,16 +542,16 @@ export default function OrdenTrabajoFormulario({
 
   const handleFlexografiaChange = (
     field: keyof ParametrosFlexografiaOT,
-    value: string | number | boolean | string[] | null,
+    value: string | number | boolean | string[] | ColorParametroFlexografiaOT[] | null,
   ) => {
     if (field === "cantidad_colores") {
       setCantidadColoresManual(true);
       setParametrosFlexografia((current) =>
         current
           ? {
-              ...current,
-              cantidad_colores: Math.max(0, Math.trunc(Number(value) || 0)),
-            }
+            ...current,
+            cantidad_colores: Math.max(0, Math.trunc(Number(value) || 0)),
+          }
           : current,
       );
       return;
@@ -510,7 +562,9 @@ export default function OrdenTrabajoFormulario({
       const actualizado = { ...current, [field]: value } as ParametrosFlexografiaOT;
       if (field === "colores_impresion" && !cantidadColoresManual) {
         actualizado.cantidad_colores = contarColoresUnicosOT(
-          Array.isArray(value) ? value : [],
+          Array.isArray(value)
+            ? value.filter((item): item is string => typeof item === "string")
+            : [],
         );
       }
       return actualizado;
@@ -725,15 +779,76 @@ export default function OrdenTrabajoFormulario({
               </section>
             )}
 
+
             <section className="rounded-xl border border-border p-4">
               <h3 className="mb-3 text-sm font-semibold">Información General</h3>
+
               <div className="grid gap-4 md:grid-cols-3">
-                <div className="grid gap-3"><Info label="Fecha de emisión" value={pedido.pedido.fecha_pedido ? new Date(pedido.pedido.fecha_pedido).toLocaleDateString("es-BO") : "No registrada"} /><Info label="Lote" value={loteActual || (line.orden_produccion_id ? "Sin lote asignado" : "Pendiente de asignación")} /><Info label="Producto" value={productName} /><Info label="Venta por" value={line.venta_por === "kilo" ? "Kilo" : line.venta_por === "bobina" ? "Bobina" : line.venta_por === "bolsa" ? "Bolsa" : "No especificado"} /></div>
-                <div className="grid gap-3"><Info label="Doc. autorizado" value={pedido.pedido.numero || "No disponible"} /><Info label="Peso por unidad" value={line.peso_unitario_kg !== null && line.peso_unitario_kg !== undefined ? `${line.peso_unitario_kg} kg` : "No registrado en la cotización"} /></div>
-                <div className="grid gap-3"><Info label="Fecha entregada" value={line.fecha_entrega_comprometida ? new Date(line.fecha_entrega_comprometida).toLocaleDateString("es-BO") : "No registrada"} /><Info label="Solicitud en kilos" value={line.peso_kg !== null && line.peso_kg !== undefined ? `${line.peso_kg} kg` : "No registrado"} /><Info label="Cantidad en unidades" value={`${line.cantidad} uds`} /><Info label="Caras de impresión" value={!showFlexografia ? "No" : carasImpresion === "una_cara" ? "1 Cara" : carasImpresion === "dos_caras" ? "2 Caras" : "No registrado"} /></div>
+                {/* Primera columna */}
+                <div className="grid gap-3">
+                  <Info
+                    label="Lote"
+                    value={loteActual || (line.orden_produccion_id ? "Sin lote asignado" : "Pendiente de asignación")}
+                  />
+                  <Info label="Producto" value={productName} />
+                  <Info
+                    label="Venta por"
+                    value={
+                      line.venta_por === "kilo"
+                        ? "Kilo"
+                        : line.venta_por === "bobina"
+                          ? "Bobina"
+                          : line.venta_por === "bolsa"
+                            ? "Bolsa"
+                            : "No especificado"
+                    }
+                  />
+                </div>
+
+                {/* Segunda columna */}
+                <div className="grid gap-3">
+                  <Info label="Doc. autorizado" value={pedido.pedido.numero || "No disponible"} />
+                  <Info
+                    label="Peso por unidad"
+                    value={
+                      line.peso_unitario_kg !== null && line.peso_unitario_kg !== undefined
+                        ? `${line.peso_unitario_kg} kg`
+                        : "No registrado en la cotización"
+                    }
+                  />
+                  <Info
+                    label="Peso en kilos"
+                    value={
+                      line.peso_kg !== null && line.peso_kg !== undefined
+                        ? `${line.peso_kg} kg`
+                        : "No registrado"
+                    }
+                  />
+                </div>
+
+                {/* Tercera columna */}
+                <div className="grid gap-3">
+                  <Info
+                    label="Fecha de emisión"
+                    value={
+                      pedido.pedido.fecha_pedido
+                        ? new Date(pedido.pedido.fecha_pedido).toLocaleDateString("es-BO")
+                        : "No registrada"
+                    }
+                  />
+                  <Info
+                    label="Fecha de entrega"
+                    value={
+                      line.fecha_entrega_comprometida
+                        ? new Date(line.fecha_entrega_comprometida).toLocaleDateString("es-BO")
+                        : "No registrada"
+                    }
+                  />
+                  <Info label="Cantidad en unidades" value={`${line.cantidad} uds`} />
+                </div>
               </div>
-              <p className="mt-3 text-xs text-muted-foreground">Cliente: {pedido.pedido.cliente_nombre || pedido.pedido.cliente_alias || "No disponible"}</p>
             </section>
+
 
             <div className="rounded-xl border border-border bg-muted/20 p-4 sm:p-5">
               <OrdenTrabajoStepper
@@ -763,7 +878,7 @@ export default function OrdenTrabajoFormulario({
               <OrdenTrabajoStepPanel stepNumber={currentStep + 1} title="Parámetros planificados · Flexografía" description="Datos de impresión, artes, rodillos y consumibles de catálogo.">
                 <p className="mb-3 text-sm font-medium text-muted-foreground">{carasImpresion === "una_cara" ? "1 Cara" : carasImpresion === "dos_caras" ? "2 Caras" : "Cantidad de caras no registrada"}</p>
                 {parametrosFlexografia
-                  ? <FlexografiaOTFields value={parametrosFlexografiaPorCaras(parametrosFlexografia, carasImpresion)!} carasImpresion={carasParametrosFlexografia} onChange={handleFlexografiaChange} />
+                  ? <FlexografiaOTFields value={parametrosFlexografiaPorCaras(parametrosFlexografia, carasImpresion)!} carasImpresion={carasParametrosFlexografia} tipoImpresionProducto={textoOT(values.tipo_impresion)} onChange={handleFlexografiaChange} />
                   : <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">El producto requiere Flexografía, pero esta OT no tiene parámetros de Flexografía inicializados.</p>}
               </OrdenTrabajoStepPanel>
             )}
@@ -780,7 +895,7 @@ export default function OrdenTrabajoFormulario({
                 title="Flexografía"
                 description="Parámetros de impresión. Revisa o completa los datos correspondientes a este proceso."
               >
-                {parametrosFlexografia ? <><p className="text-sm font-medium text-muted-foreground">{carasImpresion === "una_cara" ? "1 Cara" : carasImpresion === "dos_caras" ? "2 Caras" : "Cantidad de caras no registrada"}</p><FlexografiaOTFields value={parametrosFlexografiaPorCaras(parametrosFlexografia, carasImpresion)!} carasImpresion={carasParametrosFlexografia} onChange={handleFlexografiaChange} /></> : <p className="text-sm text-muted-foreground">Cargando parámetros de Flexografía…</p>}
+                {parametrosFlexografia ? <><p className="text-sm font-medium text-muted-foreground">{carasImpresion === "una_cara" ? "1 Cara" : carasImpresion === "dos_caras" ? "2 Caras" : "Cantidad de caras no registrada"}</p><FlexografiaOTFields value={parametrosFlexografiaPorCaras(parametrosFlexografia, carasImpresion)!} carasImpresion={carasParametrosFlexografia} tipoImpresionProducto={textoOT(values.tipo_impresion)} onChange={handleFlexografiaChange} /></> : <p className="text-sm text-muted-foreground">Cargando parámetros de Flexografía…</p>}
               </OrdenTrabajoStepPanel>
             )}
 
@@ -795,10 +910,10 @@ export default function OrdenTrabajoFormulario({
                   Number(values.ancho_doblado) !== Number(values.ancho_desdoblado) ||
                   Number(values.largo_doblado) !== Number(values.largo_desdoblado)
                 ) && (
-                  <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-                    Las dimensiones dobladas no coinciden con las desdobladas aunque el producto indica que no tiene fuelle. Revisa estos valores antes de generar el PDF.
-                  </div>
-                )}
+                    <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+                      Las dimensiones dobladas no coinciden con las desdobladas aunque el producto indica que no tiene fuelle. Revisa estos valores antes de generar el PDF.
+                    </div>
+                  )}
               </OrdenTrabajoStepPanel>
             )}
 
