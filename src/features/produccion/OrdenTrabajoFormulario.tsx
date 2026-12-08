@@ -240,7 +240,7 @@ function crearParametrosInicialesRevision(values: DatosRevisionOT) {
       ancho_extrusion: textoOT(values.ancho_doblado || values.ancho_requerido_extrusion) || null,
       ancho_desdoblado: textoOT(values.ancho_desdoblado) || null,
       micraje: textoOT(values.micraje) || null, metros: textoOT(values.metros) || null,
-      rodillo: null, tratado: textoOT(values.tratado), refilado: textoOT(values.refilado),
+      rodillo: null, tratado: tratadoSegunCaras(values), refilado: textoOT(values.refilado),
       laminado: textoOT(values.laminado), medio: textoOT(values.medio),
       fuelle: typeof values.fuelle === "boolean" ? values.fuelle : null,
       fuelle_izquierdo: textoOT(values.fuelle_izquierdo) || null,
@@ -267,6 +267,36 @@ function crearParametrosInicialesRevision(values: DatosRevisionOT) {
       largo_confeccion: textoOT(values.largo_desdoblado) || null, asa: null,
       numero_troquel: "", created_at: "", updated_at: "",
     } as ParametrosConfeccionOT,
+  };
+}
+
+function tratadoSegunCaras(values: DatosRevisionOT): "1 CARA" | "2 CARAS" | "NO" {
+  if (values.cara_impresion === "una_cara") return "1 CARA";
+  if (values.cara_impresion === "dos_caras") return "2 CARAS";
+  return "NO";
+}
+
+const valorCaraImpresion = (values: DatosRevisionOT): "una_cara" | "dos_caras" | "" =>
+  values.cara_impresion === "una_cara" || values.cara_impresion === "dos_caras"
+    ? values.cara_impresion
+    : "";
+
+function parametrosFlexografiaPorCaras(
+  parametros: ParametrosFlexografiaOT | null,
+  caras: "una_cara" | "dos_caras" | "",
+): ParametrosFlexografiaOT | null {
+  if (!parametros || caras !== "una_cara") return parametros;
+  return { ...parametros, arte_b: null, rodillo_cara_b: null };
+}
+
+function valoresRevisionPorCaras(values: DatosRevisionOT) {
+  if (valorCaraImpresion(values) !== "una_cara") return values;
+  return {
+    ...values,
+    colores_cara_b: "",
+    tipo_impresion_cara_b: "",
+    numero_rodillo_cara_b: "",
+    denominacion_arte_cara_b: "",
   };
 }
 
@@ -321,11 +351,13 @@ export default function OrdenTrabajoFormulario({
   useEffect(() => {
     if (!esModoEdicion || !parametrosOT) return;
 
-    setParametrosExtrusion(parametrosOT.extrusion);
+    setParametrosExtrusion(parametrosOT.extrusion
+      ? { ...parametrosOT.extrusion, tratado: tratadoSegunCaras(initialValues) }
+      : null);
     setParametrosFlexografia(parametrosOT.flexografia);
     setCantidadColoresManual(true);
     setParametrosConfeccion(parametrosOT.confeccion);
-  }, [esModoEdicion, parametrosOT]);
+  }, [esModoEdicion, parametrosOT, initialValues]);
 
   useEffect(() => {
     if (esModoEdicion) return;
@@ -346,9 +378,21 @@ export default function OrdenTrabajoFormulario({
         if (!activo || !borrador.existe) return;
         setLoteActual(borrador.lote ?? null);
         const datos = borrador.datos_revision as Record<string, any>;
-        setValues((actuales) => ({ ...actuales, ...datos }));
+        setValues((actuales) => ({
+          ...actuales,
+          ...datos,
+          // La cantidad de caras pertenece a la versión aceptada del producto;
+          // un borrador antiguo no debe ocultar Flexografía con un valor obsoleto.
+          impresion: initialValues.impresion,
+          cara_impresion: initialValues.cara_impresion,
+        }));
         if (datos.__parametros_ot) {
-          setParametrosExtrusion(datos.__parametros_ot.extrusion ?? null);
+          setParametrosExtrusion(datos.__parametros_ot.extrusion
+            ? {
+                ...datos.__parametros_ot.extrusion,
+                tratado: tratadoSegunCaras(initialValues),
+              }
+            : null);
           setParametrosFlexografia(datos.__parametros_ot.flexografia ?? null);
           setCantidadColoresManual(
             Boolean(datos.__parametros_ot.cantidad_colores_manual),
@@ -364,20 +408,35 @@ export default function OrdenTrabajoFormulario({
       })
       .finally(() => { if (activo) setCargandoBorrador(false); });
     return () => { activo = false; };
-  }, [esModoEdicion, line.id]);
+  }, [esModoEdicion, line.id, initialValues]);
 
   const snapshot = line.especificacion_snapshot;
   const isBag = Boolean(snapshot?.especificacion_bolsa);
   const isRoll = Boolean(snapshot?.especificacion_bobina);
-  const showFlexografia = values.impresion !== false;
+  const carasImpresion = valorCaraImpresion(values);
+  const showFlexografia =
+    values.impresion === true ||
+    values.impresion === "true" ||
+    carasImpresion === "una_cara" ||
+    carasImpresion === "dos_caras";
+  const etiquetaPasoFlexografia = carasImpresion === "una_cara"
+    ? "Flexografía · 1 Cara"
+    : carasImpresion === "dos_caras"
+      ? "Flexografía · 2 Caras"
+      : "Flexografía";
+  const carasParametrosFlexografia = carasImpresion || (
+    parametrosFlexografia?.arte_b || parametrosFlexografia?.rodillo_cara_b
+      ? "dos_caras"
+      : ""
+  );
   const stepItems = useMemo<OrdenTrabajoStep[]>(() => {
     if (esModoEdicion) {
       const steps: OrdenTrabajoStep[] = [];
       if (parametrosExtrusion) {
         steps.push({ id: "extrusion", label: "Extrusión", description: "Parámetros de extrusión" });
       }
-      if (parametrosFlexografia) {
-        steps.push({ id: "flexografia", label: "Flexografía", description: "Parámetros de impresión" });
+      if (showFlexografia) {
+        steps.push({ id: "flexografia", label: etiquetaPasoFlexografia, description: "Parámetros de impresión" });
       }
       if (parametrosConfeccion) {
         steps.push({ id: "confeccion", label: "Confección", description: "Dimensiones y acabados" });
@@ -389,13 +448,13 @@ export default function OrdenTrabajoFormulario({
       { id: "extrusion", label: "Extrusión", description: "Material y dimensiones" },
     ];
     if (showFlexografia) {
-      steps.push({ id: "flexografia", label: "Flexografía", description: "Parámetros de impresión" });
+      steps.push({ id: "flexografia", label: etiquetaPasoFlexografia, description: "Parámetros de impresión" });
     }
     if (isBag) {
       steps.push({ id: "confeccion", label: "Confección", description: "Dimensiones y acabados" });
     }
     return steps;
-  }, [esModoEdicion, parametrosExtrusion, parametrosFlexografia, parametrosConfeccion, showFlexografia, isBag]);
+  }, [esModoEdicion, parametrosExtrusion, parametrosFlexografia, parametrosConfeccion, showFlexografia, isBag, etiquetaPasoFlexografia]);
   useEffect(() => {
     if (currentStep >= stepItems.length) {
       setCurrentStep(Math.max(0, stepItems.length - 1));
@@ -464,7 +523,10 @@ export default function OrdenTrabajoFormulario({
     if (!parametros) return;
     try {
       setError(""); setGuardadoExitoso(false);
-      const payload = { ...parametros } as Record<string, unknown>;
+      const parametrosArea = area === "flexografia"
+        ? parametrosFlexografiaPorCaras(parametros as ParametrosFlexografiaOT, carasImpresion)
+        : parametros;
+      const payload = { ...parametrosArea } as Record<string, unknown>;
       delete payload.id; delete payload.orden_produccion; delete payload.created_at; delete payload.updated_at;
       await actualizarParametros.mutateAsync({ ordenId: ordenProduccionId, datos: { area, parametros: payload, observacion: observaciones } });
       setGuardadoExitoso(true);
@@ -479,10 +541,12 @@ export default function OrdenTrabajoFormulario({
       setGuardadoExitoso(false);
       setGuardandoBorrador(true);
       const respuesta = await ordenesTrabajoApi.guardarBorradorRevision(line.id, {
-        ...values,
+        ...valoresRevisionPorCaras(values),
         __parametros_ot: {
           extrusion: parametrosExtrusion,
-          flexografia: parametrosFlexografia,
+          flexografia: showFlexografia
+            ? parametrosFlexografiaPorCaras(parametrosFlexografia, carasImpresion)
+            : null,
           confeccion: parametrosConfeccion,
           cantidad_colores_manual: cantidadColoresManual,
         },
@@ -503,14 +567,16 @@ export default function OrdenTrabajoFormulario({
       setPreviewPdf(null);
       setPreviewLoading(true);
       const datosRevisionPdf = {
-        ...values,
+        ...valoresRevisionPorCaras(values),
         __parametros_ot: {
           extrusion: parametrosExtrusion,
-          flexografia: parametrosFlexografia,
+          flexografia: showFlexografia
+            ? parametrosFlexografiaPorCaras(parametrosFlexografia, carasImpresion)
+            : null,
           confeccion: parametrosConfeccion,
-          mostrar_flexografia: esModoEdicion
+          mostrar_flexografia: showFlexografia && (esModoEdicion
             ? Boolean(parametrosFlexografia)
-            : showFlexografia,
+            : showFlexografia),
           mostrar_confeccion: esModoEdicion
             ? Boolean(parametrosConfeccion)
             : isBag,
@@ -558,8 +624,9 @@ export default function OrdenTrabajoFormulario({
         delete payload.id; delete payload.orden_produccion; delete payload.created_at; delete payload.updated_at;
         await ordenesTrabajoApi.actualizarParametrosOT(ordenId, { area: "extrusion", parametros: payload, observacion: observaciones });
       }
-      if (parametrosIniciales.flexografia && parametrosFlexografia) {
-        const payload = { ...parametrosFlexografia } as Record<string, unknown>;
+      if (showFlexografia && parametrosIniciales.flexografia && parametrosFlexografia) {
+        const parametrosFlexografiaOT = parametrosFlexografiaPorCaras(parametrosFlexografia, carasImpresion)!;
+        const payload = { ...parametrosFlexografiaOT } as Record<string, unknown>;
         delete payload.id; delete payload.orden_produccion; delete payload.created_at; delete payload.updated_at;
         await ordenesTrabajoApi.actualizarParametrosOT(ordenId, { area: "flexografia", parametros: payload, observacion: observaciones });
       }
@@ -663,7 +730,7 @@ export default function OrdenTrabajoFormulario({
               <div className="grid gap-4 md:grid-cols-3">
                 <div className="grid gap-3"><Info label="Fecha de emisión" value={pedido.pedido.fecha_pedido ? new Date(pedido.pedido.fecha_pedido).toLocaleDateString("es-BO") : "No registrada"} /><Info label="Lote" value={loteActual || (line.orden_produccion_id ? "Sin lote asignado" : "Pendiente de asignación")} /><Info label="Producto" value={productName} /><Info label="Venta por" value={line.venta_por === "kilo" ? "Kilo" : line.venta_por === "bobina" ? "Bobina" : line.venta_por === "bolsa" ? "Bolsa" : "No especificado"} /></div>
                 <div className="grid gap-3"><Info label="Doc. autorizado" value={pedido.pedido.numero || "No disponible"} /><Info label="Peso por unidad" value={line.peso_unitario_kg !== null && line.peso_unitario_kg !== undefined ? `${line.peso_unitario_kg} kg` : "No registrado en la cotización"} /></div>
-                <div className="grid gap-3"><Info label="Fecha entregada" value={line.fecha_entrega_comprometida ? new Date(line.fecha_entrega_comprometida).toLocaleDateString("es-BO") : "No registrada"} /><Info label="Solicitud en kilos" value={line.peso_kg !== null && line.peso_kg !== undefined ? `${line.peso_kg} kg` : "No registrado"} /><Info label="Cantidad en unidades" value={`${line.cantidad} uds`} /></div>
+                <div className="grid gap-3"><Info label="Fecha entregada" value={line.fecha_entrega_comprometida ? new Date(line.fecha_entrega_comprometida).toLocaleDateString("es-BO") : "No registrada"} /><Info label="Solicitud en kilos" value={line.peso_kg !== null && line.peso_kg !== undefined ? `${line.peso_kg} kg` : "No registrado"} /><Info label="Cantidad en unidades" value={`${line.cantidad} uds`} /><Info label="Caras de impresión" value={!showFlexografia ? "No" : carasImpresion === "una_cara" ? "1 Cara" : carasImpresion === "dos_caras" ? "2 Caras" : "No registrado"} /></div>
               </div>
               <p className="mt-3 text-xs text-muted-foreground">Cliente: {pedido.pedido.cliente_nombre || pedido.pedido.cliente_alias || "No disponible"}</p>
             </section>
@@ -692,9 +759,12 @@ export default function OrdenTrabajoFormulario({
               )
             )}
 
-            {esModoEdicion && activeStep?.id === "flexografia" && parametrosFlexografia && (
+            {esModoEdicion && activeStep?.id === "flexografia" && (
               <OrdenTrabajoStepPanel stepNumber={currentStep + 1} title="Parámetros planificados · Flexografía" description="Datos de impresión, artes, rodillos y consumibles de catálogo.">
-                <FlexografiaOTFields value={parametrosFlexografia} onChange={handleFlexografiaChange} />
+                <p className="mb-3 text-sm font-medium text-muted-foreground">{carasImpresion === "una_cara" ? "1 Cara" : carasImpresion === "dos_caras" ? "2 Caras" : "Cantidad de caras no registrada"}</p>
+                {parametrosFlexografia
+                  ? <FlexografiaOTFields value={parametrosFlexografiaPorCaras(parametrosFlexografia, carasImpresion)!} carasImpresion={carasParametrosFlexografia} onChange={handleFlexografiaChange} />
+                  : <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">El producto requiere Flexografía, pero esta OT no tiene parámetros de Flexografía inicializados.</p>}
               </OrdenTrabajoStepPanel>
             )}
 
@@ -710,7 +780,7 @@ export default function OrdenTrabajoFormulario({
                 title="Flexografía"
                 description="Parámetros de impresión. Revisa o completa los datos correspondientes a este proceso."
               >
-                {parametrosFlexografia ? <FlexografiaOTFields value={parametrosFlexografia} onChange={handleFlexografiaChange} /> : <p className="text-sm text-muted-foreground">Cargando parámetros de Flexografía…</p>}
+                {parametrosFlexografia ? <><p className="text-sm font-medium text-muted-foreground">{carasImpresion === "una_cara" ? "1 Cara" : carasImpresion === "dos_caras" ? "2 Caras" : "Cantidad de caras no registrada"}</p><FlexografiaOTFields value={parametrosFlexografiaPorCaras(parametrosFlexografia, carasImpresion)!} carasImpresion={carasParametrosFlexografia} onChange={handleFlexografiaChange} /></> : <p className="text-sm text-muted-foreground">Cargando parámetros de Flexografía…</p>}
               </OrdenTrabajoStepPanel>
             )}
 

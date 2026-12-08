@@ -65,19 +65,22 @@ function SelectField({
   options,
   onChange,
   placeholder = "Seleccionar",
+  disabled = false,
 }: {
   label: string;
   value: string | number | null | undefined;
   options: { value: string | number; label: string }[];
   onChange: (v: string) => void;
   placeholder?: string;
+  disabled?: boolean;
 }) {
   return (
     <Field label={label} value={value}>
       <select
         value={value ?? ""}
+        disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
-        className="h-10 w-full rounded-md border border-border bg-background px-3"
+        className="h-10 w-full rounded-md border border-border bg-background px-3 disabled:cursor-not-allowed disabled:opacity-70"
       >
         <option value="">{placeholder}</option>
         {options.map((option) => (
@@ -260,14 +263,15 @@ export function ExtrusionOTFields({
         <SelectField
           label="Tratado"
           value={value.tratado}
+          disabled
           options={[
             ...(value.tratado &&
             !["1 CARA", "2 CARAS", "NO"].includes(value.tratado)
               ? [{ value: value.tratado, label: `${value.tratado} (histórico)` }]
               : []),
-            { value: "1 CARA", label: "1 CARA" },
-            { value: "2 CARAS", label: "2 CARAS" },
-            { value: "NO", label: "NO" },
+            { value: "1 CARA", label: "1 Cara" },
+            { value: "2 CARAS", label: "2 Caras" },
+            { value: "NO", label: "No" },
           ]}
           onChange={(v) => text("tratado", v)}
         />
@@ -380,9 +384,11 @@ export function ExtrusionOTFields({
 export function FlexografiaOTFields({
   value,
   onChange,
+  carasImpresion,
 }: {
   value: ParametrosFlexografiaOT;
   onChange: Change<ParametrosFlexografiaOT>;
+  carasImpresion: "una_cara" | "dos_caras" | "";
 }) {
   const [tesas, setTesas] = useState<CatalogoTesa[]>([]);
   const [alcohol, setAlcohol] = useState<CatalogoDisolvente[]>([]);
@@ -459,15 +465,17 @@ export function FlexografiaOTFields({
             }))}
             onChange={(v) => onChange("arte_a", v ? Number(v) : null)}
           />
-          <SelectField
-            label="Arte B"
-            value={value.arte_b}
-            options={disenos.map((diseno) => ({
-              value: diseno.id,
-              label: `${diseno.nombre} · V${diseno.version}`,
-            }))}
-            onChange={(v) => onChange("arte_b", v ? Number(v) : null)}
-          />
+          {carasImpresion === "dos_caras" && (
+            <SelectField
+              label="Arte B"
+              value={value.arte_b}
+              options={disenos.map((diseno) => ({
+                value: diseno.id,
+                label: `${diseno.nombre} · V${diseno.version}`,
+              }))}
+              onChange={(v) => onChange("arte_b", v ? Number(v) : null)}
+            />
+          )}
           <Field
             label="Colores de impresión (separados por coma)"
             value={value.colores_impresion.join(", ")}
@@ -517,17 +525,19 @@ export function FlexografiaOTFields({
               onChange("rodillo_cara_a", v ? Number(v) : null)
             }
           />
-          <SelectField
-            label="Rodillo cara B"
-            value={value.rodillo_cara_b}
-            options={rodillos.map((rodillo) => ({
-              value: rodillo.id,
-              label: `${rodillo.codigo} · ${rodillo.identificacion}`,
-            }))}
-            onChange={(v) =>
-              onChange("rodillo_cara_b", v ? Number(v) : null)
-            }
-          />
+          {carasImpresion === "dos_caras" && (
+            <SelectField
+              label="Rodillo cara B"
+              value={value.rodillo_cara_b}
+              options={rodillos.map((rodillo) => ({
+                value: rodillo.id,
+                label: `${rodillo.codigo} · ${rodillo.identificacion}`,
+              }))}
+              onChange={(v) =>
+                onChange("rodillo_cara_b", v ? Number(v) : null)
+              }
+            />
+          )}
           <SelectField
             label="Tipo de tinta"
             value={value.pintura}
