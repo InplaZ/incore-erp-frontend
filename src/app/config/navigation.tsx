@@ -1,4 +1,4 @@
-import { Home, PanelsTopLeft, BriefcaseBusiness, Package, UserPlus2, PhoneCallIcon, ShoppingCart, Workflow, Factory, CalculatorIcon, HandCoins, ClipboardList } from "lucide-react";
+import { Home, PanelsTopLeft, BriefcaseBusiness, Package, UserPlus2, PhoneCallIcon, ShoppingCart, Workflow, Factory, CalculatorIcon, HandCoins, ClipboardList, Tags } from "lucide-react";
 
 import type { SidebarItem } from "../../components/navigation";
 
@@ -61,9 +61,15 @@ export const navigationItems: NavigationItem[] = [
   },
   {
     id: "pedido",
-    label: "Pedidos",
+    label: "Pedidos comerciales",
     href: "/pedido",
     icon: <ShoppingCart className="size-5" />,
+  },
+  {
+    id: "pedidos-ids",
+    label: "Pedidos e IDs",
+    href: "/produccion/pedidos-ids",
+    icon: <Tags className="size-5" />,
   },
   {
     id: "revision-tecnica",

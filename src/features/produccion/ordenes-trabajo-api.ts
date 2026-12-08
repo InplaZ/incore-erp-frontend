@@ -237,10 +237,11 @@ export const ordenesTrabajoApi = {
   crearDesdePedido: (
     pedidoDetalleId: number,
     observaciones = "",
+    cantidadPlanificada?: number,
   ): Promise<CrearOrdenProduccionDesdePedidoResponse> =>
     api.post<CrearOrdenProduccionDesdePedidoResponse>(
       "/produccion/ordenes-produccion/crear-desde-pedido/",
-      { pedido_detalle_id: pedidoDetalleId, observaciones },
+      { pedido_detalle_id: pedidoDetalleId, observaciones, ...(cantidadPlanificada ? { cantidad_planificada: cantidadPlanificada } : {}) },
     ),
 
   // Consultar parámetros planificados de una OT.
