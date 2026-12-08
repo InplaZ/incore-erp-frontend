@@ -7,6 +7,7 @@ interface ConfirmDialogProps {
   confirmText?: string;
   cancelText?: string;
   loading?: boolean;
+  loadingText?: string;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -18,13 +19,14 @@ export default function ConfirmDialog({
   confirmText = "Confirmar",
   cancelText = "Cancelar",
   loading = false,
+  loadingText = "Procesando…",
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4">
       <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-xl">
         
         {/* Encabezado */}
@@ -71,7 +73,7 @@ export default function ConfirmDialog({
             disabled={loading}
             className="rounded-md bg-destructive px-4 py-2 text-sm font-medium text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50"
           >
-            {loading ? "Eliminando..." : confirmText}
+            {loading ? loadingText : confirmText}
           </button>
         </div>
       </div>

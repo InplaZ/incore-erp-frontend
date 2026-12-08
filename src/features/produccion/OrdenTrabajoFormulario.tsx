@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Eye, FileText, X } from "lucide-react";
 import Button from "@/components/ui/Button";
 import OrdenTrabajoStepper, { type OrdenTrabajoStep } from "./components/OrdenTrabajoStepper";
@@ -6,6 +6,7 @@ import OrdenTrabajoStepPanel from "./components/OrdenTrabajoStepPanel";
 import OrdenTrabajoStepFooter from "./components/OrdenTrabajoStepFooter";
 import type { PedidoDetalleVista, SnapshotValor } from "@/features/comercial/comercial.types";
 import PdfPreviewModal from "@/features/productos/PDFPreViewModal";
+import ConfirmDialog from "@/components/feedback/ConfirmDialog";
 import type { PedidoHabilitadoConDetalles } from "./ordenes-trabajo-api";
 import { ordenesTrabajoApi } from "./ordenes-trabajo-api";
 import { useActualizarParametrosOT, useParametrosOT } from "./ordenes-trabajo.hooks";
@@ -380,6 +381,8 @@ export default function OrdenTrabajoFormulario({
   const [guardadoExitoso, setGuardadoExitoso] = useState(false);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [generandoOT, setGenerandoOT] = useState(false);
+  const [confirmarGeneracionOT, setConfirmarGeneracionOT] = useState(false);
+  const generacionOTEnCurso = useRef(false);
   const [guardandoBorrador, setGuardandoBorrador] = useState(false);
   const [cargandoBorrador, setCargandoBorrador] = useState(!esModoEdicion);
   const [fechaGuardadoBorrador, setFechaGuardadoBorrador] = useState<string | null>(null);
@@ -650,6 +653,8 @@ export default function OrdenTrabajoFormulario({
   };
 
   const handleCrearOT = async () => {
+    if (generacionOTEnCurso.current) return;
+    generacionOTEnCurso.current = true;
     try {
       setError("");
       setGuardadoExitoso(false);
@@ -692,6 +697,7 @@ export default function OrdenTrabajoFormulario({
 
       // El borrador se limpia cuando la OT y los parámetros ya se guardaron.
       try { await ordenesTrabajoApi.eliminarBorradorRevision(line.id); } catch { /* La OT ya fue generada; no revertir el éxito por limpieza. */ }
+      setConfirmarGeneracionOT(false);
       onClose();
     } catch (saveError) {
       setError(
@@ -700,6 +706,7 @@ export default function OrdenTrabajoFormulario({
           : "No se pudo generar la orden de trabajo.",
       );
     } finally {
+      generacionOTEnCurso.current = false;
       setGenerandoOT(false);
     }
   };
@@ -977,7 +984,7 @@ export default function OrdenTrabajoFormulario({
                         <Eye className="h-4 w-4" />
                         {previewLoading ? "Generando PDF…" : "Previsualizar PDF"}
                       </Button>
-                      <Button onClick={() => void handleCrearOT()} disabled={generandoOT || previewLoading || guardandoBorrador || cargandoBorrador}>
+                      <Button onClick={() => setConfirmarGeneracionOT(true)} disabled={generandoOT || previewLoading || guardandoBorrador || cargandoBorrador}>
                         {generandoOT ? "Generando OT…" : "Generar OT"}
                       </Button>
                     </>
@@ -1010,6 +1017,19 @@ export default function OrdenTrabajoFormulario({
           onClose={() => setPreviewPdf(null)}
         />
       )}
+      <ConfirmDialog
+        open={confirmarGeneracionOT}
+        title="Confirmar generación de OT"
+        description="¿Está seguro de generar la Orden de Trabajo?"
+        confirmText="Sí, generar OT"
+        cancelText="Cancelar"
+        loading={generandoOT}
+        loadingText="Generando OT…"
+        onConfirm={() => void handleCrearOT()}
+        onCancel={() => {
+          if (!generacionOTEnCurso.current) setConfirmarGeneracionOT(false);
+        }}
+      />
     </>
   );
 }
