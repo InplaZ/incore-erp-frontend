@@ -937,6 +937,8 @@ export default function RequerimientoDetallePage() {
             {accionOferta && accionOferta !== "enviar" && <RegistrarComunicacionModal
                 open
                 onClose={() => setAccionOferta(null)}
+                totalActual={totalVersionSeleccionada}
+                monedaActual={versionSeleccionada.moneda === "BOB" ? "Bs" : versionSeleccionada.moneda}
                 onSuccess={(accion) => {
                     const mensajes: Record<string, [string, string]> = {
                         aceptar: ["Aceptación registrada", "Se registró la aceptación del cliente y se generó el pedido."],

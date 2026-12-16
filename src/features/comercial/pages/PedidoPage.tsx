@@ -373,6 +373,10 @@ function PedidoDetailModal({ pedidoId, onClose }: { pedidoId: number; onClose: (
   const currentVersion = order?.version_cotizacion_vigente ?? order?.cotizacion_version;
   const currentAcceptedVersion = data?.historial_versiones.find(version => version.vigente);
   const currency = currentVersion?.moneda ?? "BOB";
+  const valorComprometido = Number(currentVersion?.precio_total ?? 0);
+  const anticipoRegistrado = Number(order?.anticipo_recibido ?? 0);
+  const saldoPorCobrar = Math.max(0, valorComprometido - anticipoRegistrado);
+  const excedenteAnticipo = Math.max(0, anticipoRegistrado - valorComprometido);
 
   return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
     <section role="dialog" aria-modal="true" aria-labelledby="pedido-detail-title" className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-xl border border-border bg-background shadow-xl">
@@ -388,14 +392,14 @@ function PedidoDetailModal({ pedidoId, onClose }: { pedidoId: number; onClose: (
               <DetailValue label="Oferta / versión vigente" value={`${order?.cotizacion_version.cotizacion_numero} / V${String(order?.version_cotizacion_vigente?.numero ?? order?.cotizacion_version.version ?? "—").padStart(2, "0")}`} />
               <DetailValue label="Fecha del pedido" value={formatDate(order?.fecha_pedido)} />
               <DetailValue label="Entrega comprometida" value={formatDate(order?.fecha_entrega_comprometida)} />
-              <DetailValue label="Valor comprometido vigente" value={money(currentVersion?.precio_total, currency)} />
-              <DetailValue label="Anticipo registrado" value={money(order?.anticipo_recibido, currency)} />
-              <DetailValue label="Saldo por cobrar" value={money(order?.saldo_por_cobrar, currency)} />
+              <DetailValue label="Valor comprometido vigente" value={money(valorComprometido, currency)} />
+              <DetailValue label="Anticipo registrado" value={money(anticipoRegistrado, currency)} />
+              <DetailValue label="Saldo por cobrar" value={money(saldoPorCobrar, currency)} />
               <DetailValue label="Estado" value={order ? statusLabel(order.estado) : "—"} />
             </div>
             {currentAcceptedVersion && <CommercialConditions conditions={currentAcceptedVersion.condiciones_comerciales} />}
-            {order?.alerta_excedente_anticipo && <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
-              El anticipo registrado supera el importe de la versión vigente por {money(order.excedente_anticipo, currency)}. Requiere gestión manual.
+            {excedenteAnticipo > 0 && <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+              El anticipo registrado supera el importe de la versión vigente por {money(excedenteAnticipo, currency)}. Requiere gestión manual.
             </div>}
             <div><div className="mb-3 flex items-center gap-2"><PackageCheck className="h-4 w-4 text-primary" /><h3 className="font-semibold">Productos ({data.cantidad_detalles})</h3></div>
               {data.detalles.length ? <div className="space-y-3">{data.detalles.map(line => <article key={line.id} className="rounded-lg border border-border p-4">

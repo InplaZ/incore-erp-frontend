@@ -1775,6 +1775,8 @@ export default function RequerimientosPage() {
       {Boolean(accionComercial && idVersionConsultada && solicitudEnEdicion) && <RegistrarComunicacionModal
         open
         onClose={() => setAccionComercial(null)}
+        totalActual={totalOferta}
+        monedaActual={datosCotizacion?.moneda === "BOB" ? "Bs" : datosCotizacion?.moneda ?? "Bs"}
         onSuccess={(accion) => {
           const mensajes: Record<string, [string, string]> = {
             aceptar: ["Aceptación registrada", "Se registró la aceptación del cliente y se inició la conversión del pedido."],

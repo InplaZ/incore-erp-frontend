@@ -24,6 +24,8 @@ interface RegistrarComunicacionModalProps {
   onClose: () => void;
   solicitudInicial?: number;
   cotizacionVersionInicial?: number | null;
+  totalActual?: number;
+  monedaActual?: string;
   actividadComercialInicial?: number | null;
   accionInicial?: AccionCotizacion;
   onSuccess?: (accion: AccionCotizacion) => void;
@@ -34,12 +36,20 @@ export default function RegistrarComunicacionModal({
   onClose,
   solicitudInicial,
   cotizacionVersionInicial,
+  totalActual,
+  monedaActual,
   actividadComercialInicial,
   accionInicial = "ninguna",
   onSuccess,
 }: RegistrarComunicacionModalProps) {
   const createComunicacion = useCreateComunicacion();
   const { data: cotizacionVersion } = useCotizacionVersion(cotizacionVersionInicial ?? 0);
+  const totalCotizacion = totalActual ?? Number(cotizacionVersion?.precio_total ?? 0);
+  const monedaCotizacion = monedaActual ?? (
+    cotizacionVersion?.moneda === "BOB"
+      ? "Bs"
+      : cotizacionVersion?.moneda ?? "Bs"
+  );
 
   const {
     data: solicitudesData,
@@ -169,9 +179,9 @@ export default function RegistrarComunicacionModal({
       !solicitudComercial ||
       !contenidoRegistro ||
       (esCierreConMotivo && !motivoRechazo) ||
-      (esAceptacion && (!codigoErp.trim() || !confirmarAceptacion || Number(anticipo || 0) > Number(cotizacionVersion?.precio_total ?? 0)))
+      (esAceptacion && (!codigoErp.trim() || !confirmarAceptacion || Number(anticipo || 0) > totalCotizacion))
     ) {
-      if (esAceptacion && Number(anticipo || 0) > Number(cotizacionVersion?.precio_total ?? 0)) {
+      if (esAceptacion && Number(anticipo || 0) > totalCotizacion) {
         setErrorEnvio("El anticipo no puede superar el importe total de la oferta.");
       }
       return;
@@ -567,7 +577,7 @@ export default function RegistrarComunicacionModal({
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="rounded-xl border border-border p-4"><p className="text-xs font-semibold text-muted-foreground">Oferta / versión</p><p className="mt-2 text-xl font-bold">OF-{String(cotizacionVersion?.cotizacion ?? "—").padStart(4, "0")} / V{cotizacionVersion?.version ?? "—"}</p></div>
-                <div className="rounded-xl border border-border p-4"><p className="text-xs font-semibold text-muted-foreground">Total</p><p className="mt-2 text-xl font-bold">{cotizacionVersion?.moneda ?? "Bs"} {Number(cotizacionVersion?.precio_total ?? 0).toLocaleString("es-BO", { minimumFractionDigits: 2 })}</p></div>
+                <div className="rounded-xl border border-border p-4"><p className="text-xs font-semibold text-muted-foreground">Total</p><p className="mt-2 text-xl font-bold">{monedaCotizacion} {totalCotizacion.toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p></div>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <input
@@ -579,12 +589,12 @@ export default function RegistrarComunicacionModal({
                 <label className="space-y-1 text-xs font-semibold text-muted-foreground">N.º documento cliente<input readOnly value={cuentaCliente?.numero_documento ?? ""} placeholder="Sin documento registrado en la cuenta" className="w-full rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-sm font-normal text-foreground" /></label>
                 <label className="space-y-1 text-xs font-semibold text-muted-foreground">Código ERP (obligatorio)<input required value={codigoErp} onChange={e => setCodigoErp(e.target.value)} className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-normal text-foreground" /></label>
                 <label className="space-y-1 text-xs font-semibold text-muted-foreground">Evidencia de aceptación<select value={tipoEvidencia} onChange={e => setTipoEvidencia(e.target.value as TipoEvidenciaAceptacion)} className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-normal text-foreground">{[["deposito", "Depósito"], ["contrato", "Contrato"], ["licitacion", "Licitación"], ["orden_compra", "Orden de compra"], ["email", "Correo"], ["whatsapp", "WhatsApp"], ["otro", "Otro"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-                <label className="space-y-1 text-xs font-semibold text-muted-foreground">Anticipo recibido ({cotizacionVersion?.moneda === "BOB" ? "Bs" : cotizacionVersion?.moneda ?? "Bs"})<input type="number" min="0" step="0.01" value={anticipo} onChange={e => setAnticipo(e.target.value)} className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-normal text-foreground" /></label>
+                <label className="space-y-1 text-xs font-semibold text-muted-foreground">Anticipo recibido ({monedaCotizacion})<input type="number" min="0" step="0.01" value={anticipo} onChange={e => setAnticipo(e.target.value)} className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-normal text-foreground" /></label>
                 <label className="space-y-1 text-xs font-semibold text-muted-foreground">Días de crédito<input type="number" min="0" value={diasCredito} onChange={e => setDiasCredito(e.target.value)} className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-normal text-foreground" /></label>
                 <label className="space-y-1 text-xs font-semibold text-muted-foreground">Referencia de comprobante / contrato<input value={referenciaPago} onChange={e => setReferenciaPago(e.target.value)} className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-normal text-foreground" /></label>
                 <label className="space-y-1 text-xs font-semibold text-muted-foreground">Fecha vencimiento del contrato<input type="date" value={vencimientoContrato} onChange={e => setVencimientoContrato(e.target.value)} className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-normal text-foreground" /></label>
               </div>
-              <div className="rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm">Anticipo: {cotizacionVersion?.precio_total ? (Number(anticipo || 0) / Number(cotizacionVersion.precio_total) * 100).toFixed(2) : "0.00"}% del importe total · Saldo: Bs {Math.max(0, Number(cotizacionVersion?.precio_total ?? 0) - Number(anticipo || 0)).toLocaleString("es-BO", { minimumFractionDigits: 2 })}</div>
+              <div className="rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm">Anticipo: {totalCotizacion ? (Number(anticipo || 0) / totalCotizacion * 100).toFixed(2) : "0.00"}% del importe total · Saldo: {monedaCotizacion} {Math.max(0, totalCotizacion - Number(anticipo || 0)).toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
               <label className="block space-y-1 text-xs font-semibold text-muted-foreground">Contrato existente (si aplica; no subirlo otra vez)<select value={contratoExistente} onChange={e => { const id = e.target.value; setContratoExistente(id); const documento = contratosCuenta.find(item => item.id === Number(id)); setReferenciaPago(documento?.referencia ?? ""); setVencimientoContrato(documento?.vigencia_hasta ?? ""); }} className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-normal text-foreground"><option value="">Adjuntar nueva evidencia / no utilizar contrato existente</option>{contratosCuenta.map(documento => <option key={documento.id} value={documento.id}>{documento.referencia || documento.nombre_archivo}{documento.vigencia_hasta ? ` · vence ${documento.vigencia_hasta}` : ""}</option>)}</select></label>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="space-y-1 text-xs font-semibold text-muted-foreground">Medio / tipo de evidencia<select value={medio} onChange={e => setMedio(e.target.value as MedioComunicacion)} className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-normal text-foreground"><option value="whatsapp">WhatsApp</option><option value="email">Correo electrónico</option><option value="telefono">Teléfono</option><option value="presencial">Presencial</option><option value="videollamada">Videollamada</option><option value="otro">Otro</option></select></label>
