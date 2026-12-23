@@ -662,7 +662,7 @@ export default function RequerimientoDetallePage() {
 
     if (cotizacionDeSolicitud && versionSeleccionada) {
         const nombreClienteOferta = cuentaComercial?.tipo_persona === "juridica"
-            ? cuentaComercial.razon_social
+            ? cuentaComercial.nombre_comercial || cuentaComercial.razon_social
             : [cuentaComercial?.nombres, cuentaComercial?.apellido_paterno, cuentaComercial?.apellido_materno].filter(Boolean).join(" ");
         const estadoEtiqueta: Record<string, string> = {
             borrador: "Borrador", enviada: "Enviada", aceptada: "Aceptada", rechazada: "Rechazada", anulada: "Anulada",
@@ -1236,7 +1236,7 @@ export default function RequerimientoDetallePage() {
                             label="Cliente"
                             value={
                                 cuentaComercial?.tipo_persona === "juridica"
-                                    ? cuentaComercial.razon_social
+                                    ? cuentaComercial.nombre_comercial || cuentaComercial.razon_social
                                     : [
                                         cuentaComercial.nombres,
                                         cuentaComercial.apellido_paterno,

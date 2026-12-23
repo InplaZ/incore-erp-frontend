@@ -19,10 +19,18 @@ import type {
 ============================================================ */
 
 export function getClientName(
-  client: CuentaComercial,
+  client: Pick<
+    CuentaComercial,
+    | "tipo_persona"
+    | "nombre_comercial"
+    | "razon_social"
+    | "nombres"
+    | "apellido_paterno"
+    | "apellido_materno"
+  >,
 ): string {
   if (client.tipo_persona === "juridica") {
-    return client.razon_social || "Sin razón social";
+    return client.nombre_comercial || client.razon_social || "Sin nombre";
   }
 
   return (
@@ -32,7 +40,7 @@ export function getClientName(
       client.apellido_materno,
     ]
       .filter(Boolean)
-      .join(" ") || "Sin nombre"
+      .join(" ") || client.nombre_comercial || client.razon_social || "Sin nombre"
   );
 }
 

@@ -14,7 +14,7 @@ import type {
   ApiResponse,
 } from "./api.types";
 
-import { normalizeApiError } from "./api-error";
+import { getValidationMessage, normalizeApiError } from "./api-error";
 
 /**
  * ============================================================================
@@ -293,7 +293,10 @@ export const createApiClient = (options: ApiClientOptions = {}): ApiClient => {
       const apiError = normalizeApiError(error, {
         status,
         message: axios.isAxiosError(error)
-          ? error.response?.data?.mensaje
+          ? error.response?.data?.mensaje ??
+            (status === 400 || status === 422
+              ? getValidationMessage(error.response?.data)
+              : undefined)
           : undefined,
         details: axios.isAxiosError(error)
           ? error.response?.data

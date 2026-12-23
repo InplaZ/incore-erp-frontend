@@ -27,7 +27,7 @@ import type {
   EstadoSolicitud,
 } from "../comercial.types";
 import type { ApiQueryParams } from "@/api/api.types";
-import { getSolicitudEstadoLabel } from "../utils/comercial.formatters";
+import { getClientName, getSolicitudEstadoLabel } from "../utils/comercial.formatters";
 
 const COTIZACIONES_VACIAS: Cotizacion[] = [];
 const VERSIONES_VACIAS: CotizacionVersion[] = [];
@@ -436,9 +436,7 @@ function RequerimientoRow({
   );
 
   const nombreCliente = cuenta
-    ? cuenta.razon_social ||
-    `${cuenta.nombres ?? ""} ${cuenta.apellido_paterno ?? ""}`.trim() ||
-    "Sin nombre"
+    ? getClientName(cuenta)
     : "Cliente no encontrado";
 
   const columns =

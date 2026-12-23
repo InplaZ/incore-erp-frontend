@@ -141,6 +141,13 @@ export interface CuentaComercial {
   contacto_principal: ContactoComercial | null;
   contactos: ContactoComercial[];
   contactos_count: number;
+  ubicacion_principal: {
+    alias: string;
+    ciudad: string;
+    departamento: string;
+    direccion: string;
+  } | null;
+  ubicaciones_count: number;
 
 }
 

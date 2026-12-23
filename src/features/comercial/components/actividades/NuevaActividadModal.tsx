@@ -14,6 +14,7 @@ import type {
   ActividadComercialUpdate,
   TipoActividad,
 } from "../../comercial.types";
+import { getClientName } from "../../utils/comercial.formatters";
 
 interface NuevaActividadModalProps {
   open: boolean;
@@ -33,12 +34,6 @@ const tiposActividad: { value: TipoActividad; label: string }[] = [
   { value: "visita", label: "Visita" },
 ];
 const resultados = ["No contesta", "Interesado", "Solicita información", "Solicita cambios", "Acepta propuesta", "Rechaza propuesta", "Otro"];
-
-function nombreCliente(cliente: { nombres: string; apellido_paterno: string; apellido_materno: string; razon_social: string; tipo_persona: string }) {
-  return cliente.tipo_persona === "juridica"
-    ? cliente.razon_social || "Sin razón social"
-    : [cliente.nombres, cliente.apellido_paterno, cliente.apellido_materno].filter(Boolean).join(" ");
-}
 
 function ahoraLocal() {
   const ahora = new Date();
@@ -206,11 +201,11 @@ export default function NuevaActividadModal({
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4">
             {isOfertaOrigen && <div className="rounded-lg border border-blue-100 bg-blue-50 px-3 py-3 text-xs text-slate-600">Origen vinculado a oferta: el cliente y la oferta de origen no podrán cambiarse desde esta actividad.</div>}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div><label className={label} htmlFor="actividad-empresa">Empresa</label><select id="actividad-empresa" value={cuentaComercial} onChange={(e) => { setCuentaComercial(e.target.value ? Number(e.target.value) : ""); setOfertasSeleccionadas([]); }} disabled={loadingClientes || guardando || Boolean(cuentaComercialInicial)} className={control} required><option value="">{loadingClientes ? "Cargando clientes..." : "Selecciona una empresa"}</option>{clientes.map((cliente) => <option key={cliente.id} value={cliente.id}>{nombreCliente(cliente)}</option>)}</select></div>
+              <div><label className={label} htmlFor="actividad-empresa">Empresa</label><select id="actividad-empresa" value={cuentaComercial} onChange={(e) => { setCuentaComercial(e.target.value ? Number(e.target.value) : ""); setOfertasSeleccionadas([]); }} disabled={loadingClientes || guardando || Boolean(cuentaComercialInicial)} className={control} required><option value="">{loadingClientes ? "Cargando clientes..." : "Selecciona una empresa"}</option>{clientes.map((cliente) => <option key={cliente.id} value={cliente.id}>{getClientName(cliente)}</option>)}</select></div>
               <div><label className={label} htmlFor="actividad-tipo">Tipo</label><select id="actividad-tipo" value={tipo} onChange={(e) => setTipo(e.target.value as TipoActividad)} disabled={guardando} className={control}>{tiposActividad.map((opcion) => <option key={opcion.value} value={opcion.value}>{opcion.label}</option>)}</select></div>
               <div><label className={label} htmlFor="actividad-resultado">Resultado</label><select id="actividad-resultado" value={resultado} onChange={(e) => setResultado(e.target.value)} disabled={guardando} className={control}>{resultados.map((opcion) => <option key={opcion}>{opcion}</option>)}</select>{resultado === "Otro" && <input className={`${control} mt-2`} value={otroResultado} onChange={(e) => setOtroResultado(e.target.value)} placeholder="Describe el resultado" required />}</div>
             </div>
-            <fieldset><legend className={label}>Ofertas relacionadas (puedes seleccionar varias)</legend><div className="grid max-h-36 grid-cols-1 gap-1 overflow-y-auto rounded-lg bg-slate-50 p-2 sm:grid-cols-2 lg:grid-cols-3">{ofertasCuenta.length ? ofertasCuenta.map((oferta) => { const bloqueada = isOfertaOrigen && versionOrigen?.cotizacion === oferta.id; return <label key={oferta.id} className="flex min-w-0 items-center gap-2 rounded px-1.5 py-1 text-xs text-slate-700"><input type="checkbox" checked={ofertasSeleccionadas.includes(oferta.id)} onChange={() => cambiarOferta(oferta.id)} disabled={guardando || bloqueada} className="accent-blue-600" /><span className="truncate">{oferta.numero} · {clienteActual ? nombreCliente(clienteActual) : "Cliente"}</span></label>; }) : <p className="col-span-full px-1 py-2 text-xs text-slate-500">No hay ofertas asociadas a esta empresa.</p>}</div></fieldset>
+            <fieldset><legend className={label}>Ofertas relacionadas (puedes seleccionar varias)</legend><div className="grid max-h-36 grid-cols-1 gap-1 overflow-y-auto rounded-lg bg-slate-50 p-2 sm:grid-cols-2 lg:grid-cols-3">{ofertasCuenta.length ? ofertasCuenta.map((oferta) => { const bloqueada = isOfertaOrigen && versionOrigen?.cotizacion === oferta.id; return <label key={oferta.id} className="flex min-w-0 items-center gap-2 rounded px-1.5 py-1 text-xs text-slate-700"><input type="checkbox" checked={ofertasSeleccionadas.includes(oferta.id)} onChange={() => cambiarOferta(oferta.id)} disabled={guardando || bloqueada} className="accent-blue-600" /><span className="truncate">{oferta.numero} · {clienteActual ? getClientName(clienteActual) : "Cliente"}</span></label>; }) : <p className="col-span-full px-1 py-2 text-xs text-slate-500">No hay ofertas asociadas a esta empresa.</p>}</div></fieldset>
             <div><label className={label} htmlFor="actividad-descripcion">Descripción de la interacción</label><textarea id="actividad-descripcion" value={descripcion} onChange={(e) => setDescripcion(e.target.value)} placeholder="Qué ocurrió con este cliente..." rows={3} disabled={guardando} required className="w-full resize-y rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100" /></div>
             <div><label className={label} htmlFor="actividad-observaciones">Observaciones privadas de atención (no aparecen en la oferta PDF)</label><textarea id="actividad-observaciones" value={observacionesPrivadas} onChange={(e) => setObservacionesPrivadas(e.target.value)} rows={3} disabled={guardando} className="w-full resize-y rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100" /></div>
             {!isOfertaOrigen && <div><label className={label} htmlFor="actividad-fecha">Fecha y hora del registro</label><input id="actividad-fecha" type="datetime-local" value={fechaProgramada} onChange={(e) => setFechaProgramada(e.target.value)} disabled={guardando} className={control} required /></div>}

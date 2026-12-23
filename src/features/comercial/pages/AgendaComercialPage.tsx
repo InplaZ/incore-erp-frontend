@@ -34,29 +34,10 @@ import RegistrarComunicacionModal from "@/features/comercial/components/Registra
 
 import { useNavigate } from "react-router-dom";
 import { useAuthStore } from "@/app/store/auth.store";
+import { getClientName } from "../utils/comercial.formatters";
 
 
 //FUNCINES
-function getClientName(client: {
-  nombres: string;
-  apellido_paterno: string;
-  apellido_materno: string;
-  razon_social: string;
-  tipo_persona: string;
-}) {
-  if (client.tipo_persona === "juridica") {
-    return client.razon_social || "Sin razón social";
-  }
-
-  return [
-    client.nombres,
-    client.apellido_paterno,
-    client.apellido_materno,
-  ]
-    .filter(Boolean)
-    .join(" ");
-}
-
 function getActivityEstadoLabel(estado: EstadoActividad) {
   const labels: Record<EstadoActividad, string> = {
     pendiente: "Pendiente",

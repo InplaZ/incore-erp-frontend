@@ -68,6 +68,7 @@ import type {
 import NuevaCuentaComercialWizard from "../components/NuevaCuentaComercialWizard";
 
 import ConfirmDialog from "@/components/feedback/ConfirmDialog";
+import Toast from "@/components/ui/Toast";
 
 export default function ClientesPage() {
   const navigate = useNavigate();
@@ -258,6 +259,9 @@ export default function ClientesPage() {
   const [clientToActivate, setClientToActivate] =
     useState<CuentaComercial | null>(null);
 
+  // Mensaje mostrado cuando falla la activación o desactivación.
+  const [errorEstado, setErrorEstado] = useState("");
+
   /**
    * ============================================================
    * DESACTIVAR CLIENTE
@@ -302,16 +306,22 @@ export default function ClientesPage() {
        */
       setClientToDeactivate(null);
     } catch (error) {
-      console.error(
-        "Error al desactivar cliente:",
-        error,
+      setClientToDeactivate(null);
+      setErrorEstado(
+        error instanceof Error ? error.message : "Inténtalo nuevamente.",
       );
     }
   };
   const handleActivar = async () => {
     if (!clientToActivate) return;
 
-    await activarCliente.mutateAsync(clientToActivate.id);
+    try {
+      await activarCliente.mutateAsync(clientToActivate.id);
+    } catch (error) {
+      setErrorEstado(
+        error instanceof Error ? error.message : "Inténtalo nuevamente.",
+      );
+    }
 
     setClientToActivate(null);
   };
@@ -508,16 +518,17 @@ export default function ClientesPage() {
 
         {!isLoading && !isError && (
           <div className="overflow-x-auto">
-            <div className="min-w-[900px]">
+            <div className="min-w-[1020px]">
               {/* CABECERA */}
 
-              <div className="grid grid-cols-[1.5fr_1fr_1.2fr_.55fr_.8fr_.8fr] gap-3 border-b border-border bg-secondary/30 px-5 py-3 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+              <div className="grid grid-cols-[1.5fr_1fr_1.2fr_.55fr_1fr_.8fr_.7fr] gap-3 border-b border-border bg-secondary/30 px-5 py-3 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                 <span>Empresa / Alias</span>
                 <span>Documento</span>
                 <span>Interlocutor principal</span>
                 <span>Contactos</span>
                 <span>Ubicaciones</span>
-                <span>Etapa </span>
+                <span>Etapa</span>
+                <span>Acciones</span>
               </div>
 
               {/* FILAS */}
@@ -628,10 +639,19 @@ export default function ClientesPage() {
       <ConfirmDialog
         open={!!clientToActivate}
         title="Activar cliente"
-        description={`¿Está seguro de que desea activar nuevamente a ${clientToActivate?.razon_social}?`}
+        description={`¿Está seguro de que desea activar nuevamente a ${clientToActivate ? getClientName(clientToActivate) : ""}?`}
+        confirmText="Activar"
         onCancel={() => setClientToActivate(null)}
         onConfirm={handleActivar}
         loading={activarCliente.isPending}
+      />
+
+      <Toast
+        open={!!errorEstado}
+        type="error"
+        title="No se pudo cambiar el estado del cliente"
+        description={errorEstado}
+        onClose={() => setErrorEstado("")}
       />
 
     </div>
@@ -645,6 +665,8 @@ export default function ClientesPage() {
 function ClientRow({
   client,
   ejecutivos,
+  onDeactivate,
+  onActivate,
 }: {
   client: CuentaComercial;
   ejecutivos: EjecutivoComercial[];
@@ -675,6 +697,15 @@ function ClientRow({
    * Obtener nombre que se mostrará.
    */
   const displayName = getClientName(client);
+  const inactivo = client.estado === "inactivo";
+
+  const ubicacion = client.ubicacion_principal;
+  const textoUbicacion = ubicacion
+    ? [ubicacion.alias, ubicacion.ciudad || ubicacion.departamento]
+      .filter(Boolean)
+      .join(" · ")
+    : client.direccion || "Sin dirección";
+  const otrasUbicaciones = Math.max(client.ubicaciones_count - 1, 0);
 
   /**
    * Obtener iniciales para el avatar.
@@ -694,7 +725,7 @@ function ClientRow({
     : "Sin asignar";
 
   return (
-    <div className="grid w-full grid-cols-[1.5fr_1fr_1.2fr_.55fr_.8fr_.8fr] items-center gap-3 border-b border-border px-5 py-4 transition-colors last:border-b-0 hover:bg-secondary/40">
+    <div className="grid w-full grid-cols-[1.5fr_1fr_1.2fr_.55fr_1fr_.8fr_.7fr] items-center gap-3 border-b border-border px-5 py-4 transition-colors last:border-b-0 hover:bg-secondary/40">
 
       {/* EMPRESA */}
       <button
@@ -754,10 +785,13 @@ function ClientRow({
       </div>
 
       {/* UBICACIONES */}
-      <div className="min-w-0 truncate text-sm text-foreground" title={client.direccion || ""}>
+      <div className="min-w-0 truncate text-sm text-foreground" title={ubicacion?.direccion || textoUbicacion}>
         <div className="flex items-center gap-2">
           <MapPin className="h-4 w-4 shrink-0 text-muted-foreground" />
-          <span className="truncate">{client.direccion || "Sin dirección"}</span>
+          <span className="truncate">{textoUbicacion}</span>
+          {otrasUbicaciones > 0 && (
+            <span className="shrink-0 text-xs text-muted-foreground">+{otrasUbicaciones}</span>
+          )}
         </div>
       </div>
 
@@ -776,6 +810,23 @@ function ClientRow({
             ? getEtapaLabel(client.etapa_crm)
             : getEstadoLabel(client.estado)}
         </span>
+      </div>
+
+      {/* ACCIONES */}
+      <div className="flex flex-col items-start gap-1">
+        {inactivo && (
+          <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">
+            Inactivo
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={inactivo ? onActivate : onDeactivate}
+          aria-label={`${inactivo ? "Activar" : "Desactivar"} a ${displayName}`}
+          className="rounded-md border border-border px-2.5 py-1 text-xs font-medium text-foreground hover:bg-secondary"
+        >
+          {inactivo ? "Activar" : "Desactivar"}
+        </button>
       </div>
 
     </div>
