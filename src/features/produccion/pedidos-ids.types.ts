@@ -15,9 +15,10 @@ export interface PedidoIdsFase {
   clave: string;
   nombre: string;
   objetivo: string;
-  producido: string;
-  pendiente: string;
-  avance: number;
+  /** null: la etapa tiene registros en kg y el producto no tiene peso para convertirlos. */
+  producido: string | null;
+  pendiente: string | null;
+  avance: number | null;
   estado: "completada" | "en_proceso" | "pendiente";
 }
 
@@ -43,6 +44,14 @@ export interface PedidoIdProduccion {
   unidades_pendientes: string | null;
 }
 
+/** Corte a medida en Refilado, en cm. `ancho` null: no se corta. */
+export interface CorteAMedida {
+  ancho: string | null;
+  ancho_bobina: string;
+  /** false: algún ID ya tiene ruta. */
+  editable: boolean;
+}
+
 export interface PedidoIdsProducto {
   id: number;
   nombre: string;
@@ -66,6 +75,8 @@ export interface PedidoIdsProducto {
   ids: PedidoIdProduccion[];
   cantidad_ids: number;
   cantidad_ids_pendientes: string;
+  /** null: no es una bobina. */
+  corte: CorteAMedida | null;
 }
 
 export interface PedidoIdsPedido {
@@ -93,6 +104,8 @@ export interface PedidoIdsPedido {
   pendiente: string;
   kg_objetivo: string | null;
   kg_objetivo_completo: boolean;
+  /** Suma de los kg conocidos aunque falten detalles sin peso. */
+  kg_objetivo_parcial?: string | null;
   detalles_sin_kg: number;
   kg_terminado: string | null;
   kg_pendiente: string | null;
@@ -122,4 +135,11 @@ export interface PedidoIdsParams {
   estado_pedido?: string;
   pedido_id?: number;
   page?: number;
+  page_size?: number;
+}
+
+/** Parámetros que se envían al backend para traer la cartera completa. */
+export interface PedidoIdsCarteraParams {
+  desde?: string;
+  hasta?: string;
 }

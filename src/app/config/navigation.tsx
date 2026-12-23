@@ -1,4 +1,4 @@
-import { Home, PanelsTopLeft, BriefcaseBusiness, Package, UserPlus2, PhoneCallIcon, ShoppingCart, Workflow, Factory, CalculatorIcon, HandCoins, ClipboardList, Tags } from "lucide-react";
+import { Home, PanelsTopLeft, BriefcaseBusiness, Package, UserPlus2, PhoneCallIcon, ShoppingCart, Workflow, Factory, CalculatorIcon, HandCoins, ClipboardList, Tags, CalendarRange, ListOrdered, CirclePlay, BadgeCheck, Blend, ArrowRightLeft, MonitorPlay, NotebookPen } from "lucide-react";
 
 import type { SidebarItem } from "../../components/navigation";
 
@@ -70,6 +70,54 @@ export const navigationItems: NavigationItem[] = [
     label: "Pedidos e IDs",
     href: "/produccion/pedidos-ids",
     icon: <Tags className="size-5" />,
+  },
+  {
+    id: "programacion",
+    label: "Programación",
+    href: "/produccion/programacion",
+    icon: <CalendarRange className="size-5" />,
+  },
+  {
+    id: "cola-produccion",
+    label: "Cola de producción",
+    href: "/produccion/cola",
+    icon: <ListOrdered className="size-5" />,
+  },
+  {
+    id: "panel-aeropuerto",
+    label: "Panel aeropuerto",
+    href: "/produccion/panel",
+    icon: <MonitorPlay className="size-5" />,
+  },
+  {
+    id: "materiales",
+    label: "Materiales y mezclas",
+    href: "/produccion/materiales",
+    icon: <Blend className="size-5" />,
+  },
+  {
+    id: "liberacion",
+    label: "Aceptar y homologar",
+    href: "/produccion/liberacion",
+    icon: <BadgeCheck className="size-5" />,
+  },
+  {
+    id: "ejecucion",
+    label: "Ejecución",
+    href: "/produccion/ejecucion",
+    icon: <CirclePlay className="size-5" />,
+  },
+  {
+    id: "registro",
+    label: "Registro por área",
+    href: "/produccion/registro",
+    icon: <NotebookPen className="size-5" />,
+  },
+  {
+    id: "wip",
+    label: "WIP y NEPA",
+    href: "/produccion/wip",
+    icon: <ArrowRightLeft className="size-5" />,
   },
   {
     id: "revision-tecnica",
