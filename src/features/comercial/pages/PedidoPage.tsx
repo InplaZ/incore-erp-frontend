@@ -438,7 +438,7 @@ const TECHNICAL_LABELS: Record<string, string> = {
   fuelle_inferior: "Fuelle inferior", fuelle_superior: "Fuelle superior", tipo_troquel: "Tipo de troquel", tipo_sello: "Tipo de sello",
   pestana: "Pestaña", acabado_especial: "Acabado especial", otras_caracteristicas: "Otras características", ancho: "Ancho",
   configuracion_pelicula: "Configuración de película", diametro: "Diámetro", diametro_nucleo: "Diámetro del núcleo",
-  tipo_nucleo: "Tipo de núcleo", peso: "Peso", longitud: "Longitud",
+  tipo_nucleo: "Tipo de núcleo", peso: "Peso", longitud: "Metros por rollo",
 };
 
 const TECHNICAL_METADATA = new Set(["id", "created_at", "updated_at"]);
@@ -493,8 +493,11 @@ function AcceptedSpecification({ line, compact = false }: { line: PedidoConDetal
     ["Otras características", firstValue(value(bag, "otras_caracteristicas"), value(bobbin, "otras_caracteristicas"), requested?.otras_caracteristicas)],
   ];
   const renderedFields = quickFields.filter(([, item]) => item !== undefined && item !== null && item !== "" && item !== false);
+  // En una bobina los metros por rollo ya salen en su especificación.
+  const versionFields = { ...(snapshot ? snapshot.version : legacyVersion(line)) } as Record<string, SnapshotValor>;
+  if (hasDisplayValue(bobbin.longitud ?? null)) delete versionFields.metros;
   const allSections: Array<[string, Record<string, SnapshotValor> | null | undefined]> = [
-    ["Versión técnica", snapshot ? snapshot.version : legacyVersion(line)],
+    ["Versión técnica", versionFields],
     ["Especificación de bolsa", snapshot ? snapshot.especificacion_bolsa : undefined],
     ["Especificación de bobina", snapshot ? snapshot.especificacion_bobina : undefined],
   ];

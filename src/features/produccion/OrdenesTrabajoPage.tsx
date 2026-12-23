@@ -156,7 +156,7 @@ export default function OrdenesTrabajoPage() {
 
   const porRevisar = completed.reduce(
     (total, { line }) =>
-      total + line.ordenes_revision.filter((orden) => orden.estado === "pendiente").length,
+      total + (line.ordenes_revision ?? []).filter((orden) => orden.estado === "pendiente").length,
     0,
   );
 
@@ -409,7 +409,7 @@ export default function OrdenesTrabajoPage() {
                       </div>
                       <RevisionComercialOT
                         line={line}
-                        canReview={canReview}
+                        canReview={canReview && pedido.pedido.puede_gestionar}
                         ordenDestacada={ordenDestacada}
                         onEditar={
                           canManage

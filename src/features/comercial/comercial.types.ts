@@ -1464,20 +1464,34 @@ export interface RevisionTecnicaOferta {
   productos: RevisionTecnicaProducto[];
 }
 
-export interface OrdenRevisionComercial {
+/** Diferencia en un dato de la OT; los valores ya vienen listos para mostrar. */
+export interface CambioOT {
+  area: string;
+  campo: string;
+  anterior: string;
+  nuevo: string;
+  motivo: string;
+}
+
+export interface CambiosOT {
+  /** El cliente lo había confirmado y Producción lo cambió. */
+  modificados: CambioOT[];
+  /** Estaba vacío y Producción lo llenó. */
+  completados: CambioOT[];
+  /** Cambió después de la última revisión comercial. */
+  correcciones: CambioOT[];
+}
+
+export interface OrdenRevisionComercial extends CambiosOT {
   id: number;
   numero: string;
   cantidad: number;
   estado: "pendiente" | "aceptada" | "rechazada";
   observaciones: string;
   editable: boolean;
-  correcciones: {
-    area: string;
-    campo: string;
-    anterior: unknown;
-    nuevo: unknown;
-    motivo: string;
-  }[];
+  nota_produccion: string;
+  /** Respuesta del jefe cuando reenvía sin cambios una OT rechazada. */
+  motivo_reenvio: string;
 }
 
 export interface PedidoDetalleVista {

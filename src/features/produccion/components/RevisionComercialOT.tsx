@@ -4,6 +4,7 @@ import type {
   OrdenRevisionComercial,
   PedidoDetalleVista,
 } from "@/features/comercial/comercial.types";
+import CambiosProduccion from "./CambiosProduccion";
 import { useParametrosOT, useRevisarOTComercialmente } from "../ordenes-trabajo.hooks";
 
 const TIPOS = {
@@ -93,14 +94,15 @@ export default function RevisionComercialOT({
   ordenDestacada: number | null;
   onEditar?: (ordenId: number) => void;
 }) {
-  if (line.ordenes_revision.length === 0) return null;
+  const revisiones = line.ordenes_revision ?? [];
 
+  if (revisiones.length === 0) return null;
   return (
     <div className="w-full space-y-2">
       {line.tipo_aprobacion && (
         <p className="text-xs text-muted-foreground">{TIPOS[line.tipo_aprobacion]}</p>
       )}
-      {line.ordenes_revision.map((orden) => (
+      {revisiones.map((orden) => (
         <OrdenRevision
           key={orden.id}
           orden={orden}
@@ -184,25 +186,18 @@ function OrdenRevision({
         </div>
       </div>
 
-      {orden.correcciones.length > 0 && (
-        <div className="mt-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
-          <p className="font-semibold">Corregida después de la última revisión</p>
-          <ul className="mt-1 space-y-0.5">
-            {orden.correcciones.map((cambio, index) => (
-              <li key={index}>
-                {cambio.area} · {etiqueta(cambio.campo)}: {texto(cambio.anterior)} → {texto(cambio.nuevo)}
-                {cambio.motivo && ` (${cambio.motivo})`}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      {orden.modificados && <CambiosProduccion cambios={orden} nota={orden.nota_produccion} />}
 
       {verDatos && <DatosOrden ordenId={orden.id} />}
 
       {orden.observaciones && (
         <p className="mt-2 text-xs text-muted-foreground">
           {orden.estado === "pendiente" ? "Motivo del rechazo anterior" : "Observaciones"}: {orden.observaciones}
+        </p>
+      )}
+      {orden.estado === "pendiente" && orden.motivo_reenvio && (
+        <p className="mt-1 text-xs font-medium">
+          Producción la reenvió sin cambios: {orden.motivo_reenvio}
         </p>
       )}
 

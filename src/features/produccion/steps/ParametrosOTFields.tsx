@@ -131,8 +131,11 @@ function determinarModoFuelle(
 export function ExtrusionOTFields({
   value,
   onChange,
+  esBobina = false,
 }: {
   value: ParametrosExtrusionOT;
+  /** La bobina es el producto final, no un paso previo de la bolsa. */
+  esBobina?: boolean;
   onChange: Change<ParametrosExtrusionOT>;
 }) {
   const text = (key: keyof ParametrosExtrusionOT, v: string) =>
@@ -212,7 +215,7 @@ export function ExtrusionOTFields({
           onChange={(v) => num("micraje", v)}
         />
         <Field
-          label="Metros"
+          label={esBobina ? "Metros por rollo" : "Metros"}
           value={value.metros}
           type="number"
           suffix="m"

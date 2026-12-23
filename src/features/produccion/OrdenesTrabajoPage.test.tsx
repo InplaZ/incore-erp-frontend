@@ -34,8 +34,11 @@ vi.mock("./ordenes-trabajo.hooks", () => ({
               orden_produccion_id: 20,
               tipo_aprobacion: "homologado",
               ordenes_revision: [
-                { id: 20, numero: "OT-20", cantidad: 60, estado: "pendiente", observaciones: "", editable: true, correcciones: [{ area: "Extrusión", campo: "micraje", anterior: "35.00", nuevo: "40.00", motivo: "Error de carga" }] },
-                { id: 21, numero: "OT-21", cantidad: 40, estado: "aceptada", observaciones: "", editable: true, correcciones: [] },
+                { id: 20, numero: "OT-20", cantidad: 60, estado: "pendiente", observaciones: "", editable: true, nota_produccion: "Usar bobina madre", motivo_reenvio: "",
+                  modificados: [{ area: "Extrusión", campo: "Material", anterior: "PEBD", nuevo: "PEAD", motivo: "" }],
+                  completados: [{ area: "Flexografía", campo: "Solvente", anterior: "", nuevo: "S-1", motivo: "" }],
+                  correcciones: [{ area: "Extrusión", campo: "Micraje", anterior: "35", nuevo: "40", motivo: "Error de carga" }] },
+                { id: 21, numero: "OT-21", cantidad: 40, estado: "aceptada", observaciones: "", editable: true, nota_produccion: "", motivo_reenvio: "", modificados: [], completados: [], correcciones: [] },
               ],
             },
           ],
@@ -80,7 +83,15 @@ describe("OrdenesTrabajoPage", () => {
     expect(screen.queryByText("Corregir error")).toBeNull();
     // La orden de la notificación muestra sus datos y qué se corrigió.
     expect(screen.getByText("PEBD")).toBeInTheDocument();
-    expect(screen.getByText(/Micraje: 35.00 → 40.00 \(Error de carga\)/)).toBeInTheDocument();
+    const cambios = screen.getAllByRole("listitem").map((item) => item.textContent);
+    expect(cambios).toEqual([
+      "Extrusión · Micraje: 35 → 40 (Error de carga)",
+      "Extrusión · Material: PEBD → PEAD",
+      "Flexografía · Solvente: S-1",
+    ]);
+    // La que no cambió lo dice.
+    expect(screen.getAllByText("Sin cambios respecto a lo confirmado por el cliente.")).toHaveLength(1);
+    expect(screen.getByText(/Usar bobina madre/)).toBeInTheDocument();
     expect(screen.queryByText("Pedidos con productos pendientes")).toBeNull();
     expect(screen.getAllByRole("button", { name: "Aceptar" })).toHaveLength(1);
 

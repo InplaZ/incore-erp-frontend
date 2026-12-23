@@ -866,7 +866,7 @@ export default function RequerimientoStepDetalles(
               icon={Ruler}
               title="Características de la bobina"
               description="Indica las medidas principales solicitadas por el cliente."
-              summary={`Ancho ${anchoBobina || "—"} cm · Longitud ${longitud || "—"} m`}
+              summary={`Ancho ${anchoBobina || "—"} cm · Metros por rollo ${longitud || "—"} m`}
             >
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field
@@ -880,13 +880,13 @@ export default function RequerimientoStepDetalles(
                 />
 
                 <Field
-                  label="Longitud"
+                  label="Metros por rollo"
                   value={longitud}
                   onChange={setLongitud}
                   placeholder="Ej. 5000"
                   suffix="m"
                   type="number"
-                  hint="Longitud solicitada para la bobina."
+                  hint="Metros de película que trae cada rollo."
                 />
               </div>
             </Section>

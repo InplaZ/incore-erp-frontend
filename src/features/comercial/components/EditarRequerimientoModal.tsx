@@ -795,7 +795,7 @@ export default function EditarRequerimientoModal({
                             />
                           </div>
                           <div>
-                            <label className="mb-1.5 block text-sm font-medium">Longitud</label>
+                            <label className="mb-1.5 block text-sm font-medium">Metros por rollo (m)</label>
                             <input
                               type="text"
                               value={especificacionBobina.longitud || ""}

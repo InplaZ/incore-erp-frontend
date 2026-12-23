@@ -199,7 +199,7 @@ export default function ProductoConfirmacionModal({
 
                 {producto.especificacion_bobina.longitud && (
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">Longitud:</span>
+                    <span className="text-muted-foreground">Metros por rollo:</span>
                     <span className="font-medium text-foreground">{producto.especificacion_bobina.longitud} m</span>
                   </div>
                 )}

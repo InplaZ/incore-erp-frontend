@@ -10,7 +10,8 @@ export const liberacionApi = {
   listar: () => api.get<LiberacionListado>("/produccion/liberacion/"),
   revisar: (ordenId: number, decision: "aceptar" | "rechazar", observaciones = "") =>
     api.post<Respuesta>(`${ORDENES}${ordenId}/revisar-comercialmente/`, { decision, observaciones }),
-  reenviar: (ordenId: number) => api.post<Respuesta>(`${ORDENES}${ordenId}/reenviar-revision-comercial/`, {}),
+  reenviar: (ordenId: number, motivo: string) =>
+    api.post<Respuesta>(`${ORDENES}${ordenId}/reenviar-revision-comercial/`, { motivo }),
   homologar: (ordenId: number, datos: DatosHomologacion) =>
     api.post<Respuesta>(`${ORDENES}${ordenId}/homologar/`, datos),
 };

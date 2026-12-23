@@ -1,0 +1,83 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() }));
+vi.mock("@/api/api.config", () => ({ api }));
+
+import OrdenTrabajoFormulario from "./OrdenTrabajoFormulario";
+
+const line = {
+  id: 7, cantidad: 100, ordenes_revision: [], orden_produccion_lote: null, producto_version: null,
+  especificacion_snapshot: {
+    nombre: "Bobina impresa",
+    version: { material: "PEBD", micraje: "50.00", impresion: true, cara_impresion: "una_cara", color_impresion: ["Rojo"] },
+    especificacion_bobina: { ancho: "40.00", ancho_doblado: null, fuelle_izquierdo: "2.00", fuelle_derecho: "2.00", configuracion_pelicula: "tubular", diametro_nucleo: null, tipo_nucleo: "PVC", peso: "20.00", longitud: "400.00", diametro: null, otras_caracteristicas: "" },
+  },
+};
+// Lo que el servidor crea a partir de lo que confirmó el cliente.
+const enOrden = {
+  extrusion: { id: 1, material: "PEBD", micraje: "50.00", ancho_extrusion: "40.00", ancho_desdoblado: "40.00", fuelle_izquierdo: "2.00", fuelle_derecho: "2.00", configuracion_pelicula: "tubular", tipo_nucleo: "PVC", peso_bobina: "20.00", metros: "400.00", diametro: null, otras_caracteristicas_bobina: "", tratado: "1 CARA", rodillo: null, refilado: "", laminado: "", medio: "", fuelle: null, fuelle_superior: null, fuelle_inferior: null, largo_desdoblado_bobina: null, largo_doblado_bobina: null },
+  flexografia: { id: 2, arte_a: 5, rodillo_cara_a: 3, colores_impresion: ["Rojo"], cantidad_colores: 0, detalles_color: [], tratamiento: "" },
+  confeccion: null,
+};
+
+const abrir = (extra: object = {}) => render(
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <OrdenTrabajoFormulario pedido={{ pedido: { numero: "PED-1" } } as never} line={line as never} onClose={vi.fn()} {...extra} />
+  </QueryClientProvider>,
+);
+
+async function generar() {
+  const user = userEvent.setup();
+  const boton = /generar (ot|orden)/i;
+  for (let paso = 0; paso < 4 && !screen.queryByRole("button", { name: boton }); paso += 1) {
+    await user.click(screen.getByRole("button", { name: /siguiente|continuar/i }));
+  }
+  await user.click(screen.getByRole("button", { name: boton }));
+  await user.click(await screen.findByRole("button", { name: "Sí, generar OT" }));
+  await waitFor(() => expect(api.delete).toHaveBeenCalled());
+  return Object.fromEntries(api.patch.mock.calls.map(([, datos]) => [datos.area, datos.parametros]));
+}
+
+describe("OrdenTrabajoFormulario", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    api.get.mockImplementation(async (url: string) =>
+      url.includes("parametros-ot") ? enOrden : url.includes("borrador") ? { existe: false } : []);
+    api.post.mockResolvedValue({ exito: true, orden_produccion_id: 20 });
+    api.patch.mockResolvedValue({});
+    api.delete.mockResolvedValue({});
+  });
+
+  it("sin modificar nada conserva arte, rodillo y medidas del pedido", async () => {
+    abrir();
+    const guardado = await generar();
+    expect(guardado.extrusion).toBeUndefined();
+    expect(Object.keys(guardado.flexografia).sort()).toEqual(["cantidad_colores", "detalles_color"]);
+  });
+
+  it("guarda lo que el jefe cambia, también en la sección Bobina", async () => {
+    abrir();
+    fireEvent.change(screen.getByLabelText(/Espesor \(micraje\)/), { target: { value: "60" } });
+    fireEvent.change(screen.getByLabelText(/^Ancho\s*cm$/), { target: { value: "45" } });
+    fireEvent.change(screen.getByLabelText(/^Metros por rollo/), { target: { value: "500" } });
+    fireEvent.change(screen.getByLabelText(/^Otras características/), { target: { value: "Sin empalmes" } });
+    const { extrusion } = await generar();
+    expect(extrusion).toEqual({ micraje: 60, ancho_desdoblado: "45", ancho_extrusion: "45", metros: 500, otras_caracteristicas_bobina: "Sin empalmes" });
+  });
+
+  it("al corregir guarda todas las áreas modificadas, con los datos de la bobina", async () => {
+    const user = userEvent.setup();
+    abrir({ modo: "edicion", ordenProduccionId: 20 });
+    fireEvent.change(await screen.findByLabelText(/^Peso/), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText(/^Diámetro\s*cm/), { target: { value: "30" } });
+    await user.click(screen.getByRole("button", { name: "Siguiente" }));
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalled());
+    const guardado = Object.fromEntries(api.patch.mock.calls.map(([, datos]) => [datos.area, datos.parametros]));
+    // Flexografía no cambió: no se envía ni vuelve a abrir la revisión.
+    expect(guardado).toEqual({ extrusion: { peso_bobina: null, diametro: "30" } });
+  });
+});

@@ -1455,7 +1455,7 @@ export default function ProductoComercialWizardModal({
         }
 
         if (!form.meters.trim() || Number(form.meters) <= 0) {
-          return "Ingresa una longitud de bobina mayor que cero.";
+          return "Ingresa los metros por rollo; deben ser mayores que cero.";
         }
       } else {
 

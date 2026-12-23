@@ -908,7 +908,7 @@ export default function RequerimientoDetallePage() {
                                 ["camiseta", "normal", "rinonera", "con_asa", "refuerzo", "solapa", "adhesiva", "cierre_facil"]
                             )}
                         </>}{especificacion.especificacionBobina && <>{["ancho", "longitud", "diametro", "diametro_nucleo", "peso"].map((field) =>
-                            campoTecnico(`especificacion_bobina.${field}`, field.replaceAll("_", " "))
+                            campoTecnico(`especificacion_bobina.${field}`, field === "longitud" ? "metros por rollo" : field.replaceAll("_", " "))
                         )}{campoTecnico("especificacion_bobina.configuracion_pelicula", "Configuración", ["tubular", "corte_lateral", "corte_separacion"])}</>}{campoTecnico("otras_caracteristicas", "Otras características")}</div><label className="block max-w-lg text-xs text-slate-600">Motivo del cambio<input value={formLinea.motivo_cambio} onChange={(event) => setFormLinea({ ...formLinea, motivo_cambio: event.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm" /></label><p className="text-[11px] text-slate-500">Los cambios técnicos siguen el proceso existente de versionado y evaluación de viabilidad.</p></fieldset>}
                         <div className="flex justify-end gap-2"><button type="button" onClick={() => setLineaEditandoId(null)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">Cancelar</button><button type="submit" disabled={guardandoLinea} className="rounded-lg bg-blue-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{guardandoLinea ? "Guardando…" : "Guardar cambios"}</button></div>
                     </form>
@@ -1220,7 +1220,7 @@ export default function RequerimientoDetallePage() {
                                                         {versionTecnica.especificacionBobina && <fieldset><legend className="mb-2 text-sm font-semibold">Bobina · medidas</legend><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{["ancho", "diametro", "diametro_nucleo", "peso", "longitud"].map((campo) =>
                                                             campoTecnico(
                                                                 `especificacion_bobina.${campo}`,
-                                                                `${campo.replaceAll("_", " ")} (cm / kg según corresponda)`
+                                                                campo === "longitud" ? "metros por rollo (m)" : `${campo.replaceAll("_", " ")} (cm / kg según corresponda)`
                                                             )
                                                         )}{campoTecnico("especificacion_bobina.configuracion_pelicula", "Configuración de película", ["tubular", "corte_lateral", "corte_separacion"])}{campoTecnico("especificacion_bobina.tipo_nucleo", "Tipo de núcleo")}{campoTecnico("especificacion_bobina.otras_caracteristicas", "Otras características de bobina")}</div></fieldset>}
                                                         <p className="text-xs text-muted-foreground">Al guardar, las características modificadas crean una nueva versión técnica y vuelven a pasar por la evaluación de viabilidad. Los datos de esta versión quedarán en el historial.</p>
@@ -1649,7 +1649,7 @@ export default function RequerimientoDetallePage() {
                                         />
 
                                         <InfoItem
-                                            label="Longitud"
+                                            label="Metros por rollo"
                                             value={
                                                 bobinaMostrar.longitud
                                                     ? `${bobinaMostrar.longitud} m`

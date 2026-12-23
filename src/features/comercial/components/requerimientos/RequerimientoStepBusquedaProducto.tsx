@@ -331,7 +331,7 @@ export default function RequerimientoStepBusquedaProducto({
                     />
                     <NumberField
                       id="catalogo-longitud-bobina"
-                      label="Longitud (m)"
+                      label="Metros por rollo (m)"
                       value={bobinaFiltros.longitud}
                       onChange={(value) => setBobinaFiltros((prev) => ({ ...prev, longitud: value }))}
                     />
@@ -508,7 +508,7 @@ export default function RequerimientoStepBusquedaProducto({
                 <div className="grid grid-cols-2 gap-2">
                   <Detail label="Ancho" value={productoDetalle.especificacion_bobina.ancho} unit="cm" /><Detail label="Diámetro" value={productoDetalle.especificacion_bobina.diametro} unit="cm" />
                   <Detail label="Diámetro núcleo" value={productoDetalle.especificacion_bobina.diametro_nucleo} unit="cm" /><Detail label="Tipo de núcleo" value={productoDetalle.especificacion_bobina.tipo_nucleo} />
-                  <Detail label="Peso" value={productoDetalle.especificacion_bobina.peso} unit="kg" /><Detail label="Longitud" value={productoDetalle.especificacion_bobina.longitud} unit="m" />
+                  <Detail label="Peso" value={productoDetalle.especificacion_bobina.peso} unit="kg" /><Detail label="Metros por rollo" value={productoDetalle.especificacion_bobina.longitud} unit="m" />
                   <Detail label="Otras características" value={productoDetalle.especificacion_bobina.otras_caracteristicas} />
                 </div>
               </section>}

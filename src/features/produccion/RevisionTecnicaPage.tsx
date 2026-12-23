@@ -214,8 +214,11 @@ function ReviewDetail({
 }
 
 function TechnicalSnapshot({ snapshot }: { snapshot: EspecificacionTecnicaSnapshot }) {
+  // En una bobina los metros por rollo ya salen en su especificación.
+  const version = { ...snapshot.version } as Record<string, SnapshotValor>;
+  if (snapshot.especificacion_bobina?.longitud) delete version.metros;
   const groups: Array<[string, Record<string, SnapshotValor> | null | undefined]> = [
-    [snapshot.tipo === "solicitado" ? "Especificación solicitada" : "Versión técnica", snapshot.version],
+    [snapshot.tipo === "solicitado" ? "Especificación solicitada" : "Versión técnica", version],
     ["Especificación de bolsa", snapshot.especificacion_bolsa],
     ["Especificación de bobina", snapshot.especificacion_bobina],
   ];
@@ -243,7 +246,7 @@ const fieldLabels: Record<string, string> = {
   fuelle_izquierdo: "Fuelle izquierdo", fuelle_derecho: "Fuelle derecho", fuelle_inferior: "Fuelle inferior", fuelle_superior: "Fuelle superior",
   tipo_troquel: "Tipo de troquel", tipo_sello: "Tipo de sello", pestana: "Pestaña", acabado_especial: "Acabado especial",
   otras_caracteristicas: "Otras características", ancho: "Ancho", configuracion_pelicula: "Configuración de película", diametro: "Diámetro",
-  diametro_nucleo: "Diámetro del núcleo", tipo_nucleo: "Tipo de núcleo", peso: "Peso", longitud: "Longitud", diseno_id: "Diseño (ID)",
+  diametro_nucleo: "Diámetro del núcleo", tipo_nucleo: "Tipo de núcleo", peso: "Peso", longitud: "Metros por rollo", diseno_id: "Diseño (ID)",
 };
 
 function SnapshotGroup({ title, values }: { title: string; values: Record<string, SnapshotValor> }) {
