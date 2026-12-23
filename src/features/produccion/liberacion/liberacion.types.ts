@@ -18,6 +18,10 @@ export interface OrdenLiberacion {
   paso_label: string;
   /** Con la OT pendiente y observaciones, es el motivo del rechazo anterior. */
   revision: { estado: EstadoRevision; usuario: string; fecha: string | null; observaciones: string };
+  /** Tiene el permiso comercial y el cliente está asignado a este ejecutivo. */
+  puede_aceptar: boolean;
+  /** Ejecutivo asignado al cliente. */
+  ejecutivo: string;
   /** null si el detalle no tiene un producto de catálogo que se pueda homologar. */
   homologacion: {
     producto: { id: number; codigo: string; nombre: string };

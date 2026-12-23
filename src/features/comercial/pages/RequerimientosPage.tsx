@@ -81,6 +81,7 @@ import RegistrarEnvioComercialModal, { type MedioEnvioComercial } from "../compo
 import OfertaCondicionesForm, { type OfertaCondiciones } from "../components/ofertas/OfertaCondicionesForm";
 import OfertaSeguimientoTimeline from "../components/ofertas/OfertaSeguimientoTimeline";
 import RegistrarComunicacionModal from "../components/RegistrarComunicacionModal";
+import { PLAZO_ENTREGA_MAXIMO, PLAZO_ENTREGA_MINIMO, fechaRecordatorioEnvio, plazoEntregaValido } from "../utils/entrega";
 import NuevaActividadModal from "../components/actividades/NuevaActividadModal";
 import NuevaOfertaModal from "../components/ofertas/NuevaOfertaModal";
 export type RequirementStep = 1 | 2 | 3 | 4 | 5;
@@ -230,28 +231,18 @@ function numeroOfertaDesdeSolicitud(solicitudId: number) {
   return `REQ-${String(solicitudId).padStart(3, "0")}`;
 }
 
+const MENSAJE_PLAZO_ENTREGA = `El plazo de entrega debe ser de ${PLAZO_ENTREGA_MINIMO} a ${PLAZO_ENTREGA_MAXIMO} días.`;
+
 const condicionesVacias = (): OfertaCondiciones => ({
-  forma_pago: "Contado", validez_dias: "10", plazo_entrega_dias: "15",
+  forma_pago: "Contado", plazo_entrega_dias: "15",
   tipo_dias: "calendario", inicio_plazo: "confirmacion",
   fecha_entrega_comprometida: "", tipo_lugar_entrega: "casa_matriz",
   departamento_destino: "LP", ciudad_destino: "", ubicacion_cliente: "",
   sucursal_inplaz: "", observaciones_comerciales: "",
 });
 
-function fechaMasDias(fecha: Date, dias: number) {
-  const resultado = new Date(fecha);
-  resultado.setDate(resultado.getDate() + dias);
-  return `${resultado.getFullYear()}-${String(resultado.getMonth() + 1).padStart(2, "0")}-${String(resultado.getDate()).padStart(2, "0")}`;
-}
-
 function recordatorioInicial() {
-  const fecha = new Date();
-  fecha.setDate(fecha.getDate() + 1);
-  fecha.setHours(9, 0, 0, 0);
-  return {
-    fecha: `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, "0")}-${String(fecha.getDate()).padStart(2, "0")}`,
-    hora: "09:00",
-  };
+  return { fecha: fechaRecordatorioEnvio(), hora: "09:00" };
 }
 
 export default function RequerimientosPage() {
@@ -614,15 +605,11 @@ export default function RequerimientosPage() {
     setCuentaComercialId(solicitudEnEdicion.solicitud.cuenta_comercial);
     setOfertaPersistida({ numero: cotizacionEnEdicion.numero || numeroOfertaDesdeSolicitud(solicitudEnEdicion.solicitud.id), version: versionEnEdicion.version, estado: versionEnEdicion.estado, cotizacion: versionEnEdicion.cotizacion });
     setFechaRegistroTemporal(versionEnEdicion.created_at);
-    const diasValidezExistentes = cotizacionEnEdicion.fecha_vencimiento
-      ? Math.max(1, Math.ceil((new Date(`${cotizacionEnEdicion.fecha_vencimiento}T12:00:00`).getTime() - new Date(versionEnEdicion.created_at).getTime()) / 86400000))
-      : null;
     setCondicionesOferta({
       forma_pago: versionEnEdicion.forma_pago || "Contado",
-      validez_dias: String(versionEnEdicion.validez_dias ?? diasValidezExistentes ?? 10),
       plazo_entrega_dias: String(versionEnEdicion.plazo_entrega_dias ?? 15),
       tipo_dias: versionEnEdicion.tipo_dias || "calendario",
-      inicio_plazo: versionEnEdicion.inicio_plazo || "confirmacion",
+      inicio_plazo: versionEnEdicion.inicio_plazo === "anticipo" ? "anticipo" : "confirmacion",
       fecha_entrega_comprometida: versionEnEdicion.fecha_entrega_comprometida || solicitudEnEdicion.solicitud.fecha_entrega || "",
       tipo_lugar_entrega: versionEnEdicion.tipo_lugar_entrega || solicitudEnEdicion.solicitud.tipo_lugar_entrega || "casa_matriz",
       departamento_destino: versionEnEdicion.departamento_destino || solicitudEnEdicion.solicitud.departamento_entrega || "LP",
@@ -705,6 +692,7 @@ export default function RequerimientosPage() {
     (cuenta) =>
       cuenta.id === cuentaComercialId,
   );
+  const ofertaAjena = Boolean(cuentaSeleccionada && !cuentaSeleccionada.puede_editar);
   const clientesFiltrados = (cuentas ?? []).filter((cuenta) => {
     const consulta = buscarCliente.trim().toLocaleLowerCase();
     if (!consulta) return true;
@@ -764,9 +752,12 @@ export default function RequerimientosPage() {
     return linea.resultado_viabilidad?.trim().toLowerCase() !== "viable";
   });
 
+  // El precio se cobra por kg: sin peso la línea no tiene importe.
+  const lineasSinPeso = lineasCotizacion.filter((linea) => !(Number(linea.peso_kg) > 0));
+
   const guardarCondiciones = async () => {
-    if (!condicionesOferta.fecha_entrega_comprometida) {
-      mostrarToast("Fecha requerida", "Calcula o selecciona la fecha de entrega comprometida.");
+    if (!plazoEntregaValido(condicionesOferta.plazo_entrega_dias)) {
+      mostrarToast("Plazo de entrega", MENSAJE_PLAZO_ENTREGA);
       return;
     }
     const idVersion = versionActivaId || cotizacionVersionId;
@@ -779,7 +770,6 @@ export default function RequerimientosPage() {
         id: idVersion,
         data: {
           forma_pago: condicionesOferta.forma_pago,
-          validez_dias: Number(condicionesOferta.validez_dias) || null,
           plazo_entrega_dias: Number(condicionesOferta.plazo_entrega_dias) || null,
           tipo_dias: condicionesOferta.tipo_dias,
           inicio_plazo: condicionesOferta.inicio_plazo,
@@ -1164,6 +1154,11 @@ export default function RequerimientosPage() {
   };
 
   const guardarCotizacion = async (envio?: { medio: "telefono" | "email" | "whatsapp" | "presencial" | "videollamada" | "otro"; detalle: string; recordatorio: boolean; fecha: string; hora: string }, evidencia?: File | null) => {
+    if (!plazoEntregaValido(condicionesOferta.plazo_entrega_dias)) {
+      if (envio) setErrorEnvio(MENSAJE_PLAZO_ENTREGA);
+      else mostrarToast("Plazo de entrega", MENSAJE_PLAZO_ENTREGA);
+      return;
+    }
     let fechaRecordatorioIso: string | null = null;
     if (envio?.recordatorio) {
       if (!envio.fecha || !envio.hora) {
@@ -1188,7 +1183,6 @@ export default function RequerimientosPage() {
         .reduce((total, linea) => total + Number(linea.cantidad || 0), 0);
       const condicionesPayload = {
         forma_pago: condicionesOferta.forma_pago,
-        validez_dias: Number(condicionesOferta.validez_dias) || null,
         plazo_entrega_dias: Number(condicionesOferta.plazo_entrega_dias) || null,
         tipo_dias: condicionesOferta.tipo_dias,
         inicio_plazo: condicionesOferta.inicio_plazo,
@@ -1200,9 +1194,6 @@ export default function RequerimientosPage() {
         sucursal_inplaz: condicionesOferta.sucursal_inplaz,
         observaciones_comerciales: condicionesOferta.observaciones_comerciales,
       };
-      const fechaVencimiento = condicionesPayload.validez_dias
-        ? fechaMasDias(new Date(fechaRegistroTemporal), condicionesPayload.validez_dias)
-        : datosCotizacion.fechaVencimiento || null;
       const payload: FormalizarCotizacionWizardPayload = {
         ...(envio ? { envio: { medio: envio.medio, detalle: envio.detalle, recordatorio: envio.recordatorio, fecha_recordatorio: fechaRecordatorioIso } } : {}),
         cotizacion_version_id: versionActivaId || cotizacionVersionId || undefined,
@@ -1226,7 +1217,6 @@ export default function RequerimientosPage() {
           prioridad: datosCotizacion.prioridad,
         },
         cotizacion: {
-          fecha_vencimiento: fechaVencimiento,
           observaciones: datosCotizacion.observaciones || "",
           moneda: datosCotizacion.moneda,
           condiciones: condicionesPayload,
@@ -1643,10 +1633,12 @@ export default function RequerimientosPage() {
           : <div className="py-12 text-center text-sm text-slate-500">El seguimiento estará disponible cuando la oferta tenga una versión persistida.</div>}
         accionesSeguimiento={<>
           <button type="button" onClick={() => { if (idVersionConsultada) void descargarPdf(idVersionConsultada); }} disabled={!idVersionConsultada} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-700 disabled:opacity-50">↓ Descargar PDF V{versionEnEdicion?.version ?? ofertaPersistida?.version ?? "—"}</button>
+          <fieldset disabled={ofertaAjena} className="contents">
           <button type="button" onClick={() => setAccionComercial("aceptar")} disabled={!idVersionConsultada || (versionEnEdicion?.estado ?? ofertaPersistida?.estado) !== "enviada"} className="w-full rounded-lg bg-emerald-700 px-3 py-2.5 text-xs font-semibold text-white disabled:opacity-50">✓ Registrar aceptación del cliente</button>
           <button type="button" onClick={() => void prepararNuevaVersion()} disabled={!idVersionConsultada || !ofertaPersistida?.cotizacion || crearVersionCotizacion.isPending || ["aceptada", "anulada"].includes(cotizacionEnEdicion?.estado || "")} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-700 disabled:opacity-50">＋ Nueva versión para negociar</button>
           <button type="button" onClick={() => setAccionComercial("rechazar")} disabled={(versionEnEdicion?.estado ?? ofertaPersistida?.estado) !== "enviada"} className="w-full rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-semibold text-rose-700 disabled:opacity-50">Rechazar oferta</button>
           <button type="button" onClick={() => setAccionComercial("cerrar")} disabled={!ofertaPersistida?.cotizacion || cotizacionEnEdicion?.estado === "cerrada" || cotizacionEnEdicion?.estado === "anulada"} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-700 disabled:opacity-50">Cerrar oportunidad</button>
+          </fieldset>
           <button type="button" onClick={() => setMostrarActividadOferta(true)} disabled={!idVersionConsultada || !solicitudEnEdicion || !cuentaComercialId} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-700 disabled:opacity-50">◉ Registrar seguimiento</button>
           <div className="mt-2 rounded-lg border border-slate-200 p-3"><p className="text-xs font-semibold text-slate-800">Acciones rápidas V3</p><p className="mt-1 text-[10px] leading-4 text-slate-500">La aceptación formal utiliza la versión seleccionada y el pedido se genera una sola vez desde el proceso comercial existente.</p></div>
         </>}
@@ -1655,13 +1647,18 @@ export default function RequerimientosPage() {
           registroAutomatico={versionEnEdicion?.created_at || fechaRegistroTemporal}
           value={condicionesOferta}
           ubicaciones={ubicacionesCliente.filter((ubicacion) => ubicacion.activo)}
-          disabled={Boolean(versionEnEdicion && versionEnEdicion.estado !== "borrador")}
+          disabled={ofertaAjena || Boolean(versionEnEdicion && versionEnEdicion.estado !== "borrador")}
+          aceptada={versionEnEdicion?.estado === "aceptada"}
           saving={actualizarVersion.isPending}
           onChange={setCondicionesOferta}
           onSave={() => void guardarCondiciones()}
         />}
-        aviso={!lineasCotizacion.length
+        aviso={ofertaAjena
+          ? `Solo consulta. Las ofertas de este cliente las gestiona ${cuentaSeleccionada?.ejecutivo_nombre || "otro ejecutivo"}.`
+          : !lineasCotizacion.length
           ? "Antes de enviar: Agrega al menos un producto"
+          : lineasSinPeso.length
+            ? `Antes de enviar: falta el peso en kg de ${lineasSinPeso.map((linea) => linea.nombre).join(", ")}. Completa el material, el micraje y las medidas.`
           : hayProductoNuevoSinViabilidadFavorable
             ? lineasCotizacion
                 .filter((linea) => !linea.producto_version_id && linea.resultado_viabilidad?.trim().toLowerCase() !== "viable")
@@ -1678,8 +1675,8 @@ export default function RequerimientosPage() {
         onBack={() => navigate("/requerimientoListPage")}
         onAddProduct={() => setMostrarCatalogo(true)}
         onSend={() => { setErrorEnvio(""); setMostrarEnvioModal(true); }}
-        canSend={lineasCotizacion.length > 0 && !hayProductoNuevoSinViabilidadFavorable}
-        onSaveDraft={lineasCotizacion.some((linea) => !linea.persistida) ? () => void guardarCotizacion() : undefined}
+        canSend={!ofertaAjena && lineasCotizacion.length > 0 && !hayProductoNuevoSinViabilidadFavorable}
+        onSaveDraft={!ofertaAjena && lineasCotizacion.some((linea) => !linea.persistida) ? () => void guardarCotizacion() : undefined}
         onPdf={idVersionConsultada ? () => void descargarPdf(idVersionConsultada) : undefined}
       >
         {!lineasCotizacion.length ? <div className="py-12 text-center text-sm text-slate-500">Agrega un producto homologado o crea uno comercial nuevo.</div> : <div className="space-y-3">
@@ -1958,7 +1955,7 @@ export default function RequerimientosPage() {
                           lineaKey={linea.key} onPesosChange={actualizarPesosLinea}
                         />
                       ) : (
-                        <label className="text-xs text-muted-foreground lg:col-start-2">Peso total kg (opcional)
+                        <label className="text-xs text-muted-foreground lg:col-start-2">Peso total kg (necesario para el precio)
                           <input type="number" min="0.001" step="0.001" value={linea.peso_kg ?? ""} onChange={(event) => setLineasCotizacion((items) => items.map((item) => item.key === linea.key ? { ...item, peso_kg: event.target.value || null } : item))} className="mt-1 w-full rounded border border-border bg-background px-2 py-2 text-sm text-foreground" />
                         </label>
                       )}
@@ -1967,7 +1964,7 @@ export default function RequerimientosPage() {
                 })}
               </div>
               <div className="flex justify-end border-t border-border pt-3 text-right">
-                <div><p className="text-xs text-muted-foreground">Total preliminar · sin impuestos añadidos</p><p className="text-xl font-semibold">{datosCotizacion?.moneda ?? "BOB"} {lineasCotizacion.reduce((sum, linea) => sum + Number(linea.cantidad || 0) * Number(linea.precio_lista || 0) * (1 - Number(linea.descuento_porcentaje || 0) / 100), 0).toFixed(2)}</p></div>
+                <div><p className="text-xs text-muted-foreground">Total preliminar · sin impuestos añadidos</p><p className="text-xl font-semibold">{datosCotizacion?.moneda ?? "BOB"} {totalOferta.toFixed(2)}</p></div>
               </div>
             </section>
             <aside className="space-y-4 rounded-xl border border-border bg-card p-5">

@@ -115,12 +115,12 @@ export function DetalleOrden({ orden: o, permisos }: { orden: OrdenLiberacion; p
             {revision.estado === "pendiente" ? "Rechazada antes por: " : revision.estado === "rechazada" ? "Motivo: " : ""}{revision.observaciones}
           </div>
         )}
-        {revision.estado === "pendiente" && (permisos.puede_aceptar ? (
+        {revision.estado === "pendiente" && (permisos.puede_aceptar && o.puede_aceptar ? (
           <div className="prg-row">
             <button type="button" className="pid-btn blue" disabled={ocupado} onClick={() => ejecutar(() => liberacionApi.revisar(id, "aceptar"))}>Aceptar orden</button>
             <Rechazo etiqueta="Rechazar orden" ocupado={ocupado} onEnviar={motivo => ejecutar(() => liberacionApi.revisar(id, "rechazar", motivo))} />
           </div>
-        ) : <p className="prg-note">La acepta o rechaza el Ejecutivo Comercial.</p>)}
+        ) : <p className="prg-note">La acepta o rechaza {o.ejecutivo ? `${o.ejecutivo}, ejecutivo asignado al cliente` : "el Ejecutivo Comercial"}.</p>)}
         {revision.estado === "rechazada" && (permisos.puede_reenviar ? (
           <div className="prg-row">
             <Link className="pid-btn" to="/produccion/ordenes-trabajo">Corregir parámetros</Link>

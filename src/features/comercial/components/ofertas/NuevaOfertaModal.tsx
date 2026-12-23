@@ -139,8 +139,9 @@ export default function NuevaOfertaModal({
   const coincidencias = useMemo(() => {
     const query = normalize(buscar);
 
+    // Solo los clientes propios o sin ejecutivo asignado.
     const cuentasActivas = cuentas.filter(
-      (cuenta) => cuenta.estado !== "inactivo"
+      (cuenta) => cuenta.estado !== "inactivo" && cuenta.puede_editar
     );
 
     if (!query) return cuentasActivas;
@@ -471,7 +472,7 @@ export default function NuevaOfertaModal({
 
                   ) : (
                     <p className="px-3 py-3 text-sm text-muted-foreground">
-                      No se encontraron clientes ni contactos.
+                      No se encontraron clientes tuyos con ese nombre. Los de otros ejecutivos no aparecen aquí.
                     </p>
                   )}
                 </div>

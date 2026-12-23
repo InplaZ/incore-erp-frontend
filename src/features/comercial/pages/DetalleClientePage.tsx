@@ -297,10 +297,11 @@ function DetallesCliente() {
           CONTACTOS COMERCIALES
       ======================================================= */}
 
-      <ContactosComercialesSection cuentaComercialId={clienteId} />
-      <UbicacionesComercialesSection cuentaComercialId={clienteId} />
+      <ContactosComercialesSection cuentaComercialId={clienteId} puedeEditar={cliente.puede_editar} />
+      <UbicacionesComercialesSection cuentaComercialId={clienteId} puedeEditar={cliente.puede_editar} />
       <DocumentacionCuentaSection
         cuentaComercialId={clienteId}
+        puedeEditar={cliente.puede_editar}
         nombreComercial={cliente.nombre_comercial || cliente.razon_social || getClientName(cliente)}
       />
 
@@ -677,8 +678,10 @@ function nombreContacto(contacto: ContactoComercial): string {
 
 function ContactosComercialesSection({
   cuentaComercialId,
+  puedeEditar,
 }: {
   cuentaComercialId: number;
+  puedeEditar: boolean;
 }) {
   const [mostrarInactivos, setMostrarInactivos] = useState(false);
   const {
@@ -825,9 +828,9 @@ function ContactosComercialesSection({
           <button type="button" onClick={() => setMostrarInactivos((value) => !value)} className="rounded-lg border border-border bg-card px-3 py-2.5 text-sm font-medium text-foreground hover:bg-secondary">
             {mostrarInactivos ? "Ocultar inactivos" : "Ver inactivos"}
           </button>
-          <button type="button" onClick={abrirNuevo} className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90">
+          {puedeEditar && <button type="button" onClick={abrirNuevo} className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90">
             <UserPlus className="h-4 w-4" /> Agregar persona
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -906,7 +909,7 @@ function ContactosComercialesSection({
                 </div>
               </div>
 
-              <div className="flex shrink-0 items-center gap-2 sm:justify-end">
+              {puedeEditar && <div className="flex shrink-0 items-center gap-2 sm:justify-end">
                 <button
                   type="button"
                   onClick={() => abrirEdicion(contacto)}
@@ -924,7 +927,7 @@ function ContactosComercialesSection({
                   <Trash2 className="h-4 w-4" />
                   Desactivar
                 </button> : <button type="button" onClick={() => actualizarContacto.mutate({ id: contacto.id, data: { activo: true } })} disabled={actualizarContacto.isPending} className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-medium text-emerald-700 hover:bg-emerald-500/10 disabled:opacity-50"><RotateCcw className="h-4 w-4" />Reactivar</button>}
-              </div>
+              </div>}
             </div>
           ))}
         </div>

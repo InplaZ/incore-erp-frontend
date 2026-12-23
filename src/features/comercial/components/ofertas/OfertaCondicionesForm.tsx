@@ -2,12 +2,15 @@ import type { ChangeEvent } from "react";
 import { useEffect } from "react";
 import type { DepartamentoBolivia, TipoLugarEntrega, UbicacionCuentaComercial } from "../../comercial.types";
 
+import {
+  PLAZO_ENTREGA_MAXIMO, PLAZO_ENTREGA_MINIMO, plazoEntregaValido, sumarPlazoEntrega,
+} from "../../utils/entrega";
+
 export interface OfertaCondiciones {
   forma_pago: string;
-  validez_dias: string;
   plazo_entrega_dias: string;
   tipo_dias: "calendario" | "habiles";
-  inicio_plazo: "confirmacion" | "anticipo" | "emision";
+  inicio_plazo: "confirmacion" | "anticipo";
   fecha_entrega_comprometida: string;
   tipo_lugar_entrega: TipoLugarEntrega;
   departamento_destino: DepartamentoBolivia | "";
@@ -27,7 +30,7 @@ const label = "mb-1 block text-[11px] font-semibold text-slate-600";
 const control = "w-full min-w-0 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-800 focus:border-blue-600 focus:outline-none disabled:bg-slate-100";
 
 export default function OfertaCondicionesForm({
-  cliente, registroAutomatico, value, ubicaciones, disabled = false, saving = false,
+  cliente, registroAutomatico, value, ubicaciones, disabled = false, saving = false, aceptada = false,
   onChange, onSave,
 }: {
   cliente: string;
@@ -36,44 +39,17 @@ export default function OfertaCondicionesForm({
   ubicaciones: UbicacionCuentaComercial[];
   disabled?: boolean;
   saving?: boolean;
+  aceptada?: boolean;
   onChange: (value: OfertaCondiciones) => void;
   onSave: () => void;
 }) {
   const update = (field: keyof OfertaCondiciones) => (event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
     onChange({ ...value, [field]: event.target.value });
   useEffect(() => {
-    const plazo = Number(value.plazo_entrega_dias);
+    // Una versión enviada o aceptada conserva la fecha que guardó el sistema.
+    if (disabled || !plazoEntregaValido(value.plazo_entrega_dias)) return;
 
-    if (
-      value.plazo_entrega_dias === "" ||
-      !Number.isInteger(plazo) ||
-      plazo < 0 ||
-      plazo > 3650
-    ) {
-      return;
-    }
-
-    const date = new Date();
-    date.setHours(12, 0, 0, 0);
-
-    let elapsed = 0;
-
-    while (elapsed < plazo) {
-      date.setDate(date.getDate() + 1);
-
-      if (
-        value.tipo_dias === "calendario" ||
-        ![0, 6].includes(date.getDay())
-      ) {
-        elapsed += 1;
-      }
-    }
-
-    const fechaCalculada = [
-      date.getFullYear(),
-      String(date.getMonth() + 1).padStart(2, "0"),
-      String(date.getDate()).padStart(2, "0"),
-    ].join("-");
+    const fechaCalculada = sumarPlazoEntrega(new Date(), Number(value.plazo_entrega_dias), value.tipo_dias);
 
     if (value.fecha_entrega_comprometida !== fechaCalculada) {
       onChange({
@@ -84,6 +60,7 @@ export default function OfertaCondicionesForm({
   }, [
     value.plazo_entrega_dias,
     value.tipo_dias,
+    disabled,
   ]);
   const fechaRegistro = registroAutomatico ? new Date(registroAutomatico).toLocaleString("es-BO") : "—";
 
@@ -94,12 +71,11 @@ export default function OfertaCondicionesForm({
       <label><span className={label}>Cliente / empresa (no editable)</span><input className={control} value={cliente} readOnly /></label>
       <label><span className={label}>Registro automático</span><input className={control} value={fechaRegistro} readOnly /></label>
       <label><span className={label}>Forma de pago</span><select className={control} value={value.forma_pago} onChange={update("forma_pago")} disabled={disabled}><option value="">Seleccionar</option>{["Contado", "Crédito 7 días", "Crédito 15 días", "Crédito 30 días", "50% anticipo / saldo entrega", "100% anticipo", "Otro"].map((x) => <option key={x}>{x}</option>)}</select></label>
-      <label><span className={label}>Validez (días)</span><select className={control} value={value.validez_dias} onChange={update("validez_dias")} disabled={disabled}><option value="">Seleccionar</option>{[2, 5, 10, 15, 20, 30, 45, 60].map((x) => <option key={x} value={x}>{x}</option>)}</select></label>
-      <label><span className={label}>Plazo de entrega (días)</span><input className={control} type="number" min="0" max="3650" value={value.plazo_entrega_dias} onChange={update("plazo_entrega_dias")} disabled={disabled} /></label>
+      <label><span className={label}>Plazo de entrega (días)</span><input className={control} type="number" min={PLAZO_ENTREGA_MINIMO} max={PLAZO_ENTREGA_MAXIMO} step="1" value={value.plazo_entrega_dias} onChange={update("plazo_entrega_dias")} disabled={disabled} aria-invalid={!disabled && !plazoEntregaValido(value.plazo_entrega_dias)} />{!disabled && !plazoEntregaValido(value.plazo_entrega_dias) && <span role="alert" className="mt-1 block text-[11px] text-rose-700">Debe ser de {PLAZO_ENTREGA_MINIMO} a {PLAZO_ENTREGA_MAXIMO} días.</span>}</label>
       <label><span className={label}>Tipo de días</span><select className={control} value={value.tipo_dias} onChange={update("tipo_dias")} disabled={disabled}><option value="calendario">Calendario</option><option value="habiles">Hábiles</option></select></label>
-      <label><span className={label}>Inicio del plazo</span><select className={control} value={value.inicio_plazo} onChange={update("inicio_plazo")} disabled={disabled}><option value="confirmacion">Desde confirmación</option><option value="anticipo">Desde anticipo</option><option value="emision">Desde emisión</option></select></label>
+      <label><span className={label}>Inicio del plazo</span><select className={control} value={value.inicio_plazo} onChange={update("inicio_plazo")} disabled={disabled}><option value="confirmacion">Desde confirmación</option><option value="anticipo">Desde anticipo</option></select></label>
       <label>
-        <span className={label}>Fecha de entrega comprometida</span>
+        <span className={label}>{aceptada ? "Fecha de entrega comprometida" : "Fecha de entrega estimada"}</span>
         <input
           className={control}
           type="date"
@@ -107,6 +83,7 @@ export default function OfertaCondicionesForm({
           readOnly
           disabled={disabled}
         />
+        {!aceptada && <span className="mt-1 block text-[11px] text-slate-500">La fecha definitiva se calcula cuando el cliente acepta.</span>}
       </label>
       <label><span className={label}>Lugar de entrega</span><select className={control} value={value.tipo_lugar_entrega} onChange={update("tipo_lugar_entrega")} disabled={disabled}><option value="casa_matriz">Casa Matriz INPLAZ</option><option value="cliente">Almacén del cliente</option><option value="envio_interior">Envío nacional</option><option value="sucursal">Sucursal INPLAZ</option></select></label>
       <label><span className={label}>Departamento destino</span><select className={control} value={value.departamento_destino} onChange={update("departamento_destino")} disabled={disabled}><option value="">Seleccionar</option>{departamentos.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></label>

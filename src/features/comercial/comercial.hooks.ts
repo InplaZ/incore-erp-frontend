@@ -1217,6 +1217,22 @@ export function useCrearCotizacionDesdeSolicitud() {
   });
 }
 
+export function useReabrirCotizacion() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, motivo }: { id: number; motivo?: string }) =>
+      cotizacionesApi.reabrir(id, motivo),
+
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: comercialQueryKeys.solicitudes() });
+      queryClient.invalidateQueries({ queryKey: comercialQueryKeys.cotizaciones() });
+      queryClient.invalidateQueries({ queryKey: comercialQueryKeys.cotizacionesVersiones() });
+      queryClient.invalidateQueries({ queryKey: comercialQueryKeys.dashboardAll() });
+    },
+  });
+}
+
 export function useFormalizarCotizacionDesdeWizard() {
   const queryClient = useQueryClient();
   return useMutation({

@@ -27,14 +27,15 @@ import type {
   EstadoSolicitud,
 } from "../comercial.types";
 import type { ApiQueryParams } from "@/api/api.types";
-import { getSolicitudEstadoLabel } from "../utils/comercial.formatters";
+import { getClientName, getSolicitudEstadoLabel } from "../utils/comercial.formatters";
+import { fechaIso, textoPlazoEntrega } from "../utils/entrega";
 
 const COTIZACIONES_VACIAS: Cotizacion[] = [];
 const VERSIONES_VACIAS: CotizacionVersion[] = [];
 const ESTADOS_SOLICITUD: EstadoSolicitud[] = [
   "recibida", "en_negociacion", "en_viabilidad", "aprobada",
   "esperando_respuesta", "confirmada", "rechazada",
-  "cerrada_sin_respuesta", "vencida", "convertida", "cancelada",
+  "cerrada_sin_respuesta", "convertida", "cancelada",
 ];
 const DEPARTAMENTOS = [
   ["LP", "La Paz"], ["CB", "Cochabamba"], ["SC", "Santa Cruz"],
@@ -62,11 +63,16 @@ export default function RequerimientosListPage() {
     error,
   } = useSolicitudesComerciales(filtrosAplicados);
 
-  const { data: cuentas = [] } =
+  const { data: cuentas = [], isLoading: cargandoCuentas, isError: errorCuentas } =
     useCuentasComerciales();
   const { data: ejecutivos = [] } = useEjecutivosComerciales();
-  const { data: cotizacionesData } = useCotizaciones();
-  const { data: versionesData } = useCotizacionesVersiones();
+  const { data: cotizacionesData, isLoading: cargandoCotizaciones, isError: errorCotizaciones } = useCotizaciones();
+  const { data: versionesData, isLoading: cargandoVersiones, isError: errorVersiones } = useCotizacionesVersiones();
+  const cargando = isLoading || cargandoCuentas || cargandoCotizaciones || cargandoVersiones;
+  const datosIncompletos = [
+    errorCuentas && "los clientes",
+    (errorCotizaciones || errorVersiones) && "los importes y versiones de las ofertas",
+  ].filter(Boolean).join(" ni ");
   const cotizaciones = cotizacionesData?.results ?? COTIZACIONES_VACIAS;
   const versiones = versionesData?.results ?? VERSIONES_VACIAS;
 
@@ -128,12 +134,17 @@ export default function RequerimientosListPage() {
 
   const ofertas = useMemo(() => requerimientos.map((requerimiento) => {
     const oferta = cotizaciones.find((item) => item.solicitud_comercial === requerimiento.id);
-    const version = versiones
-      .filter((item) => item.cotizacion === oferta?.id)
-      .sort((a, b) => b.version - a.version)[0];
-    const versionAceptada = versiones?.find(
-      (item) => item.estado === "aceptada"
-    );
+    const versionesOferta = oferta
+      ? versiones
+        .filter((item) => item.cotizacion === oferta.id)
+        .sort((a, b) => b.version - a.version)
+      : [];
+    const versionAceptada = versionesOferta.find((item) => item.estado === "aceptada");
+    // Una oferta confirmada vale lo que aceptó el cliente, aunque después se
+    // haya preparado otro borrador.
+    const version = requerimiento.estado === "confirmada" && versionAceptada
+      ? versionAceptada
+      : versionesOferta[0];
     return { requerimiento, oferta, version, versionAceptada, estado: obtenerEstadoOferta(requerimiento) };
   }), [requerimientos, cotizaciones, versiones]);
 
@@ -142,30 +153,26 @@ export default function RequerimientosListPage() {
 
     if (!termino) return ofertas;
 
-    return ofertas.filter(({ requerimiento }) => {
+    return ofertas.filter(({ requerimiento, oferta }) => {
       const cuenta = cuentas.find(
         (item) => item.id === requerimiento.cuenta_comercial
       );
 
-      if (!cuenta) return false;
-
       const nombreEmpresa = [
-        cuenta.nombre_comercial,
-        cuenta.razon_social,
-        cuenta.alias,
-        cuenta.nombres,
-        cuenta.apellido_paterno,
-        cuenta.apellido_materno,
+        cuenta?.nombre_comercial,
+        cuenta?.razon_social,
+        cuenta?.alias,
+        cuenta?.nombres,
+        cuenta?.apellido_paterno,
+        cuenta?.apellido_materno,
       ]
         .filter(Boolean)
         .join(" ")
         .toLowerCase();
 
-      const numeroDocumento = cuenta.numero_documento?.toLowerCase() ?? "";
+      const numeroDocumento = cuenta?.numero_documento?.toLowerCase() ?? "";
 
-      const numeroOferta = cotizaciones.find(
-        (item) => item.solicitud_comercial === requerimiento.id
-      )?.numero?.toLowerCase() ?? "";
+      const numeroOferta = oferta?.numero?.toLowerCase() ?? "";
 
       return (
         nombreEmpresa.includes(termino) ||
@@ -174,7 +181,7 @@ export default function RequerimientosListPage() {
         String(requerimiento.id).includes(termino)
       );
     });
-  }, [ofertas, busqueda, cuentas, cotizaciones]);
+  }, [ofertas, busqueda, cuentas]);
 
   const summary = useMemo(() => {
     const items = ofertas.filter((item) => item.estado.codigo !== null);
@@ -199,7 +206,7 @@ export default function RequerimientosListPage() {
           ? "Cargando importes aceptados…"
           : importesAceptados.join(" · ") || "Sin aceptación verificable"
         : Object.entries(importesPorMoneda)
-          .map(([moneda, total]) => `${moneda} ${total.toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)
+          .map(([moneda, total]) => `${moneda === "BOB" ? "Bs" : moneda} ${total.toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)
           .join(" · ") || "Sin importe";
       return {
         ...estado,
@@ -243,14 +250,14 @@ export default function RequerimientosListPage() {
         {summary.map((item) => <SummaryItem key={item.codigo} label={item.label} value={item.cantidad} detail={item.detalle} />)}
       </div>
       <p className="-mt-4 text-xs text-muted-foreground">
-        El importe de Confirmada suma las ofertas con aceptación registrada; cada fila muestra la versión vigente de una cotización.
+        El importe de Confirmada suma las ofertas con aceptación registrada; cada fila muestra la versión vigente o, si está confirmada, la que aceptó el cliente.
       </p>
 
       <form onSubmit={aplicarFiltros} className="grid grid-cols-1 gap-3 rounded-xl border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">
-        <FilterField label="Desde">
+        <FilterField label="Registro desde">
           <input type="date" value={filtros.desde} onChange={e => actualizarFiltro("desde", e.target.value)} className={filterControlClass} />
         </FilterField>
-        <FilterField label="Hasta">
+        <FilterField label="Registro hasta">
           <input type="date" value={filtros.hasta} onChange={e => actualizarFiltro("hasta", e.target.value)} className={filterControlClass} />
         </FilterField>
         <FilterField label="Estado">
@@ -302,9 +309,15 @@ export default function RequerimientosListPage() {
           </div>
         </div>
 
+        {datosIncompletos && !cargando && (
+          <p role="alert" className="border-b border-border bg-destructive/10 px-5 py-3 text-sm text-destructive">
+            No se pudieron cargar {datosIncompletos}. Los datos de esta lista están incompletos; actualiza la página.
+          </p>
+        )}
+
         {/* Loading */}
 
-        {isLoading && (
+        {cargando && (
           <div className="px-5 py-10 text-center text-sm text-muted-foreground">
             Cargando requerimientos...
           </div>
@@ -326,7 +339,7 @@ export default function RequerimientosListPage() {
 
         {/* Contenido */}
 
-        {!isLoading && !isError && (
+        {!cargando && !isError && (
           <div className="overflow-x-auto">
             <div className="min-w-[1350px]">
               <TableHeader />
@@ -357,7 +370,7 @@ export default function RequerimientosListPage() {
 
         {/* Footer */}
 
-        {!isLoading && !isError && (
+        {!cargando && !isError && (
           <div className="border-t border-border px-5 py-3">
             <span className="text-xs text-muted-foreground">
               Mostrando {ofertasFiltradas.length} de {ofertas.length} ofertas
@@ -386,16 +399,16 @@ function FilterField({ label, children }: { label: string; children: ReactNode }
 
 function TableHeader() {
   const columns =
-    "grid-cols-[90px_minmax(150px,1.3fr)_minmax(180px,1.7fr)_75px_110px_120px_140px_145px_115px_115px]";
+    "grid-cols-[110px_minmax(150px,1.3fr)_minmax(180px,1.7fr)_75px_110px_120px_140px_145px_115px_115px]";
 
   return (
     <div className={`grid ${columns} items-center gap-4 border-b border-border bg-secondary/30 px-5 py-3 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground`}>
-      <span>N.º oferta</span>
+      <span>N.º oferta / registro</span>
       <span>Fecha entrega</span>
       <span>Cliente / alias</span>
       <span>Versión</span>
-      <span>Importe Bs</span>
-      <span>Validez</span>
+      <span>Importe</span>
+      <span>Plazo de entrega</span>
       <span>Estado</span>
       <span>Nuevo seguimiento</span>
       <span>Previsualizar</span>
@@ -425,7 +438,7 @@ function RequerimientoRow({
   : never;
   oferta?: Cotizacion;
   version?: CotizacionVersion;
-  versionAceptada: CotizacionVersion;
+  versionAceptada?: CotizacionVersion;
   estadoOferta: EstadoOfertaCalculado;
   onView: () => void;
   onFollowup: () => void;
@@ -435,14 +448,13 @@ function RequerimientoRow({
     (item) => item.id === requerimiento.cuenta_comercial,
   );
 
-  const nombreCliente = cuenta
-    ? cuenta.razon_social ||
-    `${cuenta.nombres ?? ""} ${cuenta.apellido_paterno ?? ""}`.trim() ||
-    "Sin nombre"
-    : "Cliente no encontrado";
+  const nombreCliente = cuenta ? getClientName(cuenta) : "Cliente no disponible";
+  const alias = cuenta?.alias || cuenta?.nombre_comercial;
+  const confirmada = version?.estado === "aceptada";
+  const fechaEntrega = version?.fecha_entrega_comprometida ?? requerimiento.fecha_entrega;
 
   const columns =
-    "grid-cols-[90px_minmax(150px,1.3fr)_minmax(180px,1.7fr)_75px_110px_120px_140px_145px_115px_115px]";
+    "grid-cols-[110px_minmax(150px,1.3fr)_minmax(180px,1.7fr)_75px_110px_120px_140px_145px_115px_115px]";
 
   return (
     <div className={`grid ${columns} items-center gap-4 border-b border-border px-5 py-4 transition-colors hover:bg-secondary/40`}>
@@ -454,11 +466,17 @@ function RequerimientoRow({
         title="Abrir detalle de la solicitud"
       >
         {oferta?.numero || `REQ-${String(requerimiento.id).padStart(3, "0")}`}
+        <span className="mt-1 block text-xs font-normal text-muted-foreground">
+          {formatearFecha(fechaIso(new Date(requerimiento.fecha)))}
+        </span>
       </button>
 
       {/* Fecha de entrega */}
       <span className="text-sm text-foreground">
-        {formatearFecha(requerimiento.fecha_entrega)}
+        {formatearFecha(fechaEntrega)}
+        {fechaEntrega && !confirmada && (
+          <span className="mt-1 block text-xs text-muted-foreground">Estimada</span>
+        )}
       </span>
 
       {/* Cliente / alias */}
@@ -466,8 +484,11 @@ function RequerimientoRow({
         <span className="block truncate text-sm font-semibold text-foreground">
           {nombreCliente}
         </span>
+        {alias && alias !== nombreCliente && (
+          <span className="mt-1 block truncate text-xs text-foreground">{alias}</span>
+        )}
         <span className="mt-1 block text-xs text-muted-foreground">
-          ID cliente: {requerimiento.cuenta_comercial}
+          {requerimiento.codigo_cliente != null ? `Código: ${requerimiento.codigo_cliente}` : "Sin código de cliente"}
         </span>
       </button>
 
@@ -485,7 +506,7 @@ function RequerimientoRow({
           : "—"}
       </span>
 
-      <span className="text-sm text-muted-foreground">{version?.validez_dias != null ? `${version.validez_dias} días` : oferta?.fecha_vencimiento ? formatearFecha(oferta.fecha_vencimiento) : "—"}</span>
+      <span className="text-sm text-muted-foreground">{textoPlazoEntrega(version)}</span>
 
       <EstadoOferta estado={estadoOferta} />
 
@@ -553,40 +574,43 @@ function RequerimientoRow({
    ESTADO
 ============================================================ */
 
-type CodigoEstadoOferta = "negociacion" | "esperando" | "confirmada" | "rechazada" | "cerrada" | "vencida";
+type CodigoEstadoOferta = "recibida" | "negociacion" | "esperando" | "confirmada" | "rechazada" | "cerrada";
 type EstadoOfertaCalculado = { codigo: CodigoEstadoOferta | null; label: string; className: string };
 
 const ESTADOS_OFERTA: { codigo: CodigoEstadoOferta; label: string; className: string }[] = [
+  { codigo: "recibida", label: "Recibidas / en viabilidad", className: "bg-secondary text-secondary-foreground" },
   { codigo: "negociacion", label: "En negociación", className: "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400" },
   { codigo: "esperando", label: "Esperando respuesta", className: "bg-blue-100 text-blue-800" },
   { codigo: "confirmada", label: "Confirmada", className: "bg-emerald-100 text-emerald-800" },
   { codigo: "rechazada", label: "Rechazada", className: "bg-rose-100 text-rose-800" },
   { codigo: "cerrada", label: "Cerrada sin respuesta", className: "bg-slate-100 text-slate-700" },
-  { codigo: "vencida", label: "Vencida", className: "bg-orange-100 text-orange-800" },
 ];
 
 function obtenerEstadoOferta(
   solicitud: SolicitudComercial,
 ): EstadoOfertaCalculado {
   const estadosPorSolicitud: Partial<Record<SolicitudComercial["estado"], CodigoEstadoOferta>> = {
+    recibida: "recibida",
+    en_viabilidad: "recibida",
+    aprobada: "recibida",
     en_negociacion: "negociacion",
     esperando_respuesta: "esperando",
     confirmada: "confirmada",
     rechazada: "rechazada",
     cerrada_sin_respuesta: "cerrada",
-    vencida: "vencida",
   };
   const codigo = estadosPorSolicitud[solicitud.estado] ?? null;
   const estadoOferta = ESTADOS_OFERTA.find((item) => item.codigo === codigo);
-  return estadoOferta ?? {
-    codigo: null,
+  // La fila conserva el estado exacto; la tarjeta agrupa los iniciales.
+  return estadoOferta && codigo !== "recibida" ? estadoOferta : {
+    codigo,
     label: getSolicitudEstadoLabel(solicitud.estado),
     className: "bg-secondary text-secondary-foreground",
   };
 }
 
 function EstadoOferta({ estado }: { estado: EstadoOfertaCalculado }) {
-  return <span className={`inline-flex w-fit rounded-full px-2.5 py-1.5 text-xs font-semibold capitalize ${estado.className}`}>{estado.label}</span>;
+  return <span className={`inline-flex w-fit rounded-full px-2.5 py-1.5 text-xs font-semibold ${estado.className}`}>{estado.label}</span>;
 }
 
 /* ============================================================

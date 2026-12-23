@@ -19,6 +19,7 @@ const orden = (extra: Partial<OrdenLiberacion> = {}): OrdenLiberacion => ({
   objetivo: "10000.00", kg_objetivo: "200.00", ruta: ["Extrusión", "Confección"], lote: "L-1", observaciones: "",
   ficha: [{ campo: "Micraje", valor: "50.00" }], paso: "aceptar", paso_label: "Por aceptar",
   revision: { estado: "pendiente", usuario: "", fecha: null, observaciones: "" },
+  puede_aceptar: true, ejecutivo: "Eva Rojas",
   homologacion: {
     producto: { id: 9, codigo: "BLS-1", nombre: "Bolsa" }, estado: "pendiente", numero: "", usuario: "", fecha: null,
     observaciones: "", impreso: false,
@@ -50,6 +51,13 @@ describe("LiberacionPage", () => {
     expect(api.post).toHaveBeenCalledWith(`${ORDENES}5/revisar-comercialmente/`, { decision: "aceptar", observaciones: "" });
     expect(await screen.findByRole("status")).toHaveTextContent("Hecho.");
     await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
+  });
+
+  it("otro ejecutivo solo consulta la orden", async () => {
+    abrir([orden({ puede_aceptar: false })], { puede_aceptar: true });
+    expect(await screen.findByText(/La acepta o rechaza Eva Rojas/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Aceptar orden" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Rechazar orden" })).toBeNull();
   });
 
   it("el rechazo comercial exige motivo", async () => {
@@ -87,7 +95,7 @@ describe("LiberacionPage", () => {
   it("no ofrece homologar antes de la aceptación ni sin permiso", async () => {
     abrir([orden()], { puede_homologar: true });
     expect(await screen.findByText(/Se habilita cuando Comercial acepta/)).toBeInTheDocument();
-    expect(screen.getByText(/La acepta o rechaza el Ejecutivo Comercial/)).toBeInTheDocument();
+    expect(screen.getByText(/La acepta o rechaza Eva Rojas/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Homologar|Aceptar orden/ })).not.toBeInTheDocument();
   });
 

@@ -112,6 +112,8 @@ export interface CuentaComercial {
   usuario: number | null;
   ejecutivo_asignado: number | null;
   ejecutivo_nombre: string | null;
+  /** Lo decide el backend: ejecutivo asignado o cuenta sin asignar. */
+  puede_editar: boolean;
 
   nombres: string;
   apellido_paterno: string;
@@ -1372,6 +1374,8 @@ export interface Pedido {
   fecha_habilitacion_produccion?: string | null;
   productos_count: number;
   puede_confirmar_comercialmente: boolean;
+  /** Lo decide el backend: el cliente está asignado a este ejecutivo. */
+  puede_gestionar: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -1820,7 +1824,6 @@ export interface FormalizarCotizacionWizardPayload {
     moneda: Moneda;
     condiciones?: {
       forma_pago: string;
-      validez_dias: number | null;
       plazo_entrega_dias: number | null;
       tipo_dias: "calendario" | "habiles";
       inicio_plazo: "confirmacion" | "anticipo" | "emision";

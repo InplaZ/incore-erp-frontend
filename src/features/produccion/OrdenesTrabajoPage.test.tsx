@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { mutate, auth } = vi.hoisted(() => ({
   mutate: vi.fn(),
-  auth: { roles: [] as { name: string }[], canReview: true },
+  auth: { roles: [] as { name: string }[], canReview: true, asignado: true },
 }));
 
 vi.mock("@/app/store/auth.store", () => ({
@@ -23,7 +23,7 @@ vi.mock("./ordenes-trabajo.hooks", () => ({
   usePedidosHabilitadosParaOT: () => ({
     data: [
       {
-        pedido: { id: 1, numero: "PED-1", cliente_nombre: "Panadería Sol" },
+        pedido: { id: 1, numero: "PED-1", cliente_nombre: "Panadería Sol", puede_gestionar: auth.asignado },
         detalle: {
           detalles: [
             {
@@ -63,6 +63,15 @@ describe("OrdenesTrabajoPage", () => {
     mutate.mockClear();
     auth.roles = [{ name: "Ejecutivo Comercial" }];
     auth.canReview = true;
+    auth.asignado = true;
+  });
+
+  it("no deja revisar la OT de un cliente de otro ejecutivo", () => {
+    auth.asignado = false;
+    renderPage();
+    expect(screen.getByText("Pendiente de Comercial")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Aceptar" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Rechazar" })).toBeNull();
   });
 
   it("permite a la ejecutiva aceptar solo la OT pendiente", async () => {
