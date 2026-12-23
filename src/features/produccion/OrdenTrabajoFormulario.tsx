@@ -361,6 +361,11 @@ export default function OrdenTrabajoFormulario({
   ordenProduccionId,
 }: Props) {
   const esModoEdicion = modo === "edicion";
+  const ordenAceptada =
+    esModoEdicion &&
+    line.ordenes_revision.some(
+      (orden) => orden.id === ordenProduccionId && orden.estado === "aceptada",
+    );
 
   const {
     data: parametrosOT,
@@ -578,6 +583,10 @@ export default function OrdenTrabajoFormulario({
     if (!ordenProduccionId) return;
     const parametros = area === "extrusion" ? parametrosExtrusion : area === "flexografia" ? parametrosFlexografia : parametrosConfeccion;
     if (!parametros) return;
+    if (ordenAceptada && !observaciones.trim()) {
+      setError("Comercial ya aceptó esta orden. Indica el motivo de la corrección.");
+      return;
+    }
     try {
       setError(""); setGuardadoExitoso(false);
       const parametrosArea = area === "flexografia"
@@ -928,8 +937,14 @@ export default function OrdenTrabajoFormulario({
               <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Esta OT no tiene áreas de fabricación disponibles para editar.</p>
             )}
 
+            {ordenAceptada && (
+              <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+                Comercial ya aceptó esta orden. Corrígela solo si hay un error: al guardar volverá a revisión de la ejecutiva y no se podrá producir hasta que la apruebe de nuevo.
+              </p>
+            )}
+
             <section className="space-y-2 rounded-xl border border-border p-4">
-              <label htmlFor="observaciones-jp" className="block text-sm font-semibold">{esModoEdicion ? "Observación del cambio (para el historial)" : "Observaciones"}</label>
+              <label htmlFor="observaciones-jp" className="block text-sm font-semibold">{ordenAceptada ? "Motivo de la corrección *" : esModoEdicion ? "Observación del cambio (para el historial)" : "Observaciones"}</label>
               <textarea id="observaciones-jp" value={observaciones} onChange={(event) => { setObservaciones(event.target.value); setGuardadoExitoso(false); }} rows={3} maxLength={2000} placeholder="Indicaciones adicionales para fabricación…" className="w-full rounded-md border border-border bg-background p-3 text-sm outline-none focus:border-primary" />
             </section>
 

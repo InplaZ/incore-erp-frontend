@@ -103,6 +103,32 @@ export function useHistorialParametrosOT(ordenId: number | null) {
 }
 
 // ============================================================
+// REVISIÓN COMERCIAL DE UNA OT
+// ============================================================
+
+export function useRevisarOTComercialmente() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      ordenId,
+      decision,
+      observaciones,
+    }: {
+      ordenId: number;
+      decision: "aceptar" | "rechazar";
+      observaciones?: string;
+    }) =>
+      ordenesTrabajoApi.revisarComercialmente(ordenId, decision, observaciones),
+
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ordenesTrabajoQueryKeys.all });
+      queryClient.invalidateQueries({ queryKey: ["comercial", "pedidos"] });
+    },
+  });
+}
+
+// ============================================================
 // CREAR OT DESDE PEDIDO
 // ============================================================
 

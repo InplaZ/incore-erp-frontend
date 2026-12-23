@@ -82,7 +82,7 @@ export const navigationItems: NavigationItem[] = [
     label: "Órdenes de trabajo",
     href: "/produccion/ordenes-trabajo",
     icon: <ClipboardList className="size-5" />,
-    requiredRoles: ["Jefe de Producción"],
+    requiredRoles: ["Jefe de Producción", "Ejecutivo Comercial"],
   },
   {
     id: "productos",

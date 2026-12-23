@@ -41,6 +41,13 @@ export function AppLayout() {
       notification.title.toLowerCase().includes("generar órdenes de trabajo")
     ) {
       navigate("/produccion/ordenes-trabajo");
+    } else if (notification.entityType === "orden_produccion" && notification.entityId) {
+      // El aviso a Almacenes trata del producto que falta homologar.
+      navigate(
+        notification.title.toLowerCase().includes("homologación")
+          ? "/productos"
+          : `/produccion/ordenes-trabajo?orden=${notification.entityId}`,
+      );
     } else if (notification.entityType === "pedido" && notification.entityId) {
       navigate(`/pedido?pedido=${notification.entityId}`);
     }
