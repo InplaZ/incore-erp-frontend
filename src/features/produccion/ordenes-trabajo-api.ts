@@ -244,6 +244,17 @@ export const ordenesTrabajoApi = {
       { pedido_detalle_id: pedidoDetalleId, observaciones, ...(cantidadPlanificada ? { cantidad_planificada: cantidadPlanificada } : {}) },
     ),
 
+  // Aceptar o rechazar comercialmente una OT.
+  revisarComercialmente: (
+    ordenId: number,
+    decision: "aceptar" | "rechazar",
+    observaciones = "",
+  ): Promise<{ exito: boolean; mensaje: string }> =>
+    api.post<{ exito: boolean; mensaje: string }>(
+      `/produccion/ordenes-produccion/${ordenId}/revisar-comercialmente/`,
+      { decision, observaciones },
+    ),
+
   // Consultar parámetros planificados de una OT.
   obtenerParametrosOT: (ordenId: number): Promise<ParametrosOTResponse> =>
     api.get<ParametrosOTResponse>(

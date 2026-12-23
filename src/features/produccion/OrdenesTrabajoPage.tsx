@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
   CheckCircle2,
   ClipboardList,
   Eye,
-  Pencil,
   RefreshCw,
   Search,
 } from "lucide-react";
@@ -16,6 +16,7 @@ import { useAuthStore } from "@/app/store/auth.store";
 import type { PedidoHabilitadoConDetalles } from "@/features/produccion/ordenes-trabajo-api";
 import { usePedidosHabilitadosParaOT } from "./ordenes-trabajo.hooks";
 import OrdenTrabajoFormulario from "./OrdenTrabajoFormulario";
+import RevisionComercialOT from "./components/RevisionComercialOT";
 import type {
   PedidoDetalleVista,
   SnapshotValor,
@@ -101,7 +102,11 @@ function groupByPedido(items: PedidoProducto[]): PedidoAgrupado[] {
 
 export default function OrdenesTrabajoPage() {
   const roles = useAuthStore((state) => state.roles);
+  const hasPermission = useAuthStore((state) => state.hasPermission);
   const canManage = roles.some((role) => role.name === "Jefe de Producción");
+  const canReview = hasPermission("approve_pedido_comercial");
+  const [searchParams] = useSearchParams();
+  const ordenDestacada = Number(searchParams.get("orden")) || null;
   const {
     data: orders = [],
     isLoading,
@@ -149,6 +154,12 @@ export default function OrdenesTrabajoPage() {
     return groupByPedido(filtered);
   }, [pending, search]);
 
+  const porRevisar = completed.reduce(
+    (total, { line }) =>
+      total + line.ordenes_revision.filter((orden) => orden.estado === "pendiente").length,
+    0,
+  );
+
   const completedGroups = useMemo(
     () => groupByPedido(completed),
     [completed],
@@ -165,14 +176,14 @@ export default function OrdenesTrabajoPage() {
     setSelected({ pedido, line });
   };
 
-  if (!canManage) {
+  if (!canManage && !canReview) {
     return (
       <main className="mx-auto w-full max-w-4xl p-6">
         <Card className="p-8 text-center">
           <AlertCircle className="mx-auto h-9 w-9 text-amber-600" />
           <h1 className="mt-3 text-xl font-semibold">Acceso restringido</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Esta pantalla está destinada al Jefe de Producción.
+            Esta pantalla está destinada al Jefe de Producción y a Comercial.
           </p>
         </Card>
       </main>
@@ -187,7 +198,11 @@ export default function OrdenesTrabajoPage() {
     <main className="mx-auto w-full max-w-[1500px] space-y-5 text-foreground">
       <PageHeader
         title="Órdenes de trabajo"
-        subtitle="Revisa y ajusta los parámetros técnicos de cada producto antes de generar su PDF de fabricación."
+        subtitle={
+          canManage
+            ? "Revisa y ajusta los parámetros técnicos de cada producto antes de generar su PDF de fabricación."
+            : "Acepta o rechaza cada orden de trabajo antes de iniciar su producción."
+        }
         breadcrumb={[
           { label: "Producción" },
           { label: "Órdenes de trabajo" },
@@ -215,13 +230,14 @@ export default function OrdenesTrabajoPage() {
         </div>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Summary label="Pedidos consultados" value={orders.length} />
         <Summary label="Productos pendientes de OT" value={pending.length} />
         <Summary label="Productos con OT generada" value={completed.length} />
+        <Summary label="OT por aprobar en Comercial" value={porRevisar} />
       </div>
 
-      <Card className="overflow-hidden">
+      {canManage && <Card className="overflow-hidden">
         <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="font-semibold">Pedidos con productos pendientes</h2>
@@ -334,7 +350,13 @@ export default function OrdenesTrabajoPage() {
             ))}
           </div>
         )}
-      </Card>
+      </Card>}
+
+      {!canManage && completedGroups.length === 0 && (
+        <Card className="p-10 text-center text-sm text-muted-foreground">
+          Todavía no hay órdenes de trabajo generadas para revisar.
+        </Card>
+      )}
 
       {completedGroups.length > 0 && (
         <Card className="overflow-hidden">
@@ -384,17 +406,22 @@ export default function OrdenesTrabajoPage() {
                           <CheckCircle2 className="h-3.5 w-3.5" />
                           OT generada
                         </span>
-                        {line.orden_produccion_id ? (
-                          <Button
-                            variant="outline"
-                            onClick={() => openPreview(pedido, line, "edicion")}
-                            className="w-full sm:w-auto"
-                          >
-                            <Pencil className="h-4 w-4" />
-                            Editar parámetros
-                          </Button>
-                        ) : null}
                       </div>
+                      <RevisionComercialOT
+                        line={line}
+                        canReview={canReview}
+                        ordenDestacada={ordenDestacada}
+                        onEditar={
+                          canManage
+                            ? (ordenId) =>
+                                openPreview(
+                                  pedido,
+                                  { ...line, orden_produccion_id: ordenId },
+                                  "edicion",
+                                )
+                            : undefined
+                        }
+                      />
                     </div>
                   ))}
                 </div>

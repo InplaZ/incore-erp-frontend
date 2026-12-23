@@ -1,0 +1,259 @@
+import { useState } from "react";
+import Button from "@/components/ui/Button";
+import type {
+  OrdenRevisionComercial,
+  PedidoDetalleVista,
+} from "@/features/comercial/comercial.types";
+import { useParametrosOT, useRevisarOTComercialmente } from "../ordenes-trabajo.hooks";
+
+const TIPOS = {
+  homologado: "Producto homologado: solo requiere la aprobación de la ejecutiva",
+  viable: "Producto viable: puede aprobarlo la ejecutiva",
+  no_viable: "Producto no viable: autorizado antes por el Jefe de Producción",
+};
+
+const ESTADOS = {
+  pendiente: { label: "Pendiente de Comercial", className: "bg-amber-100 text-amber-800" },
+  aceptada: { label: "Aceptada por Comercial", className: "bg-emerald-100 text-emerald-800" },
+  rechazada: { label: "Rechazada por Comercial", className: "bg-red-100 text-red-800" },
+};
+
+const OCULTOS = new Set(["id", "orden_produccion", "created_at", "updated_at"]);
+
+function etiqueta(campo: string) {
+  const nombre = campo.replaceAll("_", " ");
+  return nombre.charAt(0).toUpperCase() + nombre.slice(1);
+}
+
+function texto(valor: unknown): string {
+  if (valor === null || valor === undefined || valor === "") return "—";
+  if (typeof valor === "boolean") return valor ? "Sí" : "No";
+  if (Array.isArray(valor)) return valor.map(texto).join("; ") || "—";
+  if (typeof valor === "object") {
+    return Object.entries(valor)
+      .filter(([campo, item]) => !OCULTOS.has(campo) && texto(item) !== "—")
+      .map(([campo, item]) => `${etiqueta(campo)}: ${texto(item)}`)
+      .join(", ");
+  }
+  return String(valor);
+}
+
+/** Datos de fabricación que la ejecutiva revisa antes de decidir. */
+function DatosOrden({ ordenId }: { ordenId: number }) {
+  const { data, isLoading, isError } = useParametrosOT(ordenId);
+
+  if (isLoading) return <p className="mt-2 text-xs text-muted-foreground">Cargando datos…</p>;
+  if (isError || !data) {
+    return (
+      <p role="alert" className="mt-2 text-xs text-destructive">
+        No se pudieron cargar los datos de la orden.
+      </p>
+    );
+  }
+
+  const areas = [
+    ["Extrusión", data.extrusion],
+    ["Flexografía", data.flexografia],
+    ["Confección", data.confeccion],
+  ] as const;
+
+  return (
+    <div className="mt-3 space-y-3">
+      {areas.map(([area, parametros]) => {
+        const campos = Object.entries(parametros ?? {}).filter(
+          ([campo, valor]) => !OCULTOS.has(campo) && texto(valor) !== "—",
+        );
+        if (campos.length === 0) return null;
+        return (
+          <section key={area}>
+            <h4 className="text-xs font-semibold">{area}</h4>
+            <dl className="mt-1 grid gap-x-4 gap-y-1 text-xs sm:grid-cols-2 lg:grid-cols-3">
+              {campos.map(([campo, valor]) => (
+                <div key={campo}>
+                  <dt className="inline text-muted-foreground">{etiqueta(campo)}: </dt>
+                  <dd className="inline font-medium">{texto(valor)}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+export default function RevisionComercialOT({
+  line,
+  canReview,
+  ordenDestacada,
+  onEditar,
+}: {
+  line: PedidoDetalleVista;
+  canReview: boolean;
+  ordenDestacada: number | null;
+  onEditar?: (ordenId: number) => void;
+}) {
+  if (line.ordenes_revision.length === 0) return null;
+
+  return (
+    <div className="w-full space-y-2">
+      {line.tipo_aprobacion && (
+        <p className="text-xs text-muted-foreground">{TIPOS[line.tipo_aprobacion]}</p>
+      )}
+      {line.ordenes_revision.map((orden) => (
+        <OrdenRevision
+          key={orden.id}
+          orden={orden}
+          canReview={canReview}
+          destacada={orden.id === ordenDestacada}
+          onEditar={onEditar}
+        />
+      ))}
+    </div>
+  );
+}
+
+function OrdenRevision({
+  orden,
+  canReview,
+  destacada,
+  onEditar,
+}: {
+  orden: OrdenRevisionComercial;
+  canReview: boolean;
+  destacada: boolean;
+  onEditar?: (ordenId: number) => void;
+}) {
+  const revisar = useRevisarOTComercialmente();
+  const [accion, setAccion] = useState<"aceptar" | "rechazar" | null>(null);
+  const [motivo, setMotivo] = useState("");
+  const [verDatos, setVerDatos] = useState(destacada);
+  const estado = ESTADOS[orden.estado];
+
+  const confirmar = () => {
+    if (!accion) return;
+    revisar.mutate(
+      { ordenId: orden.id, decision: accion, observaciones: motivo.trim() },
+      {
+        onSuccess: () => {
+          setAccion(null);
+          setMotivo("");
+        },
+      },
+    );
+  };
+
+  return (
+    <div
+      ref={(node) => {
+        // Al llegar desde una notificación, muestra la orden indicada.
+        if (destacada && node && !node.dataset.visto) {
+          node.dataset.visto = "1";
+          node.scrollIntoView?.({ block: "center" });
+        }
+      }}
+      className={`rounded-md border p-3 ${destacada ? "border-primary bg-primary/5" : "border-border"}`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <strong>{orden.numero}</strong>
+          <span className="text-xs text-muted-foreground">Cantidad: {orden.cantidad}</span>
+          <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${estado.className}`}>
+            {estado.label}
+          </span>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="ghost" onClick={() => setVerDatos((ver) => !ver)}>
+            {verDatos ? "Ocultar datos" : "Ver datos"}
+          </Button>
+          {onEditar && orden.editable && (
+            <Button size="sm" variant="outline" onClick={() => onEditar(orden.id)}>
+              {orden.estado === "aceptada" ? "Corregir error" : "Editar parámetros"}
+            </Button>
+          )}
+          {canReview && orden.estado === "pendiente" && !accion && (
+            <>
+              <Button size="sm" variant="outline" onClick={() => setAccion("rechazar")}>
+                Rechazar
+              </Button>
+              <Button size="sm" onClick={() => setAccion("aceptar")}>
+                Aceptar
+              </Button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {orden.correcciones.length > 0 && (
+        <div className="mt-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
+          <p className="font-semibold">Corregida después de la última revisión</p>
+          <ul className="mt-1 space-y-0.5">
+            {orden.correcciones.map((cambio, index) => (
+              <li key={index}>
+                {cambio.area} · {etiqueta(cambio.campo)}: {texto(cambio.anterior)} → {texto(cambio.nuevo)}
+                {cambio.motivo && ` (${cambio.motivo})`}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {verDatos && <DatosOrden ordenId={orden.id} />}
+
+      {orden.observaciones && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          {orden.estado === "pendiente" ? "Motivo del rechazo anterior" : "Observaciones"}: {orden.observaciones}
+        </p>
+      )}
+
+      {accion && (
+        <div className="mt-3 space-y-2">
+          {accion === "aceptar" ? (
+            <p className="text-sm">
+              ¿Aceptar la orden {orden.numero}? Quedará cerrada y lista para producción. Si Producción corrige un error, volverás a revisarla.
+            </p>
+          ) : (
+            <label className="block text-xs font-medium text-muted-foreground">
+              Motivo del rechazo *
+              <textarea
+                value={motivo}
+                onChange={(event) => setMotivo(event.target.value)}
+                rows={2}
+                className="mt-1 w-full rounded-md border border-border bg-background p-2 text-sm text-foreground"
+              />
+            </label>
+          )}
+          {revisar.isError && (
+            <p role="alert" className="text-sm text-destructive">
+              {revisar.error instanceof Error
+                ? revisar.error.message
+                : "No se pudo registrar la revisión."}
+            </p>
+          )}
+          <div className="flex justify-end gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={revisar.isPending}
+              onClick={() => {
+                setAccion(null);
+                revisar.reset();
+              }}
+            >
+              Cancelar
+            </Button>
+            <Button
+              size="sm"
+              variant={accion === "rechazar" ? "destructive" : "primary"}
+              loading={revisar.isPending}
+              disabled={accion === "rechazar" && !motivo.trim()}
+              onClick={confirmar}
+            >
+              {accion === "aceptar" ? "Confirmar aceptación" : "Confirmar rechazo"}
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

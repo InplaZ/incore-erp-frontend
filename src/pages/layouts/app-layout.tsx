@@ -35,12 +35,21 @@ export function AppLayout() {
     if (!notification.read) markRead.mutate(Number(notification.id));
     if (notification.entityType === "revision_tecnica" && notification.entityId) {
       navigate(`/produccion/revisiones-tecnicas?revision=${notification.entityId}`);
+    } else if (notification.entityType === "orden_produccion" && notification.entityId) {
+      navigate(`/produccion/liberacion?id=${notification.entityId}`);
     } else if (
       notification.entityType === "pedido" &&
       notification.entityId &&
       notification.title.toLowerCase().includes("generar órdenes de trabajo")
     ) {
       navigate("/produccion/ordenes-trabajo");
+    } else if (notification.entityType === "orden_produccion" && notification.entityId) {
+      // El aviso a Almacenes trata del producto que falta homologar.
+      navigate(
+        notification.title.toLowerCase().includes("homologación")
+          ? "/productos"
+          : `/produccion/ordenes-trabajo?orden=${notification.entityId}`,
+      );
     } else if (notification.entityType === "pedido" && notification.entityId) {
       navigate(`/pedido?pedido=${notification.entityId}`);
     }
