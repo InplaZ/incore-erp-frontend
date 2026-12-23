@@ -1467,6 +1467,22 @@ export interface RevisionTecnicaOferta {
   productos: RevisionTecnicaProducto[];
 }
 
+export interface OrdenRevisionComercial {
+  id: number;
+  numero: string;
+  cantidad: number;
+  estado: "pendiente" | "aceptada" | "rechazada";
+  observaciones: string;
+  editable: boolean;
+  correcciones: {
+    area: string;
+    campo: string;
+    anterior: unknown;
+    nuevo: unknown;
+    motivo: string;
+  }[];
+}
+
 export interface PedidoDetalleVista {
   id: number;
   version_aceptada_id: number | null;
@@ -1481,6 +1497,8 @@ export interface PedidoDetalleVista {
   orden_produccion_numero: string | null;
   orden_produccion_lote: string | null;
   orden_produccion_estado: string | null;
+  tipo_aprobacion: "homologado" | "viable" | "no_viable" | null;
+  ordenes_revision: OrdenRevisionComercial[];
   producto_version: {
     id: number;
     numero_version: number;

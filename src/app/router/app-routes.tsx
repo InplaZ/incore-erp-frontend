@@ -38,7 +38,14 @@ const ProductosPage = lazy(
 const WipPage = lazy(() => import("../../features/produccion/WipPage"));
 const RevisionTecnicaPage = lazy(() => import("../../features/produccion/RevisionTecnicaPage"));
 const OrdenesTrabajoPage = lazy(() => import("@/features/produccion/OrdenesTrabajoPage"));
+const EjecucionPage = lazy(() => import("@/features/produccion/ejecucion/EjecucionPage"));
+const RegistroPage = lazy(() => import("@/features/produccion/registro/RegistroPage"));
+const LiberacionPage = lazy(() => import("@/features/produccion/liberacion/LiberacionPage"));
+const MaterialesPage = lazy(() => import("@/features/produccion/materiales/MaterialesPage"));
 const PedidosIdsPage = lazy(() => import("@/features/produccion/PedidosIdsPage"));
+const ColaProduccionPage = lazy(() => import("@/features/produccion/programacion/ColaProduccionPage"));
+const PanelAeropuertoPage = lazy(() => import("@/features/produccion/programacion/PanelAeropuertoPage"));
+const ProgramacionPage = lazy(() => import("@/features/produccion/programacion/ProgramacionPage"));
 
 // Error
 const NotFoundPage = lazy(
@@ -93,7 +100,7 @@ export const appRoutes: AppRoute[] = [
         element: <ProductosPage />,
       },
       {
-        path: "/wip",
+        path: "/produccion/wip",
         element: <WipPage />,
       },
       {
@@ -111,6 +118,34 @@ export const appRoutes: AppRoute[] = [
       {
         path: "/produccion/pedidos-ids/:id",
         element: <PedidosIdsPage />,
+      },
+      {
+        path: "/produccion/programacion",
+        element: <ProgramacionPage />,
+      },
+      {
+        path: "/produccion/cola",
+        element: <ColaProduccionPage />,
+      },
+      {
+        path: "/produccion/panel",
+        element: <PanelAeropuertoPage />,
+      },
+      {
+        path: "/produccion/materiales",
+        element: <MaterialesPage />,
+      },
+      {
+        path: "/produccion/liberacion",
+        element: <LiberacionPage />,
+      },
+      {
+        path: "/produccion/ejecucion",
+        element: <EjecucionPage />,
+      },
+      {
+        path: "/produccion/registro",
+        element: <RegistroPage />,
       },
       {
         path: "/cotizador",
