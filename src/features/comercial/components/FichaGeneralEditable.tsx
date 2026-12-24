@@ -32,6 +32,7 @@ export default function FichaGeneralEditable({ cuenta }: { cuenta: CuentaComerci
     open: false,
     title: "",
     description: "",
+    type: "success" as "success" | "error",
   })
   const update = useUpdateCuentaComercial();
   const [form, setForm] = useState<CuentaComercialUpdate>(() => datosIniciales(cuenta));
@@ -61,12 +62,14 @@ export default function FichaGeneralEditable({ cuenta }: { cuenta: CuentaComerci
         open: true,
         title: "Ficha general actualizada",
         description: "Los cambios se guardaron correctamente.",
+        type: "success",
       });
-    } catch {
+    } catch (e) {
       setToast({
         open: true,
         title: "Error al guardar",
-        description: "No se pudo actualizar la ficha general.",
+        description: e instanceof Error ? e.message : "No se pudo actualizar la ficha general.",
+        type: "error",
       });
     }
   };
@@ -176,6 +179,7 @@ export default function FichaGeneralEditable({ cuenta }: { cuenta: CuentaComerci
           open={toast.open}
           title={toast.title}
           description={toast.description}
+          type={toast.type}
           onClose={() => setToast(prev => ({ ...prev, open: false }))}
         />
       </form>

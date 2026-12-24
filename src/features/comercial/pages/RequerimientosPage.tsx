@@ -697,7 +697,7 @@ export default function RequerimientosPage() {
     const consulta = buscarCliente.trim().toLocaleLowerCase();
     if (!consulta) return true;
     const nombreCompleto = [cuenta.nombres, cuenta.apellido_paterno, cuenta.apellido_materno].filter(Boolean).join(" ");
-    return [nombreCompleto, cuenta.razon_social, String(cuenta.codigo_cliente)].some((valor) => valor?.toLocaleLowerCase().includes(consulta));
+    return [nombreCompleto, cuenta.nombre_comercial, cuenta.alias, cuenta.razon_social, cuenta.numero_documento, String(cuenta.codigo_cliente ?? "")].some((valor) => valor?.toLocaleLowerCase().includes(consulta));
   });
   const nombreVisibleCliente = (cuenta: CuentaComercial | null | undefined) => {
     if (!cuenta) return "Cliente seleccionado";
@@ -705,7 +705,7 @@ export default function RequerimientosPage() {
       .filter(Boolean)
       .join(" ")
       .trim();
-    return [...new Set([nombreCompleto, cuenta.razon_social.trim()].filter(Boolean))].join(" · ") || `Cliente #${cuenta.codigo_cliente}`;
+    return [...new Set([cuenta.nombre_comercial.trim(), nombreCompleto, cuenta.razon_social.trim()].filter(Boolean))].join(" · ") || "Sin nombre";
   };
 
 
@@ -1857,7 +1857,7 @@ export default function RequerimientosPage() {
                         className="flex w-full flex-col items-start rounded-md px-3 py-2 text-left transition hover:bg-muted focus:bg-muted focus:outline-none"
                       >
                         <span className="text-sm font-medium text-foreground">{nombreVisibleCliente(cuenta)}</span>
-                        <span className="text-xs text-muted-foreground">Cliente #{cuenta.codigo_cliente}</span>
+                        <span className="text-xs text-muted-foreground">{cuenta.codigo_cliente ? `Cliente #${cuenta.codigo_cliente}` : "Sin código de cliente"}</span>
                       </button>
                     )) : (
                       <p className="px-3 py-2 text-sm text-muted-foreground">No se encontraron clientes.</p>

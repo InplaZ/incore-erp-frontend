@@ -398,7 +398,10 @@ export function useCreateUbicacionCuentaComercial() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (data: UbicacionCuentaComercialCreate) => ubicacionesCuentaComercialApi.create(data),
-    onSuccess: (ubicacion) => queryClient.invalidateQueries({ queryKey: comercialQueryKeys.ubicaciones(ubicacion.cuenta_comercial) }),
+    onSuccess: (ubicacion) => {
+      queryClient.invalidateQueries({ queryKey: comercialQueryKeys.ubicaciones(ubicacion.cuenta_comercial) });
+      queryClient.invalidateQueries({ queryKey: comercialQueryKeys.cuentas() });
+    },
   });
 }
 
@@ -406,7 +409,10 @@ export function useUpdateUbicacionCuentaComercial() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, data }: { id: number; data: UbicacionCuentaComercialUpdate }) => ubicacionesCuentaComercialApi.update(id, data),
-    onSuccess: (ubicacion) => queryClient.invalidateQueries({ queryKey: comercialQueryKeys.ubicaciones(ubicacion.cuenta_comercial) }),
+    onSuccess: (ubicacion) => {
+      queryClient.invalidateQueries({ queryKey: comercialQueryKeys.ubicaciones(ubicacion.cuenta_comercial) });
+      queryClient.invalidateQueries({ queryKey: comercialQueryKeys.cuentas() });
+    },
   });
 }
 
@@ -414,7 +420,10 @@ export function useDesactivarUbicacionCuentaComercial() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => ubicacionesCuentaComercialApi.deactivate(id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [...comercialQueryKeys.all, "ubicaciones"] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [...comercialQueryKeys.all, "ubicaciones"] });
+      queryClient.invalidateQueries({ queryKey: comercialQueryKeys.cuentas() });
+    },
   });
 }
 
@@ -603,6 +612,7 @@ export function useCreateSolicitudComercial() {
       solicitudesComercialesApi.create(data),
 
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: comercialQueryKeys.cuentas() });
       queryClient.invalidateQueries({
         queryKey: comercialQueryKeys.solicitudes(),
       });
@@ -907,6 +917,7 @@ export function useCreateComunicacion() {
       comunicacionesApi.create(data),
 
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: comercialQueryKeys.cuentas() });
       queryClient.invalidateQueries({
         queryKey:
           comercialQueryKeys.comunicaciones(),
@@ -1239,6 +1250,7 @@ export function useFormalizarCotizacionDesdeWizard() {
     mutationFn: (input: FormalizarCotizacionWizardPayload | { data: FormalizarCotizacionWizardPayload; evidencia?: File | null }) =>
       "data" in input ? cotizacionesApi.formalizarDesdeWizard(input.data, input.evidencia) : cotizacionesApi.formalizarDesdeWizard(input),
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: comercialQueryKeys.cuentas() });
       queryClient.invalidateQueries({ queryKey: comercialQueryKeys.solicitudes() });
       queryClient.invalidateQueries({ queryKey: comercialQueryKeys.cotizaciones() });
       queryClient.invalidateQueries({ queryKey: comercialQueryKeys.cotizacionesVersiones() });
@@ -1345,6 +1357,7 @@ export function useAceptarCotizacion() {
       ),
 
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: comercialQueryKeys.cuentas() });
       queryClient.invalidateQueries({
         queryKey:
           comercialQueryKeys.cotizacionesVersiones(),

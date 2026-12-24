@@ -151,6 +151,38 @@ const getContextMessage = (message: string | undefined): string | undefined => {
 };
 
 /**
+ * Convierte los errores de validación del backend, por ejemplo
+ * `{ cuenta: { correo: ["..."] } }`, en un texto para el usuario.
+ */
+export const getValidationMessage = (data: unknown): string | undefined => {
+  const messages: string[] = [];
+
+  const visit = (value: unknown, field?: string) => {
+    if (typeof value === "string") {
+      if (value.trim()) messages.push(field ? `${field}: ${value}` : value);
+    } else if (Array.isArray(value)) {
+      value.forEach((item) => visit(item, field));
+    } else if (value && Object.getPrototypeOf(value) === Object.prototype) {
+      Object.entries(value).forEach(([key, item]) => {
+        // Campos técnicos que no describen un error de validación.
+        if (key === "message" || key === "code") return;
+
+        visit(
+          item,
+          key === "detail" || key === "non_field_errors"
+            ? undefined
+            : key.charAt(0).toUpperCase() + key.slice(1).replaceAll("_", " "),
+        );
+      });
+    }
+  };
+
+  if (typeof data === "object") visit(data);
+
+  return messages.length ? [...new Set(messages)].join(" ") : undefined;
+};
+
+/**
  * Obtiene un mensaje seguro desde el error original.
  */
 const getErrorMessage = (error: unknown): string | undefined => {

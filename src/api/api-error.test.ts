@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { normalizeApiError, type ApiErrorContext } from "./api-error";
+import { getValidationMessage, normalizeApiError, type ApiErrorContext } from "./api-error";
 
 describe("normalizeApiError", () => {
   it("convierte un error de red en NETWORK_ERROR", () => {
@@ -126,5 +126,27 @@ describe("normalizeApiError", () => {
     const error = normalizeApiError(originalError);
 
     expect(error).toBe(originalError);
+  });
+});
+
+describe("getValidationMessage", () => {
+  it("convierte errores anidados del backend en texto", () => {
+    expect(
+      getValidationMessage({
+        cuenta: { codigo_cliente: ["Ya existe."] },
+        contactos: [{}, { correo: ["No es válido."] }],
+      }),
+    ).toBe("Codigo cliente: Ya existe. Correo: No es válido.");
+  });
+
+  it("no muestra el nombre técnico en errores generales", () => {
+    expect(getValidationMessage({ non_field_errors: ["Error general."] })).toBe(
+      "Error general.",
+    );
+  });
+
+  it("ignora respuestas que no son errores de validación", () => {
+    expect(getValidationMessage("<html></html>")).toBeUndefined();
+    expect(getValidationMessage(undefined)).toBeUndefined();
   });
 });
