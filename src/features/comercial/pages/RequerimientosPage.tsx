@@ -1290,7 +1290,9 @@ export default function RequerimientosPage() {
         : "";
       mostrarToast(archivoPendiente ? "Cotización creada; PDF pendiente" : resultado.pendiente_aprobacion_tecnica ? (envio ? "Envío bloqueado por revisión técnica" : "Borrador guardado") : envio ? "Envío comercial registrado" : "Borrador guardado", archivoPendiente ? `Cotización ${resultado.numero} creada, pero no se pudo adjuntar uno o más PDF. Edítala para cargarlos.` : resultado.pendiente_aprobacion_tecnica ? `Cotización ${resultado.numero} V${resultado.version} quedó como borrador. Pendientes: ${(resultado.productos_pendientes_tecnicos ?? []).join(", ") || "productos nuevos"}.` : envio ? `Cotización ${resultado.numero} V${resultado.version} registrada con estado ${resultado.estado}.${recordatorioRegistrado}` : `Cotización ${resultado.numero} V${resultado.version} quedó en estado ${resultado.estado}.`);
       if (resultado.solicitud_comercial && resultado.cotizacion_version) {
-        navigate(`/requerimientos/${resultado.solicitud_comercial}?version=${resultado.cotizacion_version}`);
+        navigate(`/requerimientos/${resultado.solicitud_comercial}?version=${resultado.cotizacion_version}`, {
+          state: { clienteAsignado: resultado.cliente_asignado === true },
+        });
       }
     } catch (error: unknown) {
       const response = (error as { response?: { data?: { mensaje?: string; detail?: string } } })?.response?.data;

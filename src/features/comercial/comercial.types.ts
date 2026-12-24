@@ -1392,6 +1392,8 @@ export interface ConfirmarPedidoResponse {
   mensaje: string;
   pedido: number;
   estado: EstadoPedido;
+  /** El cliente no tenía ejecutivo y quedó a nombre de quien confirmó. */
+  cliente_asignado?: boolean;
   notificacion_almacenes_enviada: boolean;
   flujo_directo_produccion?: boolean;
   ordenes_produccion?: Array<{ id: number | null; numero: string | null; pedido_detalle: number }>;
@@ -1573,7 +1575,7 @@ export interface PedidoConDetalles {
     | "anticipo_recibido"
   > & {
     saldo_por_cobrar: string;
-    cuenta_comercial: { id: number; razon_social: string; nombre: string; alias: string };
+    cuenta_comercial: { id: number; razon_social: string; nombre: string; alias: string; ejecutivo_nombre: string | null };
     cotizacion_version: { id: number; version: number; cotizacion_numero: string; moneda: "BOB" | "USD"; precio_total: string };
     version_cotizacion_vigente: { id: number; numero: number; moneda: "BOB" | "USD"; precio_total: string } | null;
     excedente_anticipo: string;
@@ -1888,6 +1890,8 @@ export interface FormalizarCotizacionWizardResponse {
   productos_pendientes_tecnicos?: string[];
   solicitud_comercial: number;
   actividad_creada: boolean;
+  /** El cliente no tenía ejecutivo y quedó a nombre de quien creó la oferta. */
+  cliente_asignado?: boolean;
   cotizacion: number;
   numero: string;
   cotizacion_version: number;

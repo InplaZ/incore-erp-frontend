@@ -1,4 +1,4 @@
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -57,6 +57,7 @@ interface LineaEdicionForm {
 
 export default function RequerimientoDetallePage() {
     const navigate = useNavigate();
+    const location = useLocation();
     const { id } = useParams<{ id: string }>();
     const [searchParams, setSearchParams] = useSearchParams();
     const queryClient = useQueryClient();
@@ -92,7 +93,17 @@ export default function RequerimientoDetallePage() {
     const [agregandoProducto, setAgregandoProducto] = useState(false);
     const [errorAgregarProducto, setErrorAgregarProducto] = useState("");
     const [errorAccionOferta, setErrorAccionOferta] = useState("");
-    const [toast, setToast] = useState<{ title: string; description: string } | null>(null);
+    const [toast, setToast] = useState<{ title: string; description: string } | null>(() =>
+        // Aviso que deja la creación de la oferta al traer aquí al usuario.
+        (location.state as { clienteAsignado?: boolean } | null)?.clienteAsignado
+            ? { title: "Este cliente quedó asignado a ti", description: "No tenía ejecutiva responsable. Puedes cambiarlo en su ficha de Contactos/CRM." }
+            : null,
+    );
+    const cerrarToast = () => {
+        setToast(null);
+        // Sin esto, el aviso volvería a salir al recargar la página.
+        if (location.state) navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+    };
     const [accionOferta, setAccionOferta] = useState<"enviar" | "aceptar" | "rechazar" | "cerrar" | null>(null);
     const [medioEnvioOferta, setMedioEnvioOferta] = useState<MedioEnvioComercial>("whatsapp");
     const [detalleEnvioOferta, setDetalleEnvioOferta] = useState("");
@@ -991,7 +1002,7 @@ export default function RequerimientoDetallePage() {
                 accionInicial={accionOferta}
             />}
             <NuevaActividadModal open={mostrarActividadOferta} onClose={() => setMostrarActividadOferta(false)} cuentaComercialInicial={solicitud.cuenta_comercial} solicitudInicial={solicitudId} cotizacionVersionInicial={versionSeleccionada.id} />
-            {toast && <Toast open title={toast.title} description={toast.description} onClose={() => setToast(null)} />}
+            {toast && <Toast open title={toast.title} description={toast.description} onClose={cerrarToast} />}
             <CatalogoOfertaModal open={mostrarCatalogo} product={tipoProductoCatalogo} onProductType={setTipoProductoCatalogo} onClose={() => setMostrarCatalogo(false)} versionsInCart={lineasVersionSeleccionada.map((linea) => linea.productoVersion?.id ?? 0).filter(Boolean)} onCreate={() => { setMostrarCatalogo(false); setMostrarProductoWizard(true); }} onAdd={(producto: ProductoBusquedaResultado) => {
                 if (lineasVersionSeleccionada.some((linea) => linea.productoVersion?.id === producto.version_id)) {
                     setErrorAgregarProducto(`${producto.producto_codigo} ya forma parte de esta versión.`);

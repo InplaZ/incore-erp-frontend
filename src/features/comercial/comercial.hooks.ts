@@ -1541,6 +1541,8 @@ export function useConfirmarPedido() {
       ),
 
     onSuccess: (_, variables) => {
+      // Confirmar puede dejar asignado el ejecutivo del cliente.
+      queryClient.invalidateQueries({ queryKey: comercialQueryKeys.cuentas() });
       queryClient.invalidateQueries({
         queryKey:
           comercialQueryKeys.pedidos(),

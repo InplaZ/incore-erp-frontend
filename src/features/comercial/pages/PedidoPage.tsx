@@ -102,11 +102,12 @@ export default function PedidoPage() {
       });
       setApprovalPedidoId(null);
       setApprovalPedido(null);
+      const avisoAsignacion = result.cliente_asignado ? " Este cliente quedó asignado a ti." : "";
 
       if (result.estado === "habilitado_produccion") {
         setConfirmationFeedback({
           kind: "success",
-          message: `${pedido.numero} fue confirmado comercialmente y quedó habilitado para producción. El Jefe de Producción podrá revisar cada producto y generar sus órdenes de trabajo individualmente.`,
+          message: `${pedido.numero} fue confirmado comercialmente y quedó habilitado para producción. El Jefe de Producción podrá revisar cada producto y generar sus órdenes de trabajo individualmente.${avisoAsignacion}`,
         });
         return;
       }
@@ -115,11 +116,11 @@ export default function PedidoPage() {
         result.notificacion_almacenes_enviada
           ? {
             kind: "success",
-            message: `${pedido.numero} fue confirmado comercialmente y se notificó a Almacenes.`,
+            message: `${pedido.numero} fue confirmado comercialmente y se notificó a Almacenes.${avisoAsignacion}`,
           }
           : {
             kind: "warning",
-            message: `${pedido.numero} fue confirmado, pero no se notificó a Almacenes porque el grupo aún no está configurado con usuarios activos.`,
+            message: `${pedido.numero} fue confirmado, pero no se notificó a Almacenes porque el grupo aún no está configurado con usuarios activos.${avisoAsignacion}`,
           }
       );
     } catch (error) {
@@ -209,7 +210,7 @@ export default function PedidoPage() {
     {approvalPedidoId !== null && approvalPedido && <ConfirmarPedidoModal
       pedidoId={approvalPedidoId}
       pedido={approvalPedido}
-      ejecutivaNombre={[currentUser?.first_name, currentUser?.last_name].filter(Boolean).join(" ") || currentUser?.username || "Usuario autenticado"}
+      usuarioNombre={[currentUser?.first_name, currentUser?.last_name].filter(Boolean).join(" ") || currentUser?.username || "Usuario autenticado"}
       isSubmitting={confirmOrder.isPending}
       onClose={() => { if (!confirmOrder.isPending) { setApprovalPedidoId(null); setApprovalPedido(null); } }}
       onConfirm={observaciones => void handleConfirmOrder(approvalPedido, observaciones)}
@@ -310,9 +311,9 @@ function ProductIdentification({ line }: { line: PedidoConDetalles["detalles"][n
 }
 
 function ConfirmarPedidoModal({
-  pedidoId, pedido, ejecutivaNombre, isSubmitting, onClose, onConfirm,
+  pedidoId, pedido, usuarioNombre, isSubmitting, onClose, onConfirm,
 }: {
-  pedidoId: number; pedido: Pedido; ejecutivaNombre: string; isSubmitting: boolean;
+  pedidoId: number; pedido: Pedido; usuarioNombre: string; isSubmitting: boolean;
   onClose: () => void; onConfirm: (observaciones: string) => void;
 }) {
   const { data, isLoading, isError } = usePedidoConDetalles(pedidoId);
@@ -358,7 +359,8 @@ function ConfirmarPedidoModal({
         </section>
         <section className="rounded-xl border border-border p-4">
           <h3 className="font-semibold">Constancia de aprobación comercial</h3><p className="mt-1 text-xs text-muted-foreground">La identidad y la fecha/hora se registrarán desde la sesión y el servidor.</p>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2"><DetailValue label="Ejecutiva responsable" value={ejecutivaNombre} /><DetailValue label="Fecha y hora" value="Se registrará al confirmar" /></div>
+          <div className="mt-3 grid gap-3 sm:grid-cols-3"><DetailValue label="Ejecutiva responsable" value={order ? order.cuenta_comercial.ejecutivo_nombre || "Sin asignar" : "—"} /><DetailValue label="Confirma" value={usuarioNombre} /><DetailValue label="Fecha y hora" value="Se registrará al confirmar" /></div>
+          {order && !order.cuenta_comercial.ejecutivo_nombre && <p className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">Este cliente no tiene ejecutiva asignada. Si eres ejecutiva comercial, quedará a tu nombre al confirmar; si no, asígnala antes en Contactos/CRM.</p>}
           <label className="mt-4 block space-y-1 text-xs font-medium text-muted-foreground">Observaciones (opcional)<textarea value={observaciones} onChange={event => setObservaciones(event.target.value)} rows={3} maxLength={1000} placeholder="Añadir observaciones sobre la confirmación…" className="w-full resize-y rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:ring-2 focus:ring-primary/30" /></label>
           <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-lg bg-muted/40 p-3 text-sm"><input type="checkbox" checked={aceptacion} onChange={event => setAceptacion(event.target.checked)} className="mt-0.5 h-4 w-4 accent-primary" /><span>Confirmo que he revisado las características y cantidades de los productos, así como las condiciones comerciales, y autorizo la confirmación de este pedido para continuar con el proceso productivo.</span></label>
         </section>
