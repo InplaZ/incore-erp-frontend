@@ -68,6 +68,11 @@ export interface ParametrosExtrusionOT {
   configuracion_pelicula: string;
   diametro_nucleo: string | null;
   tipo_nucleo: string;
+  largo_desdoblado_bobina: string | null;
+  largo_doblado_bobina: string | null;
+  diametro: string | null;
+  peso_bobina: string | null;
+  otras_caracteristicas_bobina: string;
   created_at: string;
   updated_at: string;
 }

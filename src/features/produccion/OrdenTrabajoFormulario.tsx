@@ -16,6 +16,7 @@ import type {
   ColorParametroFlexografiaOT,
   ParametrosConfeccionOT,
 } from "./ordenes-trabajo-api";
+import { extrusionConBobina, parametrosParaGuardar } from "./parametros-cambiados";
 import { ExtrusionOTFields, FlexografiaOTFields, ConfeccionOTFields } from "./steps/ParametrosOTFields";
 
 type DatosRevisionOT = Record<string, any>;
@@ -63,7 +64,6 @@ const bobinaFields: FieldDefinition[] = [
   { key: "diametro_nucleo", label: "Diámetro del núcleo", type: "number", suffix: "cm" },
   { key: "tipo_nucleo", label: "Tipo de núcleo" },
   { key: "peso_bobina", label: "Peso", type: "number", suffix: "kg" },
-  { key: "longitud", label: "Longitud", type: "number", suffix: "m" },
   { key: "otras_caracteristicas_bobina", label: "Otras características" },
 ];
 
@@ -84,7 +84,13 @@ function buildInitialValues(line: PedidoDetalleVista): DatosRevisionOT {
   const values: DatosRevisionOT = {
     material: getVersion("material", product?.material ?? requested?.material),
     color_bolsa: getVersion("color_bolsa", product?.color_bolsa),
-    metros: getVersion("metros", product?.metros),
+    // Metros por rollo: la especificación de bobina los guarda en `longitud`.
+    metros: valorSnapshot(
+      (snapshot?.tipo === "solicitado" ? snapshotValue(roll, "longitud") : null) ??
+      snapshotValue(version, "metros") ??
+      product?.metros ??
+      snapshotValue(roll, "longitud"),
+    ),
     capas: getVersion("capas", product?.capas ?? requested?.capas),
     micraje: getVersion("micraje", product?.micraje ?? requested?.micraje),
     medio: getVersion("medio", product?.medio),
@@ -121,7 +127,7 @@ function buildInitialValues(line: PedidoDetalleVista): DatosRevisionOT {
     pestana: valorSnapshot(snapshotValue(bag, "pestana")),
     acabado_especial: valorSnapshot(snapshotValue(bag, "acabado_especial")),
     otras_caracteristicas: valorSnapshot(snapshotValue(bag, "otras_caracteristicas")),
-    ancho_bobina: valorSnapshot(snapshotValue(roll, "ancho")),
+    ancho_bobina: valorSnapshot(snapshotValue(roll, "ancho") ?? snapshotValue(roll, "ancho_desdoblado")),
     ancho_doblado_bobina: valorSnapshot(snapshotValue(roll, "ancho_doblado")),
     largo_desdoblado_bobina: valorSnapshot(snapshotValue(roll, "largo_desdoblado")),
     largo_doblado_bobina: valorSnapshot(snapshotValue(roll, "largo_doblado")),
@@ -134,7 +140,6 @@ function buildInitialValues(line: PedidoDetalleVista): DatosRevisionOT {
     diametro_nucleo: valorSnapshot(snapshotValue(roll, "diametro_nucleo")),
     tipo_nucleo: valorSnapshot(snapshotValue(roll, "tipo_nucleo")),
     peso_bobina: valorSnapshot(snapshotValue(roll, "peso")),
-    longitud: valorSnapshot(snapshotValue(roll, "longitud")),
     otras_caracteristicas_bobina: valorSnapshot(snapshotValue(roll, "otras_caracteristicas")),
   };
 
@@ -251,7 +256,13 @@ function crearParametrosInicialesRevision(values: DatosRevisionOT) {
       fuelle_inferior: textoOT(values.fuelle_inferior) || null,
       configuracion_pelicula: textoOT(values.configuracion_pelicula),
       diametro_nucleo: textoOT(values.diametro_nucleo) || null,
-      tipo_nucleo: textoOT(values.tipo_nucleo), created_at: "", updated_at: "",
+      tipo_nucleo: textoOT(values.tipo_nucleo),
+      largo_desdoblado_bobina: textoOT(values.largo_desdoblado_bobina) || null,
+      largo_doblado_bobina: textoOT(values.largo_doblado_bobina) || null,
+      diametro: textoOT(values.diametro) || null,
+      peso_bobina: textoOT(values.peso_bobina) || null,
+      otras_caracteristicas_bobina: textoOT(values.otras_caracteristicas_bobina),
+      created_at: "", updated_at: "",
     } as ParametrosExtrusionOT,
     flexografia: {
       id: 0, orden_produccion: 0, arte_a: null, arte_b: null,
@@ -448,7 +459,12 @@ export default function OrdenTrabajoFormulario({
         if (datos.__parametros_ot) {
           setParametrosExtrusion(datos.__parametros_ot.extrusion
             ? {
+              // Un avance antiguo puede no traer todos los datos de la bobina.
+              ...crearParametrosInicialesRevision(initialValues).extrusion,
               ...datos.__parametros_ot.extrusion,
+              ...(line.especificacion_snapshot?.especificacion_bobina && {
+                metros: datos.__parametros_ot.extrusion.metros || datos.longitud || initialValues.metros || null,
+              }),
               tratado: tratadoSegunCaras(initialValues),
             }
             : null);
@@ -579,25 +595,38 @@ export default function OrdenTrabajoFormulario({
     });
   };
 
-  const handleSaveArea = async (area: "extrusion" | "flexografia" | "confeccion") => {
-    if (!ordenProduccionId) return;
-    const parametros = area === "extrusion" ? parametrosExtrusion : area === "flexografia" ? parametrosFlexografia : parametrosConfeccion;
-    if (!parametros) return;
+  // Guarda todas las áreas modificadas, no solo la del paso visible.
+  const handleGuardarCambios = async () => {
+    if (!ordenProduccionId || !parametrosOT) return;
     if (ordenAceptada && !observaciones.trim()) {
       setError("Comercial ya aceptó esta orden. Indica el motivo de la corrección.");
       return;
     }
+    const porCaras = (parametros: ParametrosFlexografiaOT | null) =>
+      parametrosFlexografiaPorCaras(parametros, carasImpresion);
+    // Se calcula antes de guardar: cada guardado vuelve a cargar los datos de la OT.
+    const cambios = ([
+      ["extrusion", parametrosOT.extrusion, parametrosExtrusion],
+      ["flexografia", porCaras(parametrosOT.flexografia), porCaras(parametrosFlexografia)],
+      ["confeccion", parametrosOT.confeccion, parametrosConfeccion],
+    ] as const).flatMap(([area, enOrden, enFormulario]) => {
+      if (!enOrden || !enFormulario) return [];
+      const parametros = parametrosParaGuardar(enOrden, enOrden, enFormulario);
+      return Object.keys(parametros).length > 0 ? [{ area, parametros }] : [];
+    });
+    if (cambios.length === 0) {
+      setGuardadoExitoso(false);
+      setError("No hay cambios para guardar.");
+      return;
+    }
     try {
       setError(""); setGuardadoExitoso(false);
-      const parametrosArea = area === "flexografia"
-        ? parametrosFlexografiaPorCaras(parametros as ParametrosFlexografiaOT, carasImpresion)
-        : parametros;
-      const payload = { ...parametrosArea } as Record<string, unknown>;
-      delete payload.id; delete payload.orden_produccion; delete payload.created_at; delete payload.updated_at;
-      await actualizarParametros.mutateAsync({ ordenId: ordenProduccionId, datos: { area, parametros: payload, observacion: observaciones } });
+      for (const { area, parametros } of cambios) {
+        await actualizarParametros.mutateAsync({ ordenId: ordenProduccionId, datos: { area, parametros, observacion: observaciones } });
+      }
       setGuardadoExitoso(true);
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : `No se pudieron guardar los parámetros de ${area}.`);
+      setError(saveError instanceof Error ? saveError.message : "No se pudieron guardar los parámetros.");
     }
   };
 
@@ -627,6 +656,17 @@ export default function OrdenTrabajoFormulario({
     }
   };
 
+  // En la revisión, la bobina se edita en su propia sección.
+  const extrusionCompleta = () =>
+    !esModoEdicion && isRoll && parametrosExtrusion
+      ? extrusionConBobina(
+        parametrosExtrusion,
+        crearParametrosInicialesRevision(initialValues).extrusion,
+        values,
+        initialValues,
+      )
+      : parametrosExtrusion;
+
   const handlePreview = async () => {
     try {
       setError("");
@@ -635,7 +675,7 @@ export default function OrdenTrabajoFormulario({
       const datosRevisionPdf = {
         ...valoresRevisionPorCaras(values),
         __parametros_ot: {
-          extrusion: parametrosExtrusion,
+          extrusion: extrusionCompleta(),
           flexografia: showFlexografia
             ? parametrosFlexografiaPorCaras(parametrosFlexografia, carasImpresion)
             : null,
@@ -686,23 +726,24 @@ export default function OrdenTrabajoFormulario({
       const parametrosIniciales =
         await ordenesTrabajoApi.obtenerParametrosOT(ordenId);
 
-      // Guardar los valores editados en los mismos formularios usados en revisión.
-      if (parametrosIniciales.extrusion && parametrosExtrusion) {
-        const payload = { ...parametrosExtrusion } as Record<string, unknown>;
-        delete payload.id; delete payload.orden_produccion; delete payload.created_at; delete payload.updated_at;
-        await ordenesTrabajoApi.actualizarParametrosOT(ordenId, { area: "extrusion", parametros: payload, observacion: observaciones });
+      // Guardar solo lo que cambia: lo que el formulario no cargó (arte, rodillo,
+      // medidas de bobina) conserva el valor que confirmó el cliente.
+      const alAbrir = crearParametrosInicialesRevision(initialValues);
+      const guardar = async (
+        area: "extrusion" | "flexografia" | "confeccion",
+        enFormulario: object | null,
+      ) => {
+        const enOrden = parametrosIniciales[area];
+        if (!enOrden || !enFormulario) return;
+        const parametros = parametrosParaGuardar(enOrden, alAbrir[area], enFormulario);
+        if (Object.keys(parametros).length === 0) return;
+        await ordenesTrabajoApi.actualizarParametrosOT(ordenId, { area, parametros, observacion: observaciones });
+      };
+      await guardar("extrusion", extrusionCompleta());
+      if (showFlexografia) {
+        await guardar("flexografia", parametrosFlexografiaPorCaras(parametrosFlexografia, carasImpresion));
       }
-      if (showFlexografia && parametrosIniciales.flexografia && parametrosFlexografia) {
-        const parametrosFlexografiaOT = parametrosFlexografiaPorCaras(parametrosFlexografia, carasImpresion)!;
-        const payload = { ...parametrosFlexografiaOT } as Record<string, unknown>;
-        delete payload.id; delete payload.orden_produccion; delete payload.created_at; delete payload.updated_at;
-        await ordenesTrabajoApi.actualizarParametrosOT(ordenId, { area: "flexografia", parametros: payload, observacion: observaciones });
-      }
-      if (parametrosIniciales.confeccion && parametrosConfeccion) {
-        const payload = { ...parametrosConfeccion } as Record<string, unknown>;
-        delete payload.id; delete payload.orden_produccion; delete payload.created_at; delete payload.updated_at;
-        await ordenesTrabajoApi.actualizarParametrosOT(ordenId, { area: "confeccion", parametros: payload, observacion: observaciones });
-      }
+      await guardar("confeccion", parametrosConfeccion);
 
       // El borrador se limpia cuando la OT y los parámetros ya se guardaron.
       try { await ordenesTrabajoApi.eliminarBorradorRevision(line.id); } catch { /* La OT ya fue generada; no revertir el éxito por limpieza. */ }
@@ -878,13 +919,25 @@ export default function OrdenTrabajoFormulario({
               esModoEdicion ? (
                 parametrosExtrusion ? (
                   <OrdenTrabajoStepPanel stepNumber={currentStep + 1} title="Parámetros planificados · Extrusión" description="Ancho desdoblado solicitado y ancho plegado calculado/validado para la película.">
-                    <ExtrusionOTFields value={parametrosExtrusion} onChange={(field, value) => handleExtrusionChange(field as keyof ParametrosExtrusionOT, value as string | number | boolean | null)} />
+                    <ExtrusionOTFields esBobina={isRoll} value={parametrosExtrusion} onChange={(field, value) => handleExtrusionChange(field as keyof ParametrosExtrusionOT, value as string | number | boolean | null)} />
                     {parametrosExtrusion.ancho_desdoblado && parametrosExtrusion.fuelle_izquierdo !== null && parametrosExtrusion.fuelle_derecho !== null && <p className="text-xs text-muted-foreground">Referencia: ancho plegado = ancho desdoblado − fuelle izquierdo − fuelle derecho.</p>}
+                    {isRoll && (
+                      <Section
+                        title="Bobina"
+                        description="Datos planificados de la bobina. El ancho y los fuelles se corrigen arriba."
+                        fields={bobinaFields.filter((field) => field.key in parametrosExtrusion)}
+                        values={parametrosExtrusion}
+                        onChange={(key, value) => handleExtrusionChange(
+                          key as keyof ParametrosExtrusionOT,
+                          value === "" && bobinaFields.find((field) => field.key === key)?.type === "number" ? null : value,
+                        )}
+                      />
+                    )}
                   </OrdenTrabajoStepPanel>
                 ) : <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Esta OT no tiene parámetros planificados de Extrusión.</p>
               ) : (
                 <OrdenTrabajoStepPanel stepNumber={currentStep + 1} title="Extrusión" description="Revisa los parámetros de material y dimensiones requeridas para extrusión.">
-                  {parametrosExtrusion ? <ExtrusionOTFields value={parametrosExtrusion} onChange={(field, value) => setParametrosExtrusion(current => current ? ({ ...current, [field]: value } as ParametrosExtrusionOT) : current)} /> : <p className="text-sm text-muted-foreground">Cargando parámetros de Extrusión…</p>}
+                  {parametrosExtrusion ? <ExtrusionOTFields esBobina={isRoll} value={parametrosExtrusion} onChange={(field, value) => setParametrosExtrusion(current => current ? ({ ...current, [field]: value } as ParametrosExtrusionOT) : current)} /> : <p className="text-sm text-muted-foreground">Cargando parámetros de Extrusión…</p>}
                   {isRoll && <Section title="Bobina" description="Dimensiones y configuración de la bobina." fields={bobinaFields} values={values} onChange={handleChange} />}
                 </OrdenTrabajoStepPanel>
               )
@@ -1015,7 +1068,7 @@ export default function OrdenTrabajoFormulario({
                   disabled={actualizarParametros.isPending}
                 />
               ) : (
-                <Button onClick={() => void handleSaveArea(activeStep?.id as "extrusion" | "flexografia" | "confeccion")} disabled={actualizarParametros.isPending || !activeStep}>
+                <Button onClick={() => void handleGuardarCambios()} disabled={actualizarParametros.isPending || !activeStep}>
                   {actualizarParametros.isPending ? "Guardando…" : "Guardar cambios"}
                 </Button>
               )}

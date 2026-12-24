@@ -110,15 +110,18 @@ function Column({ children }: { children: ReactNode }) {
 
 type ModoFuelle = "ninguno" | "simetrico" | "asimetrico";
 
+/** La medida llega como texto desde el servidor y como número mientras se edita. */
+function leerMedida(medida: string | number | null | undefined): number | null {
+  const texto = String(medida ?? "").trim();
+  if (texto === "") return null;
+  const numero = Number(texto);
+  return Number.isFinite(numero) ? numero : null;
+}
+
 function determinarModoFuelle(
   izquierdo: string | null,
   derecho: string | null,
 ): ModoFuelle {
-  const leerMedida = (medida: string | null): number | null => {
-    if (medida === null || medida.trim() === "") return null;
-    const numero = Number(medida);
-    return Number.isFinite(numero) ? numero : null;
-  };
   const medidaIzquierda = leerMedida(izquierdo);
   const medidaDerecha = leerMedida(derecho);
   if (medidaIzquierda === null && medidaDerecha === null) return "ninguno";
@@ -128,11 +131,27 @@ function determinarModoFuelle(
   return "asimetrico";
 }
 
+/**
+ * Conserva los campos visibles mientras se escribe: al borrar una medida no desaparecen,
+ * y dos fuelles que coinciden un momento no se juntan en uno solo.
+ */
+function useModoFuelle(izquierdo: string | null, derecho: string | null): ModoFuelle {
+  const actual = determinarModoFuelle(izquierdo, derecho);
+  const [visible, setVisible] = useState(actual);
+  const siguiente =
+    actual === "ninguno" || visible === "asimetrico" ? visible : actual;
+  if (siguiente !== visible) setVisible(siguiente);
+  return siguiente;
+}
+
 export function ExtrusionOTFields({
   value,
   onChange,
+  esBobina = false,
 }: {
   value: ParametrosExtrusionOT;
+  /** La bobina es el producto final, no un paso previo de la bolsa. */
+  esBobina?: boolean;
   onChange: Change<ParametrosExtrusionOT>;
 }) {
   const text = (key: keyof ParametrosExtrusionOT, v: string) =>
@@ -141,50 +160,49 @@ export function ExtrusionOTFields({
   const num = (key: keyof ParametrosExtrusionOT, v: string) =>
     onChange(key, v === "" ? null : Number(v));
 
-  const widthChange = (key: keyof ParametrosExtrusionOT, v: string) => {
-    const n = v === "" ? null : Number(v);
-    onChange(key, n);
-    if (
-      (key === "fuelle_izquierdo" || key === "fuelle_derecho") &&
-      v !== ""
-    ) {
-      onChange("fuelle", true);
+  // Guarda las medidas y recalcula el ancho plegado con todas ellas ya actualizadas.
+  const cambiarMedidas = (
+    cambios: Partial<Record<"ancho_desdoblado" | "fuelle_izquierdo" | "fuelle_derecho", string>>,
+  ) => {
+    for (const [campo, medida] of Object.entries(cambios)) {
+      num(campo as keyof ParametrosExtrusionOT, medida);
+      if (campo !== "ancho_desdoblado" && medida !== "") onChange("fuelle", true);
     }
-
-    const desdoblado =
-      key === "ancho_desdoblado" ? n : Number(value.ancho_desdoblado);
-    const izquierdo =
-      key === "fuelle_izquierdo" ? n : Number(value.fuelle_izquierdo);
-    const derecho =
-      key === "fuelle_derecho" ? n : Number(value.fuelle_derecho);
-
-    if (
-      desdoblado !== null &&
-      Number.isFinite(desdoblado) &&
-      Number.isFinite(izquierdo) &&
-      Number.isFinite(derecho)
-    ) {
-      onChange(
-        "ancho_extrusion",
-        Math.max(0, desdoblado - (izquierdo || 0) - (derecho || 0))
-      );
-    }
+    const medidas = { ...value, ...cambios };
+    const desdoblado = leerMedida(medidas.ancho_desdoblado);
+    if (desdoblado === null) return;
+    onChange(
+      "ancho_extrusion",
+      Math.max(
+        0,
+        Number(
+          (
+            desdoblado -
+            (leerMedida(medidas.fuelle_izquierdo) ?? 0) -
+            (leerMedida(medidas.fuelle_derecho) ?? 0)
+          ).toFixed(2),
+        ),
+      ),
+    );
   };
 
-  const modoFuelleLateral = determinarModoFuelle(
+  const sinMedidas = [
+    value.fuelle_izquierdo,
+    value.fuelle_derecho,
+    value.fuelle_superior,
+    value.fuelle_inferior,
+  ].every((medida) => leerMedida(medida) === null);
+  const modoFuelleLateral = useModoFuelle(
     value.fuelle_izquierdo,
     value.fuelle_derecho,
   );
-  const modoFuelleSuperiorInferior = determinarModoFuelle(
+  const modoFuelleSuperiorInferior = useModoFuelle(
     value.fuelle_superior,
     value.fuelle_inferior,
   );
 
-  const cambiarFuelleLateralSimetrico = (v: string) => {
-    widthChange("fuelle_izquierdo", v);
-    widthChange("fuelle_derecho", v);
-    if (v !== "") onChange("fuelle", true);
-  };
+  const cambiarFuelleLateralSimetrico = (v: string) =>
+    cambiarMedidas({ fuelle_izquierdo: v, fuelle_derecho: v });
 
   const cambiarFuelleSuperiorInferiorSimetrico = (v: string) => {
     const medida = v === "" ? null : Number(v);
@@ -202,7 +220,7 @@ export function ExtrusionOTFields({
           value={value.ancho_desdoblado}
           type="number"
           suffix="cm"
-          onChange={(v) => widthChange("ancho_desdoblado", v)}
+          onChange={(v) => cambiarMedidas({ ancho_desdoblado: v })}
         />
         <Field
           label="Espesor (micraje)"
@@ -212,7 +230,7 @@ export function ExtrusionOTFields({
           onChange={(v) => num("micraje", v)}
         />
         <Field
-          label="Metros"
+          label={esBobina ? "Metros por rollo" : "Metros"}
           value={value.metros}
           type="number"
           suffix="m"
@@ -279,7 +297,7 @@ export function ExtrusionOTFields({
               type="number"
               min={0}
               suffix="cm"
-              onChange={(v) => widthChange("fuelle_izquierdo", v)}
+              onChange={(v) => cambiarMedidas({ fuelle_izquierdo: v })}
             />
             <Field
               label="Fuelle 2 (derecho)"
@@ -287,7 +305,7 @@ export function ExtrusionOTFields({
               type="number"
               min={0}
               suffix="cm"
-              onChange={(v) => widthChange("fuelle_derecho", v)}
+              onChange={(v) => cambiarMedidas({ fuelle_derecho: v })}
             />
           </>
         )}
@@ -321,9 +339,9 @@ export function ExtrusionOTFields({
             />
           </>
         )}
-        {modoFuelleLateral === "ninguno" && modoFuelleSuperiorInferior === "ninguno" && (
+        {sinMedidas && (
           <SelectField
-            label="Fuelle"
+            label="¿Lleva fuelle?"
             value={
               value.fuelle === null ? "" : value.fuelle ? "true" : "false"
             }

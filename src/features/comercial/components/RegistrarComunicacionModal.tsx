@@ -19,6 +19,8 @@ import type {
 
 type AccionCotizacion = "ninguna" | "negociar" | "enviar" | "aceptar" | "rechazar" | "cerrar";
 
+import { diasCreditoDeFormaPago } from "../utils/entrega";
+
 interface RegistrarComunicacionModalProps {
   open: boolean;
   onClose: () => void;
@@ -147,6 +149,12 @@ export default function RegistrarComunicacionModal({
     setVencimientoContrato("");
     setContratoExistente("");
   }, [open, accionInicial]);
+
+  // El crédito parte de la forma de pago acordada en la oferta.
+  const formaPagoOferta = cotizacionVersion?.forma_pago;
+  useEffect(() => {
+    if (open) setDiasCredito(String(diasCreditoDeFormaPago(formaPagoOferta)));
+  }, [open, accionInicial, formaPagoOferta]);
 
   // ============================================================
   // CERRAR MODAL
@@ -590,7 +598,7 @@ export default function RegistrarComunicacionModal({
                 <label className="space-y-1 text-xs font-semibold text-muted-foreground">Código ERP (obligatorio)<input required value={codigoErp} onChange={e => setCodigoErp(e.target.value)} className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-normal text-foreground" /></label>
                 <label className="space-y-1 text-xs font-semibold text-muted-foreground">Evidencia de aceptación<select value={tipoEvidencia} onChange={e => setTipoEvidencia(e.target.value as TipoEvidenciaAceptacion)} className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-normal text-foreground">{[["deposito", "Depósito"], ["contrato", "Contrato"], ["licitacion", "Licitación"], ["orden_compra", "Orden de compra"], ["email", "Correo"], ["whatsapp", "WhatsApp"], ["otro", "Otro"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
                 <label className="space-y-1 text-xs font-semibold text-muted-foreground">Anticipo recibido ({monedaCotizacion})<input type="number" min="0" step="0.01" value={anticipo} onChange={e => setAnticipo(e.target.value)} className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-normal text-foreground" /></label>
-                <label className="space-y-1 text-xs font-semibold text-muted-foreground">Días de crédito<input type="number" min="0" value={diasCredito} onChange={e => setDiasCredito(e.target.value)} className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-normal text-foreground" /></label>
+                <label className="space-y-1 text-xs font-semibold text-muted-foreground">Días de crédito{formaPagoOferta ? ` (oferta: ${formaPagoOferta})` : ""}<input type="number" min="0" value={diasCredito} onChange={e => setDiasCredito(e.target.value)} className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-normal text-foreground" /></label>
                 <label className="space-y-1 text-xs font-semibold text-muted-foreground">Referencia de comprobante / contrato<input value={referenciaPago} onChange={e => setReferenciaPago(e.target.value)} className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-normal text-foreground" /></label>
                 <label className="space-y-1 text-xs font-semibold text-muted-foreground">Fecha vencimiento del contrato<input type="date" value={vencimientoContrato} onChange={e => setVencimientoContrato(e.target.value)} className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-normal text-foreground" /></label>
               </div>

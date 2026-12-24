@@ -112,6 +112,8 @@ export interface CuentaComercial {
   usuario: number | null;
   ejecutivo_asignado: number | null;
   ejecutivo_nombre: string | null;
+  /** Lo decide el backend: ejecutivo asignado o cuenta sin asignar. */
+  puede_editar: boolean;
 
   nombres: string;
   apellido_paterno: string;
@@ -1372,6 +1374,8 @@ export interface Pedido {
   fecha_habilitacion_produccion?: string | null;
   productos_count: number;
   puede_confirmar_comercialmente: boolean;
+  /** Lo decide el backend: el cliente está asignado a este ejecutivo. */
+  puede_gestionar: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -1460,20 +1464,34 @@ export interface RevisionTecnicaOferta {
   productos: RevisionTecnicaProducto[];
 }
 
-export interface OrdenRevisionComercial {
+/** Diferencia en un dato de la OT; los valores ya vienen listos para mostrar. */
+export interface CambioOT {
+  area: string;
+  campo: string;
+  anterior: string;
+  nuevo: string;
+  motivo: string;
+}
+
+export interface CambiosOT {
+  /** El cliente lo había confirmado y Producción lo cambió. */
+  modificados: CambioOT[];
+  /** Estaba vacío y Producción lo llenó. */
+  completados: CambioOT[];
+  /** Cambió después de la última revisión comercial. */
+  correcciones: CambioOT[];
+}
+
+export interface OrdenRevisionComercial extends CambiosOT {
   id: number;
   numero: string;
   cantidad: number;
   estado: "pendiente" | "aceptada" | "rechazada";
   observaciones: string;
   editable: boolean;
-  correcciones: {
-    area: string;
-    campo: string;
-    anterior: unknown;
-    nuevo: unknown;
-    motivo: string;
-  }[];
+  nota_produccion: string;
+  /** Respuesta del jefe cuando reenvía sin cambios una OT rechazada. */
+  motivo_reenvio: string;
 }
 
 export interface PedidoDetalleVista {
@@ -1820,7 +1838,6 @@ export interface FormalizarCotizacionWizardPayload {
     moneda: Moneda;
     condiciones?: {
       forma_pago: string;
-      validez_dias: number | null;
       plazo_entrega_dias: number | null;
       tipo_dias: "calendario" | "habiles";
       inicio_plazo: "confirmacion" | "anticipo" | "emision";

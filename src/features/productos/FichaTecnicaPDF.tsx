@@ -188,7 +188,7 @@ export default function FichaTecnicaPDF({
       );
     } else if (bobina) {
       campo("Ancho", bobina.ancho, "Pendiente");
-      campo("Longitud", bobina.longitud, "Pendiente");
+      campo("Metros por rollo", bobina.longitud, "Pendiente");
       campo("Diámetro", bobina.diametro, "Pendiente");
       campo("Tipo de núcleo", bobina.tipo_nucleo, "Pendiente");
       campo("Espesor", version?.micraje, "Pendiente");

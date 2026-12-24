@@ -14,7 +14,7 @@ import {
     Pencil,
 } from "lucide-react";
 
-import { useSolicitudComercial, useCrearCotizacionVersion, useCotizacionVersion, useCotizaciones, useCotizacionesVersiones, useOfertaSeguimiento, useCreateComunicacion, comercialQueryKeys } from "../comercial.hooks";
+import { useSolicitudComercial, useCrearCotizacionVersion, useReabrirCotizacion, useCotizacionVersion, useCotizaciones, useCotizacionesVersiones, useOfertaSeguimiento, useCreateComunicacion, comercialQueryKeys } from "../comercial.hooks";
 import { useProductosCategorias } from "@/features/productos/productos.hooks";
 import ComunicacionesModal from "@/features/comercial/components/ComunicacionModal";
 import EditarRequerimientoModal from "@/features/comercial/components/EditarRequerimientoModal";
@@ -28,6 +28,7 @@ import type { ProductoBusquedaResultado, ProductType } from "../comercial.types"
 import { cotizacionesDetallesApi, cotizacionesVersionesApi } from "../comercial.api";
 import { api } from "@/api/api.config";
 import RegistrarComunicacionModal from "@/features/comercial/components/RegistrarComunicacionModal";
+import { fechaRecordatorioEnvio } from "@/features/comercial/utils/entrega";
 import RegistrarEnvioComercialModal, { type MedioEnvioComercial } from "../components/ofertas/RegistrarEnvioComercialModal";
 import PdfPreviewModal from "@/features/productos/PDFPreViewModal";
 import Toast from "@/components/ui/Toast";
@@ -97,14 +98,13 @@ export default function RequerimientoDetallePage() {
     const [detalleEnvioOferta, setDetalleEnvioOferta] = useState("");
     const [archivoEnvioOferta, setArchivoEnvioOferta] = useState<File | null>(null);
     const [recordatorioEnvioOferta, setRecordatorioEnvioOferta] = useState(true);
-    const [fechaRecordatorioOferta, setFechaRecordatorioOferta] = useState(() => {
-        const fecha = new Date();
-        fecha.setDate(fecha.getDate() + 1);
-        return `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, "0")}-${String(fecha.getDate()).padStart(2, "0")}`;
-    });
+    const [fechaRecordatorioOferta, setFechaRecordatorioOferta] = useState(() => fechaRecordatorioEnvio());
     const [horaRecordatorioOferta, setHoraRecordatorioOferta] = useState("09:00");
     const [mostrarActividadOferta, setMostrarActividadOferta] = useState(false);
     const crearVersionCotizacion = useCrearCotizacionVersion();
+    const reabrirCotizacion = useReabrirCotizacion();
+    const [mostrarReapertura, setMostrarReapertura] = useState(false);
+    const [motivoReapertura, setMotivoReapertura] = useState("");
     const [pdfVersionPreview, setPdfVersionPreview] = useState<{
         blob: Blob;
         nombreArchivo: string;
@@ -344,6 +344,8 @@ export default function RequerimientoDetallePage() {
     );
     const envioBloqueadoPorRevision =
         lineasSinEvaluacionViabilidad.length > 0 || productosSinAprobacionTecnica.length > 0;
+    // El precio se cobra por kg: sin peso no se puede enviar ni aceptar.
+    const lineasSinPeso = lineasVersionSeleccionada.filter((linea) => !(Number(linea.cotizacionDetalle.peso_kg) > 0));
 
     // Calcular el importe usando el peso total y el precio por kg.
     const totalVersionSeleccionada = lineasVersionSeleccionada.reduce(
@@ -595,6 +597,24 @@ export default function RequerimientoDetallePage() {
         }
     };
 
+    const confirmarReapertura = async () => {
+        if (!cotizacionDeSolicitud) return;
+        setErrorAccionOferta("");
+        try {
+            await reabrirCotizacion.mutateAsync({ id: cotizacionDeSolicitud.id, motivo: motivoReapertura.trim() });
+            await Promise.all([
+                queryClient.invalidateQueries({ queryKey: comercialQueryKeys.solicitud(solicitudId) }),
+                ...(versionSeleccionada ? [queryClient.invalidateQueries({ queryKey: comercialQueryKeys.ofertaSeguimiento(versionSeleccionada.id) })] : []),
+            ]);
+            setMostrarReapertura(false);
+            setMotivoReapertura("");
+            setToast({ title: "Oferta reabierta", description: "Volvió a En negociación. Ya puedes preparar una nueva versión." });
+        } catch (error) {
+            const response = (error as { response?: { data?: { mensaje?: string; detail?: string } } })?.response?.data;
+            setErrorAccionOferta(response?.mensaje || response?.detail || "No se pudo reabrir la oferta.");
+        }
+    };
+
     const confirmarEnvioOferta = async () => {
         if (!versionSeleccionada || !detalleEnvioOferta.trim()) {
             setErrorAccionOferta("Describe cómo se envió la oferta al cliente.");
@@ -667,21 +687,36 @@ export default function RequerimientoDetallePage() {
         const estadoEtiqueta: Record<string, string> = {
             borrador: "Borrador", enviada: "Enviada", aceptada: "Aceptada", rechazada: "Rechazada", anulada: "Anulada",
         };
-        const esBorrador = versionSeleccionada.estado === "borrador";
-        const esEnviada = versionSeleccionada.estado === "enviada";
+        // Cada ejecutivo gestiona las ofertas de sus clientes; las demás solo las consulta.
+        const gestiona = Boolean(cuentaComercial?.puede_editar);
+        const esBorrador = gestiona && versionSeleccionada.estado === "borrador";
+        const esEnviada = gestiona && versionSeleccionada.estado === "enviada";
         const ultimaVersion = versionesCotizacion[0];
-        const puedeCrearVersion = Boolean(ultimaVersion && ultimaVersion.id === versionSeleccionada.id && !["aceptada", "borrador", "anulada"].includes(versionSeleccionada.estado) && !["activa", "cerrada", "anulada"].includes(cotizacionDeSolicitud.estado));
+        const puedeCrearVersion = Boolean(gestiona && ultimaVersion && ultimaVersion.id === versionSeleccionada.id && !["aceptada", "borrador", "anulada"].includes(versionSeleccionada.estado) && !["activa", "cerrada", "anulada"].includes(cotizacionDeSolicitud.estado));
+        const puedeReabrir = gestiona && cotizacionDeSolicitud.estado === "cerrada" && ["cerrada_sin_respuesta", "rechazada"].includes(solicitud.estado);
         const totalProductos = Number(totalVersionSeleccionada || 0).toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         const acciones = <div className="space-y-2">
             {errorAccionOferta && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{errorAccionOferta}</p>}
+            {!gestiona && <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">Solo consulta. {cuentaComercial?.ejecutivo_asignado ? `Las ofertas de este cliente las gestiona ${cuentaComercial.ejecutivo_nombre || "otro ejecutivo"}.` : "Las ofertas las gestiona un ejecutivo comercial."}</p>}
             <button type="button" onClick={() => void descargarPdfVersion()} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-700">Ver PDF V{versionSeleccionada.version}</button>
             {esBorrador && !envioBloqueadoPorRevision && <button type="button" onClick={() => { setErrorAccionOferta(""); setAccionOferta("enviar"); }} disabled={!lineasVersionSeleccionada.length} className="w-full rounded-lg bg-blue-700 px-3 py-2.5 text-xs font-semibold text-white disabled:opacity-50">✓ Guardar y registrar envío</button>}
+            {(esBorrador || esEnviada) && lineasSinPeso.length > 0 && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Falta el peso en kg de: {lineasSinPeso.map((linea) => linea.producto?.nombre || `Producto nuevo (${linea.cotizacionDetalle.id})`).join(", ")}. Sin peso no hay precio: {esBorrador ? "completa el material, el micraje y las medidas para poder enviar la oferta." : "prepara una nueva versión con el material, el micraje y las medidas completos antes de registrar la aceptación."}</p>}
             {esBorrador && lineasSinEvaluacionViabilidad.length > 0 && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">El envío está bloqueado porque falta la evaluación automática de viabilidad de: {lineasSinEvaluacionViabilidad.map((linea) => linea.producto?.nombre || `Producto nuevo (${linea.cotizacionDetalle.id})`).join(", ")}.</p>}
             {esBorrador && productosSinAprobacionTecnica.length > 0 && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">El envío está bloqueado hasta que Producción apruebe: {productosSinAprobacionTecnica.map((linea) => linea.producto?.nombre || `Producto nuevo (${linea.cotizacionDetalle.id})`).join(", ")}.</p>}
             {esEnviada && <>
                 <button type="button" onClick={() => { setErrorAccionOferta(""); setAccionOferta("aceptar"); }} className="w-full rounded-lg bg-emerald-700 px-3 py-2.5 text-xs font-semibold text-white">✓ Registrar aceptación del cliente</button>
                 <button type="button" onClick={() => { setErrorAccionOferta(""); setAccionOferta("rechazar"); }} className="w-full rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-semibold text-rose-700">Cerrar oportunidad</button>
             </>}
+            {puedeReabrir && !mostrarReapertura && <button type="button" onClick={() => { setErrorAccionOferta(""); setMostrarReapertura(true); }} className="w-full rounded-lg bg-blue-700 px-3 py-2.5 text-xs font-semibold text-white">↻ Reabrir oferta</button>}
+            {puedeReabrir && mostrarReapertura && <div className="space-y-2 rounded-lg border border-blue-200 bg-blue-50 p-3">
+                <label className="block text-xs font-semibold text-slate-700">Motivo de la reapertura (opcional)
+                    <textarea value={motivoReapertura} onChange={(event) => setMotivoReapertura(event.target.value)} rows={2} placeholder="Ej. El cliente volvió a comunicarse..." className="mt-1 block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-normal text-slate-800" />
+                </label>
+                <div className="flex gap-2">
+                    <button type="button" onClick={() => void confirmarReapertura()} disabled={reabrirCotizacion.isPending} className="flex-1 rounded-lg bg-blue-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{reabrirCotizacion.isPending ? "Reabriendo…" : "Confirmar"}</button>
+                    <button type="button" onClick={() => setMostrarReapertura(false)} disabled={reabrirCotizacion.isPending} className="flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700">Cancelar</button>
+                </div>
+            </div>}
             {puedeCrearVersion && <button type="button" onClick={() => void prepararNuevaVersionOferta()} disabled={crearVersionCotizacion.isPending} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-700 disabled:opacity-50">{crearVersionCotizacion.isPending ? "Creando versión…" : "+ Nueva versión para negociar"}</button>}
             {!['activa', 'cerrada', 'anulada'].includes(cotizacionDeSolicitud.estado) && !["aceptada", "anulada"].includes(versionSeleccionada.estado)}
             <button type="button" onClick={() => setMostrarActividadOferta(true)} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-700">◉ Registrar seguimiento</button>
@@ -692,9 +727,9 @@ export default function RequerimientoDetallePage() {
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {[
                     ["Cliente / empresa", nombreClienteOferta], ["Registro automático", new Date(versionSeleccionada.created_at).toLocaleString("es-BO")],
-                    ["Forma de pago", versionSeleccionada.forma_pago], ["Validez (días)", versionSeleccionada.validez_dias],
+                    ["Forma de pago", versionSeleccionada.forma_pago],
                     ["Plazo de entrega (días)", versionSeleccionada.plazo_entrega_dias], ["Tipo de días", versionSeleccionada.tipo_dias],
-                    ["Inicio del plazo", versionSeleccionada.inicio_plazo], ["Fecha de entrega comprometida", formatDate(versionSeleccionada.fecha_entrega_comprometida)],
+                    ["Inicio del plazo", versionSeleccionada.inicio_plazo], [versionSeleccionada.estado === "aceptada" ? "Fecha de entrega comprometida" : "Fecha de entrega estimada", formatDate(versionSeleccionada.fecha_entrega_comprometida)],
                     ["Lugar de entrega", versionSeleccionada.tipo_lugar_entrega], ["Departamento destino", versionSeleccionada.departamento_destino],
                     ["Ciudad destino", versionSeleccionada.ciudad_destino], ["Ubicación del cliente", versionSeleccionada.ubicacion_cliente],
                     ["Sucursal INPLAZ", versionSeleccionada.sucursal_inplaz],
@@ -873,7 +908,7 @@ export default function RequerimientoDetallePage() {
                                 ["camiseta", "normal", "rinonera", "con_asa", "refuerzo", "solapa", "adhesiva", "cierre_facil"]
                             )}
                         </>}{especificacion.especificacionBobina && <>{["ancho", "longitud", "diametro", "diametro_nucleo", "peso"].map((field) =>
-                            campoTecnico(`especificacion_bobina.${field}`, field.replaceAll("_", " "))
+                            campoTecnico(`especificacion_bobina.${field}`, field === "longitud" ? "metros por rollo" : field.replaceAll("_", " "))
                         )}{campoTecnico("especificacion_bobina.configuracion_pelicula", "Configuración", ["tubular", "corte_lateral", "corte_separacion"])}</>}{campoTecnico("otras_caracteristicas", "Otras características")}</div><label className="block max-w-lg text-xs text-slate-600">Motivo del cambio<input value={formLinea.motivo_cambio} onChange={(event) => setFormLinea({ ...formLinea, motivo_cambio: event.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm" /></label><p className="text-[11px] text-slate-500">Los cambios técnicos siguen el proceso existente de versionado y evaluación de viabilidad.</p></fieldset>}
                         <div className="flex justify-end gap-2"><button type="button" onClick={() => setLineaEditandoId(null)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">Cancelar</button><button type="submit" disabled={guardandoLinea} className="rounded-lg bg-blue-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{guardandoLinea ? "Guardando…" : "Guardar cambios"}</button></div>
                     </form>
@@ -1185,7 +1220,7 @@ export default function RequerimientoDetallePage() {
                                                         {versionTecnica.especificacionBobina && <fieldset><legend className="mb-2 text-sm font-semibold">Bobina · medidas</legend><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{["ancho", "diametro", "diametro_nucleo", "peso", "longitud"].map((campo) =>
                                                             campoTecnico(
                                                                 `especificacion_bobina.${campo}`,
-                                                                `${campo.replaceAll("_", " ")} (cm / kg según corresponda)`
+                                                                campo === "longitud" ? "metros por rollo (m)" : `${campo.replaceAll("_", " ")} (cm / kg según corresponda)`
                                                             )
                                                         )}{campoTecnico("especificacion_bobina.configuracion_pelicula", "Configuración de película", ["tubular", "corte_lateral", "corte_separacion"])}{campoTecnico("especificacion_bobina.tipo_nucleo", "Tipo de núcleo")}{campoTecnico("especificacion_bobina.otras_caracteristicas", "Otras características de bobina")}</div></fieldset>}
                                                         <p className="text-xs text-muted-foreground">Al guardar, las características modificadas crean una nueva versión técnica y vuelven a pasar por la evaluación de viabilidad. Los datos de esta versión quedarán en el historial.</p>
@@ -1614,7 +1649,7 @@ export default function RequerimientoDetallePage() {
                                         />
 
                                         <InfoItem
-                                            label="Longitud"
+                                            label="Metros por rollo"
                                             value={
                                                 bobinaMostrar.longitud
                                                     ? `${bobinaMostrar.longitud} m`

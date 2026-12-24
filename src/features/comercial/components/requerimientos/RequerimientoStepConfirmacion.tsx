@@ -582,7 +582,7 @@ export default function RequerimientoStepConfirmacion({
                   />
 
                   <InfoItem
-                    label="Longitud"
+                    label="Metros por rollo"
                     value={
                       longitud
                         ? `${longitud} m`

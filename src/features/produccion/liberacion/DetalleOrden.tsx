@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 
+import CambiosProduccion from "../components/CambiosProduccion";
 import { fmt, mensajeError } from "../programacion/programacion.model";
 import { useAccionEjecucion } from "../ejecucion/ejecucion.hooks";
 import { fechaHora } from "../ejecucion/ejecucion.model";
@@ -9,8 +10,14 @@ import { liberacionApi } from "./liberacion.api";
 import { TONO_ORDEN } from "./liberacion.model";
 import type { LiberacionListado, OrdenLiberacion } from "./liberacion.types";
 
-/** Campo de motivo obligatorio que se abre al pulsar un botón de rechazo. */
-function Rechazo({ etiqueta, ocupado, onEnviar }: { etiqueta: string; ocupado: boolean; onEnviar: (motivo: string) => void }) {
+/** Campo de motivo obligatorio que se abre al pulsar el botón. */
+function ConMotivo({ etiqueta, campo = "Motivo del rechazo", confirmar = "Confirmar rechazo", ocupado, onEnviar }: {
+  etiqueta: string;
+  campo?: string;
+  confirmar?: string;
+  ocupado: boolean;
+  onEnviar: (motivo: string) => void;
+}) {
   const [abierto, setAbierto] = useState(false);
   const [motivo, setMotivo] = useState("");
   if (!abierto) {
@@ -23,12 +30,12 @@ function Rechazo({ etiqueta, ocupado, onEnviar }: { etiqueta: string; ocupado: b
   return (
     <form className="eje-form" aria-label={etiqueta} onSubmit={enviar}>
       <div className="eje-campos">
-        <label className="eje-campo"><span>Motivo del rechazo</span>
+        <label className="eje-campo"><span>{campo}</span>
           <input className="pid-input" autoFocus value={motivo} onChange={e => setMotivo(e.target.value)} />
         </label>
       </div>
       <div className="prg-row">
-        <button type="submit" className="pid-btn blue" disabled={ocupado || !motivo.trim()}>Confirmar rechazo</button>
+        <button type="submit" className="pid-btn blue" disabled={ocupado || !motivo.trim()}>{confirmar}</button>
         <button type="button" className="pid-btn" disabled={ocupado} onClick={() => setAbierto(false)}>Cancelar</button>
       </div>
     </form>
@@ -115,18 +122,23 @@ export function DetalleOrden({ orden: o, permisos }: { orden: OrdenLiberacion; p
             {revision.estado === "pendiente" ? "Rechazada antes por: " : revision.estado === "rechazada" ? "Motivo: " : ""}{revision.observaciones}
           </div>
         )}
-        {revision.estado === "pendiente" && (permisos.puede_aceptar ? (
+        {revision.estado === "pendiente" && revision.motivo_reenvio && (
+          <div className="pid-banner prg-banner-edit">Producción la reenvió sin cambios: {revision.motivo_reenvio}</div>
+        )}
+        {o.cambios && <CambiosProduccion cambios={o.cambios} />}
+        {revision.estado === "pendiente" && (permisos.puede_aceptar && o.puede_aceptar ? (
           <div className="prg-row">
             <button type="button" className="pid-btn blue" disabled={ocupado} onClick={() => ejecutar(() => liberacionApi.revisar(id, "aceptar"))}>Aceptar orden</button>
-            <Rechazo etiqueta="Rechazar orden" ocupado={ocupado} onEnviar={motivo => ejecutar(() => liberacionApi.revisar(id, "rechazar", motivo))} />
+            <ConMotivo etiqueta="Rechazar orden" ocupado={ocupado} onEnviar={motivo => ejecutar(() => liberacionApi.revisar(id, "rechazar", motivo))} />
           </div>
-        ) : <p className="prg-note">La acepta o rechaza el Ejecutivo Comercial.</p>)}
+        ) : <p className="prg-note">La acepta o rechaza {o.ejecutivo ? `${o.ejecutivo}, ejecutivo asignado al cliente` : "el Ejecutivo Comercial"}.</p>)}
         {revision.estado === "rechazada" && (permisos.puede_reenviar ? (
           <div className="prg-row">
             <Link className="pid-btn" to="/produccion/ordenes-trabajo">Corregir parámetros</Link>
-            <button type="button" className="pid-btn blue" disabled={ocupado} onClick={() => ejecutar(() => liberacionApi.reenviar(id))}>Reenviar a Comercial</button>
+            <p className="prg-note">Al corregir un parámetro, la orden vuelve sola a Comercial.</p>
+            <ConMotivo etiqueta="Reenviar sin cambios" campo="¿Por qué no hace falta corregirla?" confirmar="Reenviar a Comercial" ocupado={ocupado} onEnviar={motivo => ejecutar(() => liberacionApi.reenviar(id, motivo))} />
           </div>
-        ) : <p className="prg-note">El Jefe de Producción debe corregirla y reenviarla.</p>)}
+        ) : <p className="prg-note">La corrige el Jefe de Producción y vuelve a Comercial.</p>)}
       </article>
 
       <article className={`eje-etapa${o.paso === "homologar" || o.paso === "no_homologado" ? " actual" : ""}`} aria-label="Homologación">
@@ -160,7 +172,7 @@ export function DetalleOrden({ orden: o, permisos }: { orden: OrdenLiberacion; p
                   />
                   {homologacion.estado === "pendiente" && (
                     <div className="prg-row lib-rechazo">
-                      <Rechazo etiqueta="Rechazar homologación" ocupado={ocupado} onEnviar={observaciones => ejecutar(() => liberacionApi.homologar(id, { decision: "rechazar", observaciones }))} />
+                      <ConMotivo etiqueta="Rechazar homologación" ocupado={ocupado} onEnviar={observaciones => ejecutar(() => liberacionApi.homologar(id, { decision: "rechazar", observaciones }))} />
                     </div>
                   )}
                 </>

@@ -77,13 +77,17 @@ export default function FichaGeneralEditable({ cuenta }: { cuenta: CuentaComerci
         <div className="flex items-start gap-3">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Building2 className="h-4 w-4" /></span>
           <div>
-            <h2 className="text-base font-semibold text-foreground">Ficha comercial editable · {cuenta.nombre_comercial || cuenta.razon_social || "Cuenta"}</h2>
-            <p className="mt-1 text-sm text-muted-foreground">Edita los datos de la cuenta y guarda los cambios directamente en INCORE.</p>
+            <h2 className="text-base font-semibold text-foreground">Ficha comercial{cuenta.puede_editar ? " editable" : ""} · {cuenta.nombre_comercial || cuenta.razon_social || "Cuenta"}</h2>
+            <p className="mt-1 text-sm text-muted-foreground">{cuenta.puede_editar
+              ? "Edita los datos de la cuenta y guarda los cambios directamente en INCORE."
+              : cuenta.ejecutivo_asignado
+                ? `Solo consulta. Este cliente lo gestiona ${cuenta.ejecutivo_nombre || "otro ejecutivo"}.`
+                : "Solo consulta. Un ejecutivo comercial puede editar esta cuenta."}</p>
           </div>
         </div>
       </header>
       <form onSubmit={submit}>
-        <div className="grid gap-x-4 gap-y-4 p-5 sm:grid-cols-2 lg:grid-cols-3 sm:p-6">
+        <fieldset disabled={!cuenta.puede_editar} className="grid gap-x-4 gap-y-4 p-5 disabled:opacity-80 sm:grid-cols-2 lg:grid-cols-3 sm:p-6">
           <label className={label}>Tipo de persona<input className={`${control} cursor-not-allowed`} value={cuenta.tipo_persona === "juridica" ? "Persona jurídica" : "Persona natural"} readOnly /></label>
           <label className={label}>Tipo de documento<select className={control} value={form.documento_identidad ?? ""} onChange={e => set("documento_identidad", (e.target.value || null) as CuentaComercialUpdate["documento_identidad"])}><option value="">Sin documento</option><option value="nit">NIT</option><option value="ci">CI</option></select></label>
           <label className={label}>Número de documento<input className={control} maxLength={10} value={form.numero_documento ?? ""} onChange={e => set("numero_documento", e.target.value)} /></label>
@@ -156,16 +160,16 @@ export default function FichaGeneralEditable({ cuenta }: { cuenta: CuentaComerci
             </select>
           </label>
           <div className="flex items-end text-xs text-muted-foreground"><CalendarDays className="mr-2 mb-3 h-4 w-4 shrink-0" />Alta registrada: {new Date(cuenta.fecha_alta).toLocaleDateString("es-BO")}</div>
-        </div>
+        </fieldset>
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-5 py-4 sm:px-6">
           <p className="text-xs text-muted-foreground">Los contactos y las direcciones se administran en las secciones siguientes.</p>
           <div className="flex items-center gap-3">
             {guardado && <span role="status" className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-700"><Check className="h-4 w-4" />Guardado</span>}
             {error && <span role="alert" className="text-sm text-destructive">{error}</span>}
-            <button type="submit" disabled={update.isPending} className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60">
+            {cuenta.puede_editar && <button type="submit" disabled={update.isPending} className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60">
               {update.isPending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
               {update.isPending ? "Guardando…" : "Guardar ficha general"}
-            </button>
+            </button>}
           </div>
         </div>
         <Toast

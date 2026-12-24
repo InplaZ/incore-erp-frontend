@@ -18,7 +18,9 @@ const orden = (extra: Partial<OrdenLiberacion> = {}): OrdenLiberacion => ({
   producto: { detalle_id: 3, nombre: "Bolsa", medida: "40×60", material: "pebd", unidad: "bolsa" },
   objetivo: "10000.00", kg_objetivo: "200.00", ruta: ["Extrusión", "Confección"], lote: "L-1", observaciones: "",
   ficha: [{ campo: "Micraje", valor: "50.00" }], paso: "aceptar", paso_label: "Por aceptar",
-  revision: { estado: "pendiente", usuario: "", fecha: null, observaciones: "" },
+  revision: { estado: "pendiente", usuario: "", fecha: null, observaciones: "", motivo_reenvio: "" },
+  cambios: { modificados: [], completados: [], correcciones: [] },
+  puede_aceptar: true, ejecutivo: "Eva Rojas",
   homologacion: {
     producto: { id: 9, codigo: "BLS-1", nombre: "Bolsa" }, estado: "pendiente", numero: "", usuario: "", fecha: null,
     observaciones: "", impreso: false,
@@ -27,7 +29,7 @@ const orden = (extra: Partial<OrdenLiberacion> = {}): OrdenLiberacion => ({
 });
 const aceptada = (extra: Partial<OrdenLiberacion> = {}) => orden({
   paso: "homologar", paso_label: "Por homologar",
-  revision: { estado: "aceptada", usuario: "Eva", fecha: "2026-12-22T12:00:00Z", observaciones: "" }, ...extra,
+  revision: { estado: "aceptada", usuario: "Eva", fecha: "2026-12-22T12:00:00Z", observaciones: "", motivo_reenvio: "" }, ...extra,
 });
 
 function abrir(ordenes: OrdenLiberacion[], permisos: Partial<LiberacionListado> = {}, url = "/produccion/liberacion?id=5") {
@@ -52,6 +54,13 @@ describe("LiberacionPage", () => {
     await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
   });
 
+  it("otro ejecutivo solo consulta la orden", async () => {
+    abrir([orden({ puede_aceptar: false })], { puede_aceptar: true });
+    expect(await screen.findByText(/La acepta o rechaza Eva Rojas/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Aceptar orden" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Rechazar orden" })).toBeNull();
+  });
+
   it("el rechazo comercial exige motivo", async () => {
     const user = userEvent.setup();
     abrir([orden()], { puede_aceptar: true });
@@ -63,13 +72,28 @@ describe("LiberacionPage", () => {
     expect(api.post).toHaveBeenCalledWith(`${ORDENES}5/revisar-comercialmente/`, { decision: "rechazar", observaciones: "Medida incorrecta" });
   });
 
-  it("el jefe reenvía una orden rechazada", async () => {
+  it("el jefe reenvía sin cambios una orden rechazada explicando por qué", async () => {
     const user = userEvent.setup();
-    const revision = { estado: "rechazada" as const, usuario: "Eva", fecha: "2026-12-22T12:00:00Z", observaciones: "Medida" };
+    const revision = { estado: "rechazada" as const, usuario: "Eva", fecha: "2026-12-22T12:00:00Z", observaciones: "Medida", motivo_reenvio: "" };
     abrir([orden({ paso: "rechazada", paso_label: "Rechazada por Comercial", revision })], { puede_reenviar: true });
     expect(await screen.findByText("Motivo: Medida")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Reenviar a Comercial" }));
-    expect(api.post).toHaveBeenCalledWith(`${ORDENES}5/reenviar-revision-comercial/`, {});
+    await user.click(screen.getByRole("button", { name: "Reenviar sin cambios" }));
+    const confirmar = screen.getByRole("button", { name: "Reenviar a Comercial" });
+    expect(confirmar).toBeDisabled();
+    await user.type(screen.getByLabelText("¿Por qué no hace falta corregirla?"), "La medida es la del pedido");
+    await user.click(confirmar);
+    expect(api.post).toHaveBeenCalledWith(`${ORDENES}5/reenviar-revision-comercial/`, { motivo: "La medida es la del pedido" });
+  });
+
+  it("la ejecutiva ve lo que cambió Producción y la respuesta del jefe", async () => {
+    const cambio = { area: "Extrusión", campo: "Micraje", anterior: "50", nuevo: "60", motivo: "" };
+    abrir([orden({
+      revision: { estado: "pendiente", usuario: "", fecha: null, observaciones: "Medida", motivo_reenvio: "Es la del pedido" },
+      cambios: { modificados: [cambio], completados: [], correcciones: [] },
+    })], { puede_aceptar: true });
+    expect(await screen.findByText("Producción cambió lo que confirmó el cliente")).toBeInTheDocument();
+    expect(screen.getByRole("listitem")).toHaveTextContent("Extrusión · Micraje: 50 → 60");
+    expect(screen.getByText(/reenvió sin cambios: Es la del pedido/)).toBeInTheDocument();
   });
 
   it("Almacenes homologa con número y ve el error del backend", async () => {
@@ -87,7 +111,7 @@ describe("LiberacionPage", () => {
   it("no ofrece homologar antes de la aceptación ni sin permiso", async () => {
     abrir([orden()], { puede_homologar: true });
     expect(await screen.findByText(/Se habilita cuando Comercial acepta/)).toBeInTheDocument();
-    expect(screen.getByText(/La acepta o rechaza el Ejecutivo Comercial/)).toBeInTheDocument();
+    expect(screen.getByText(/La acepta o rechaza Eva Rojas/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Homologar|Aceptar orden/ })).not.toBeInTheDocument();
   });
 

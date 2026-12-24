@@ -31,7 +31,8 @@ function money(value: string | number | undefined, currency: "BOB" | "USD") {
 
 function formatDate(value?: string | null) {
   if (!value) return "—";
-  const date = new Date(value);
+  // Una fecha sin hora se lee como UTC y en Bolivia mostraría el día anterior.
+  const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T12:00:00` : value);
   return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString("es-BO", { day: "2-digit", month: "short", year: "numeric" });
 }
 
@@ -238,7 +239,7 @@ function PedidoRow({ pedido, canApprove, isConfirming, onConfirm, onDetail }: { 
     <td className="px-3 py-3 text-center">{pedido.productos_count}</td>
     <td className="px-3 py-3"><div className="flex flex-wrap gap-2">
       <button type="button" onClick={onDetail} className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-2 text-xs font-medium hover:bg-muted"><Eye className="h-3.5 w-3.5" />Ver</button>
-      {canApprove && pedido.estado === "borrador" && (
+      {canApprove && pedido.puede_gestionar && pedido.estado === "borrador" && (
         <button
           type="button"
           onClick={onConfirm}
@@ -437,7 +438,7 @@ const TECHNICAL_LABELS: Record<string, string> = {
   fuelle_inferior: "Fuelle inferior", fuelle_superior: "Fuelle superior", tipo_troquel: "Tipo de troquel", tipo_sello: "Tipo de sello",
   pestana: "Pestaña", acabado_especial: "Acabado especial", otras_caracteristicas: "Otras características", ancho: "Ancho",
   configuracion_pelicula: "Configuración de película", diametro: "Diámetro", diametro_nucleo: "Diámetro del núcleo",
-  tipo_nucleo: "Tipo de núcleo", peso: "Peso", longitud: "Longitud",
+  tipo_nucleo: "Tipo de núcleo", peso: "Peso", longitud: "Metros por rollo",
 };
 
 const TECHNICAL_METADATA = new Set(["id", "created_at", "updated_at"]);
@@ -492,8 +493,11 @@ function AcceptedSpecification({ line, compact = false }: { line: PedidoConDetal
     ["Otras características", firstValue(value(bag, "otras_caracteristicas"), value(bobbin, "otras_caracteristicas"), requested?.otras_caracteristicas)],
   ];
   const renderedFields = quickFields.filter(([, item]) => item !== undefined && item !== null && item !== "" && item !== false);
+  // En una bobina los metros por rollo ya salen en su especificación.
+  const versionFields = { ...(snapshot ? snapshot.version : legacyVersion(line)) } as Record<string, SnapshotValor>;
+  if (hasDisplayValue(bobbin.longitud ?? null)) delete versionFields.metros;
   const allSections: Array<[string, Record<string, SnapshotValor> | null | undefined]> = [
-    ["Versión técnica", snapshot ? snapshot.version : legacyVersion(line)],
+    ["Versión técnica", versionFields],
     ["Especificación de bolsa", snapshot ? snapshot.especificacion_bolsa : undefined],
     ["Especificación de bobina", snapshot ? snapshot.especificacion_bobina : undefined],
   ];
@@ -539,14 +543,14 @@ const DELIVERY_LABELS: Record<string, string> = {
 };
 
 const COMMERCIAL_CONDITION_LABELS: Record<string, string> = {
-  forma_pago: "Forma de pago", validez_dias: "Validez", plazo_entrega_dias: "Plazo de entrega", tipo_dias: "Tipo de días",
+  forma_pago: "Forma de pago", plazo_entrega_dias: "Plazo de entrega", tipo_dias: "Tipo de días",
   inicio_plazo: "Inicio del plazo", fecha_entrega_comprometida: "Fecha comprometida", tipo_lugar_entrega: "Lugar de entrega",
   departamento_destino: "Departamento", ciudad_destino: "Ciudad", sucursal_inplaz: "Sucursal INPLAZ",
   observaciones_comerciales: "Observaciones comerciales", venta_por: "Venta por",
 };
 
 function CommercialConditions({ conditions }: { conditions: Record<string, SnapshotValor> }) {
-  const entries = Object.entries(conditions).filter(([key, item]) => !isTechnicalMetadata(key) && !key.endsWith("_id") && hasDisplayValue(item));
+  const entries = Object.entries(conditions).filter(([key, item]) => key !== "validez_dias" && !isTechnicalMetadata(key) && !key.endsWith("_id") && hasDisplayValue(item));
   if (!entries.length) return null;
   return <section className="rounded-lg border border-border p-4">
     <h3 className="mb-3 font-semibold">Condiciones de la versión aceptada</h3>
@@ -554,7 +558,6 @@ function CommercialConditions({ conditions }: { conditions: Record<string, Snaps
       let value = readableSnapshotValue(item, key);
       if (key === "tipo_lugar_entrega" || key === "tipo_dias" || key === "inicio_plazo" || key === "venta_por") value = DELIVERY_LABELS[String(item)] ?? value;
       if (key === "fecha_entrega_comprometida") value = formatDate(String(item));
-      if (key === "validez_dias") value = `${value} días`;
       if (key === "plazo_entrega_dias") value = `${value} días`;
       return <div key={key} className="min-w-0"><dt className="text-[11px] font-medium text-muted-foreground">{COMMERCIAL_CONDITION_LABELS[key] ?? humanizeKey(key)}</dt><dd className="mt-1 whitespace-pre-wrap break-words text-sm">{value}</dd></div>;
     })}</dl>
