@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { construirPdfAvance, construirPdfCola, construirPdfCronograma, construirPdfEvaluacion, nombreArchivo } from "./programacion-pdf";
-import { avanceDeId, etapaActual, etiquetaJornada, lineasHabilitar, plazoEntrega, totalBorrador } from "./programacion.reportes";
+import {
+  avanceDeId, etapaActual, etiquetaJornada, faltaMaterial, lineasHabilitar, plazoEntrega, resumenEvaluacion, totalBorrador,
+} from "./programacion.reportes";
 import type { CandidatoCola, ColaTrabajo, Cronograma, DocumentoCronograma, EvaluacionCronograma, IdBasico } from "./programacion.types";
 
 const maquina = { id: 1, codigo: "EXT-01", nombre: "Extrusora 1", estado: "operativo" };
@@ -28,7 +30,7 @@ const cronograma: Cronograma = {
 
 const candidato = (habilitable: string): CandidatoCola => ({
   linea_id: 1, equipo: maquina, orden_produccion: orden, pedido, producto,
-  kg_plan: "100", kg_procesados: "0", kg_en_cola: "0", kg_habilitable: habilitable,
+  kg_plan: "100", kg_procesados: "0", kg_no_conformes: "0", kg_en_cola: "0", kg_habilitable: habilitable,
 });
 
 describe("reportes de programación", () => {
@@ -67,7 +69,7 @@ describe("reportes de programación", () => {
 
 describe("PDFs de programación", () => {
   it("genera el cronograma, el avance, la cola y la evaluación sin errores", () => {
-    const linea = { posicion: 1, fecha_programada: null, orden_produccion: orden, pedido, producto, kg_plan: "100", kg_procesados: "40", kg_saldo: "60" };
+    const linea = { posicion: 1, fecha_programada: null, orden_produccion: orden, pedido, producto, kg_plan: "100", kg_procesados: "40", kg_no_conformes: "0", kg_saldo: "60" };
     const documento: DocumentoCronograma = {
       cronograma, version: 1, historico: false, estado_label: "Vigente", motivo: "",
       maquinas: [{ equipo: maquina, lineas: Array.from({ length: 40 }, () => linea), totales: { kg_plan: "4000", kg_procesados: "1600", kg_saldo: "2400" } }],
@@ -86,17 +88,25 @@ describe("PDFs de programación", () => {
       trabajos: [{ id: 1, referencia: "COLA-00001", jornada: "2026-12-21", version: 1, equipo: maquina, equipo_real: null, orden_produccion: orden, pedido, producto,
         kg_habilitados: "30", kg_hechos: "10", kg_saldo: "20", estado: "parcial", estado_label: "Parcial", arrastre: false, posicion: 1, puede_retirar: true,
         creado_por: null, creado_en: "", liberado_en: null, motivo_liberacion: "" }],
-      resumen: { kg_habilitados: "30", kg_hechos: "10", kg_saldo: "20", kg_arrastre: "0", kg_habilitable: "0" },
+      resumen: { kg_habilitados: "30", kg_hechos: "10", kg_saldo: "20", kg_arrastre: "0", kg_habilitable: "0", kg_cola_dia: "100", kg_hechos_dia: "68", cumplimiento_dia: 68 },
     };
     expect(construirPdfCola(cola).doc.getNumberOfPages()).toBe(1);
 
     const evaluacion: EvaluacionCronograma = {
       cronograma, versiones: 2,
-      resumen: { kg_plan_inicial: "160", kg_plan_final: "120", kg_procesados: "100", kg_saldo: "30", kg_habilitados: "30", cumplimiento: 75 },
-      filas: [{ equipo: maquina, orden_produccion: orden, pedido, producto, kg_inicial: "100", kg_final: "120", kg_procesados: "90",
+      resumen: { kg_plan_inicial: "160", kg_plan_final: "120", kg_procesados: "100", kg_conformes: "90", kg_no_conformes: "10", area_kg_inicial: "500",
+        area_kg_ingresos: "680", area_kg_hechos: "300", avance_area: 25.42, kg_falta_material: "40", kg_saldo: "30", kg_habilitados: "30", cumplimiento: 75 },
+      filas: [{ equipo: maquina, orden_produccion: orden, pedido, producto, kg_inicial: "100", kg_final: "120", kg_procesados: "90", kg_conformes: "80", kg_no_conformes: "10",
+        cumplimiento: 66.67, kg_entrado: "600", kg_salido: "580", avance_id_area: 96.67, kg_falta_material: "40", origen_material: "Extrusión",
         kg_pendiente: "30", kg_habilitados: "30", kg_saldo_area: "150", retirado_del_plan: false }],
       cierre: { cerrado_en: "2026-12-28T12:00:00Z", cerrado_por: "Jefe", siguiente: { id: 2, numero: 101 } },
     };
     expect(construirPdfEvaluacion(evaluacion).doc.getNumberOfPages()).toBe(1);
+    expect(resumenEvaluacion(evaluacion).slice(0, 3).map(k => [k.valor, k.detalle])).toEqual([
+      ["75,0%", "90,0 conformes de 120,0 kg"], ["100,0 kg", "10,0 kg rechazados"], ["25,4%", "300,0 de 500,0 iniciales + 680,0 ingresados"],
+    ]);
+    expect(faltaMaterial(evaluacion.filas[0], true)).toBe("Faltaron 40,0 kg de Extrusión");
+    expect(faltaMaterial(evaluacion.filas[0], false)).toBe("Falta recibir 40,0 kg de Extrusión");
+    expect(faltaMaterial({ ...evaluacion.filas[0], kg_falta_material: "0.00" }, true)).toBeNull();
   });
 });

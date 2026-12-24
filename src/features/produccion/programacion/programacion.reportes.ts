@@ -1,6 +1,6 @@
 /** Cálculos puros para los reportes de Programación (avance, cola, documentos). */
-import { addDays, num } from "./programacion.model";
-import type { CandidatoCola, EstadoHabilitacion, IdBasico, TrabajoCola } from "./programacion.types";
+import { addDays, fmt, fmtPct, num } from "./programacion.model";
+import type { CandidatoCola, EstadoHabilitacion, EvaluacionCronograma, FilaEvaluacion, IdBasico, TrabajoCola } from "./programacion.types";
 
 export const etiquetaVersion = (version: number) => `V${version}`;
 
@@ -111,4 +111,38 @@ export function totalBorrador(borrador: Record<number, string>) {
     const n = Number(String(v).replace(",", "."));
     return s + (Number.isFinite(n) && n > 0 ? n : 0);
   }, 0);
+}
+
+/** Indicadores de la evaluación semanal. El avance de cada ID va en su fila. */
+export function resumenEvaluacion({ resumen: r }: EvaluacionCronograma) {
+  const rechazado = num(r.kg_no_conformes);
+  return [
+    { titulo: "Cumplimiento del programa", valor: fmtPct(r.cumplimiento), detalle: `${fmt(r.kg_conformes)} conformes de ${fmt(r.kg_plan_final)} kg` },
+    { titulo: "Producido", valor: `${fmt(r.kg_procesados)} kg`, detalle: rechazado > 0 ? `${fmt(rechazado)} kg rechazados` : "sin rechazos" },
+    {
+      titulo: "Avance de pendientes del área", valor: fmtPct(r.avance_area),
+      detalle: r.avance_area === null
+        ? "sin material registrado"
+        : `${fmt(r.area_kg_hechos)} de ${fmt(r.area_kg_inicial)} iniciales + ${fmt(r.area_kg_ingresos)} ingresados`,
+    },
+    {
+      titulo: "Pendiente", valor: `${fmt(r.kg_saldo)} kg`,
+      detalle: num(r.kg_falta_material) > 0 ? `${fmt(r.kg_falta_material)} kg por falta de material` : "",
+    },
+    { titulo: "Plan inicial", valor: `${fmt(r.kg_plan_inicial)} kg`, detalle: "" },
+  ];
+}
+
+/** «Faltaron 400 kg de Extrusión»: lo que el área no pudo hacer porque no le llegó. */
+export function faltaMaterial(f: FilaEvaluacion, cerrada: boolean) {
+  if (num(f.kg_falta_material) <= 0) return null;
+  const origen = f.origen_material ? ` de ${f.origen_material}` : " de material";
+  return `${cerrada ? "Faltaron" : "Falta recibir"} ${fmt(f.kg_falta_material)} kg${origen}`;
+}
+
+export function notaEvaluacion(e: EvaluacionCronograma) {
+  return `Cumplimiento del programa = conforme ÷ programado (versión vigente; ${e.versiones} ${e.versiones === 1 ? "versión" : "versiones"}). `
+    + "Lo rechazado por Calidad se produjo, pero sigue pendiente. "
+    + "Avance de pendientes del área = conforme ÷ (material que había al empezar la semana + ingresos), con todos los ID del área. "
+    + "Avance del ID = lo que salió del área por WIP o NEPA ÷ lo que entró, desde que empezó.";
 }

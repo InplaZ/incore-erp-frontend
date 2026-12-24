@@ -106,6 +106,8 @@ export interface LineaTablero extends IdBasico {
   equipo: Maquina | null;
   kg_plan: string;
   kg_procesados: string;
+  /** Procesado menos lo que rechazó Calidad: es lo que cumple el plan. */
+  kg_conformes: string;
   kg_saldo: string;
   avance_plan: number | null;
   observaciones: string;
@@ -118,6 +120,7 @@ export interface Totales {
   ids: number;
   kg_plan: string;
   kg_procesados: string;
+  kg_conformes: string;
   kg_saldo: string;
   cumplimiento: number | null;
   monto_bs: string;
@@ -158,6 +161,7 @@ export interface SaldoArrastre {
   equipo: number | null;
   kg_plan: string;
   kg_procesados: string;
+  kg_no_conformes: string;
   kg_saldo: string;
 }
 
@@ -216,6 +220,7 @@ export interface LineaDocumento {
   producto: ProductoRef | null;
   kg_plan: string | null;
   kg_procesados: string | null;
+  kg_no_conformes: string | null;
   kg_saldo: string | null;
 }
 
@@ -247,7 +252,20 @@ export interface FilaEvaluacion {
   kg_inicial: string;
   kg_final: string;
   kg_procesados: string;
+  kg_conformes: string;
+  /** Lo rechazado se produjo, pero sigue pendiente. */
+  kg_no_conformes: string;
   kg_pendiente: string;
+  /** Conforme ÷ programado. */
+  cumplimiento: number | null;
+  /** Lo que entró al área y lo que salió de ella por WIP o NEPA, desde que empezó el ID. */
+  kg_entrado: string;
+  kg_salido: string;
+  /** Salió ÷ entró. */
+  avance_id_area: number | null;
+  /** Parte del pendiente que no se pudo hacer por falta de material. */
+  kg_falta_material: string;
+  origen_material: string | null;
   kg_habilitados: string;
   kg_saldo_area: string | null;
   retirado_del_plan: boolean;
@@ -260,6 +278,14 @@ export interface EvaluacionCronograma {
     kg_plan_inicial: string;
     kg_plan_final: string;
     kg_procesados: string;
+    kg_conformes: string;
+    kg_no_conformes: string;
+    /** Todos los ID con material en el área, estén o no en el cronograma. */
+    area_kg_inicial: string;
+    area_kg_ingresos: string;
+    area_kg_hechos: string;
+    avance_area: number | null;
+    kg_falta_material: string;
     kg_saldo: string;
     kg_habilitados: string;
     cumplimiento: number | null;
@@ -292,6 +318,7 @@ export interface CandidatoCola {
   producto: ProductoRef | null;
   kg_plan: string;
   kg_procesados: string;
+  kg_no_conformes: string;
   kg_en_cola: string;
   kg_habilitable: string;
 }
@@ -343,6 +370,10 @@ export interface ColaTrabajo {
     kg_saldo: string;
     kg_arrastre: string;
     kg_habilitable: string;
+    /** Lo que había en la cola de la jornada, arrastre incluido, y lo que se hizo conforme. */
+    kg_cola_dia: string;
+    kg_hechos_dia: string;
+    cumplimiento_dia: number | null;
   };
   mensaje?: string;
 }
