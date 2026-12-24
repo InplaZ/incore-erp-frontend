@@ -232,14 +232,17 @@ export function getPedidoEstadoLabel(
   estado: Pedido["estado"],
 ): string {
   switch (estado) {
-    case "pendiente":
-      return "Pendiente";
+    case "borrador":
+      return "Borrador";
 
     case "confirmado":
       return "Confirmado";
 
-    case "en_proceso":
-      return "En proceso";
+    case "habilitado_produccion":
+      return "Habilitado para Producción";
+
+    case "en_produccion":
+      return "En producción";
 
     case "finalizado":
       return "Finalizado";
@@ -263,7 +266,8 @@ export function formatDate(
     return "Sin fecha";
   }
 
-  const date = new Date(value);
+  // Una fecha sin hora se lee como UTC y en Bolivia mostraría el día anterior.
+  const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T12:00:00` : value);
 
   if (Number.isNaN(date.getTime())) {
     return value;

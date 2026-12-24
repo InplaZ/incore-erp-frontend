@@ -1,4 +1,4 @@
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useState, type ReactNode, type FormEvent } from "react";
 
 import {
@@ -37,7 +37,6 @@ import {
 } from "../comercial.hooks";
 
 import type {
-  CuentaComercial,
   ActividadComercial,
   SolicitudComercial,
   Pedido,
@@ -46,16 +45,29 @@ import type {
   ContactoComercialUpdate,
 } from "../comercial.types";
 
+import { nombreEtapa } from "../clientes.model";
+import {
+  formatDate,
+  formatDateTime,
+  formatNumber,
+  getActividadTipoLabel,
+  getClientName,
+  getInitials,
+  getPedidoEstadoLabel,
+  getSolicitudEstadoLabel,
+} from "../utils/comercial.formatters";
 import FichaGeneralEditable from "@/features/comercial/components/FichaGeneralEditable";
 import UbicacionesComercialesSection from "@/features/comercial/components/UbicacionesComercialesSection";
 import DocumentacionCuentaSection from "@/features/comercial/components/DocumentacionCuentaSection";
 import ComunicacionesModal from "@/features/comercial/components/ComunicacionModal";
-type DetailTab =
-  | "resumen"
-  | "actividades"
-  | "solicitudes"
-  | "pedidos";
+const SECCIONES = ["resumen", "ofertas", "pedidos", "actividades", "datos", "documentos"] as const;
+type DetailTab = (typeof SECCIONES)[number];
 
+const OFERTA_TERMINADA = new Set<SolicitudComercial["estado"]>([
+  "confirmada", "convertida", "rechazada", "cerrada_sin_respuesta", "vencida", "cancelada",
+]);
+
+import NuevaActividadModal from "@/features/comercial/components/actividades/NuevaActividadModal";
 import ActividadMenu from "@/features/comercial/components/actividades/ActividadMenu";
 import RegistrarComunicacionModal from "@/features/comercial/components/RegistrarComunicacionModal";
 import ConfirmDialog from "../../../components/feedback/ConfirmDialog";
@@ -63,6 +75,9 @@ import ConfirmDialog from "../../../components/feedback/ConfirmDialog";
 function DetallesCliente() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  // La lista envía sus filtros para volver a ella tal como estaba.
+  const location = useLocation();
+  const volverA = `/clientes${(location.state as { filtros?: string } | null)?.filtros ?? ""}`;
 
   /*
    * El id viene de la URL como string.
@@ -132,6 +147,7 @@ function DetallesCliente() {
    * con ellos dentro de esta vista.
    */
   const pedidos: Pedido[] = pedidosResponse?.results ?? [];
+  const totalPedidos = pedidosResponse?.count ?? pedidos.length;
 
   /*
    * Estado del modal de edición.
@@ -139,7 +155,11 @@ function DetallesCliente() {
   /*
    * Pestaña activa dentro del detalle del cliente.
    */
-  const [activeTab, setActiveTab] = useState<DetailTab>("resumen");
+  // La sección queda en la dirección: al volver de una oferta se abre la misma.
+  const [params, setParams] = useSearchParams();
+  const activeTab: DetailTab = SECCIONES.find((item) => item === params.get("seccion")) ?? "resumen";
+  const cambiarSeccion = (seccion: DetailTab) =>
+    setParams(seccion === "resumen" ? {} : { seccion }, { replace: true, state: location.state });
 
   /**
    * ESTADOS PARA ACCIONES DE LA ACTIVIDAD
@@ -150,8 +170,9 @@ function DetallesCliente() {
   const [actividadEliminar, setActividadEliminar] =
     useState<ActividadComercial | null>(null);
 
-  const [showRegistrarComunicacion, setShowRegistrarComunicacion] =
-    useState(false);
+  const [comunicacionDe, setComunicacionDe] =
+    useState<ActividadComercial | null>(null);
+  const [nuevaActividad, setNuevaActividad] = useState(false);
 
   /**
    * HOOK PARA ELIMINAR
@@ -174,7 +195,7 @@ function DetallesCliente() {
       <div className="space-y-4">
         <button
           type="button"
-          onClick={() => navigate("/clientes")}
+          onClick={() => navigate(volverA)}
           className="inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
         >
           <ArrowLeft className="h-4 w-4" />
@@ -201,7 +222,7 @@ function DetallesCliente() {
       <div className="space-y-6">
         <button
           type="button"
-          onClick={() => navigate("/clientes")}
+          onClick={() => navigate(volverA)}
           className="inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
         >
           <ArrowLeft className="h-4 w-4" />
@@ -228,7 +249,7 @@ function DetallesCliente() {
       <div className="space-y-6">
         <button
           type="button"
-          onClick={() => navigate("/clientes")}
+          onClick={() => navigate(volverA)}
           className="inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
         >
           <ArrowLeft className="h-4 w-4" />
@@ -273,314 +294,211 @@ function DetallesCliente() {
    * ============================================================
    */
 
-  return (
-    <div className="space-y-6">
-      {/* ======================================================
-          NAVEGACIÓN
-      ======================================================= */}
+  const ofertas = [...solicitudes].sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime());
+  const pedidosRecientes = [...pedidos].sort((a, b) => new Date(b.fecha_pedido).getTime() - new Date(a.fecha_pedido).getTime());
+  const ofertasEnCurso = ofertas.filter((oferta) => !OFERTA_TERMINADA.has(oferta.estado));
+  const pedidosEnCurso = pedidos.filter((pedido) => pedido.estado !== "finalizado" && pedido.estado !== "cancelado");
+  const inactivo = cliente.estado === "inactivo";
+  const nombre = getClientName(cliente);
+  const persona = cliente.contacto_principal;
+  const telefono = persona?.telefono || cliente.telefono;
+  const correo = persona?.correo || cliente.correo;
+  const faltantes = [
+    !cliente.numero_documento && "número de documento",
+    cliente.contactos_count === 0 && "una persona de contacto",
+    cliente.ubicaciones_count === 0 && "un lugar de entrega",
+  ].filter(Boolean) as string[];
 
+  return (
+    <div className="space-y-5">
       <button
         type="button"
-        onClick={() => navigate("/clientes")}
+        onClick={() => navigate(volverA)}
         className="inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
       >
         <ArrowLeft className="h-4 w-4" />
         Volver a clientes
       </button>
-      {/* ======================================================
-    INFORMACIÓN DEL CLIENTE
-======================================================= */}
 
-      <FichaGeneralEditable cuenta={cliente} />
-
-      {/* ======================================================
-          CONTACTOS COMERCIALES
-      ======================================================= */}
-
-      <ContactosComercialesSection cuentaComercialId={clienteId} puedeEditar={cliente.puede_editar} />
-      <UbicacionesComercialesSection cuentaComercialId={clienteId} puedeEditar={cliente.puede_editar} />
-      <DocumentacionCuentaSection
-        cuentaComercialId={clienteId}
-        puedeEditar={cliente.puede_editar}
-        nombreComercial={cliente.nombre_comercial || cliente.razon_social || getClientName(cliente)}
-      />
-
-      {/* ======================================================
-          NAVEGACIÓN COMERCIAL
-      ======================================================= */}
-
-      <section className="rounded-xl border border-border bg-card">
-        <div className="overflow-x-auto border-b border-border">
-          <div className="flex min-w-max">
-            <TabButton
-              active={activeTab === "resumen"}
-              onClick={() => setActiveTab("resumen")}
-            >
-              Resumen
-            </TabButton>
-
-            <TabButton
-              active={activeTab === "actividades"}
-              onClick={() => setActiveTab("actividades")}
-              count={actividades.length}
-            >
-              Actividades
-            </TabButton>
-
-            <TabButton
-              active={activeTab === "solicitudes"}
-              onClick={() => setActiveTab("solicitudes")}
-              count={solicitudes.length}
-            >
-              Solicitudes
-            </TabButton>
-
-            <TabButton
-              active={activeTab === "pedidos"}
-              onClick={() => setActiveTab("pedidos")}
-              count={pedidos.length}
-            >
-              Pedidos
-            </TabButton>
-          </div>
-        </div>
-
-        {/* ====================================================
-            RESUMEN
-        ===================================================== */}
-
-        {activeTab === "resumen" && (
-          <div className="space-y-6 p-6">
-            {/* Resumen comercial + próxima actividad */}
-            <div className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
-              <div className="rounded-xl border border-border">
-                <SectionHeader
-                  title="Resumen comercial"
-                  description="Una vista rápida de la relación con este cliente."
-                />
-
-                <div className="grid grid-cols-1 divide-y divide-border sm:grid-cols-2 sm:divide-x sm:divide-y-0">
-                  <SummaryMetric
-                    icon={
-                      <CalendarClock className="h-4 w-4" />
-                    }
-                    label="Actividades"
-                    value={actividades.length}
-                  />
-
-                  <SummaryMetric
-                    icon={
-                      <ClipboardList className="h-4 w-4" />
-                    }
-                    label="Solicitudes"
-                    value={solicitudes.length}
-                  />
-
-                  <SummaryMetric
-                    icon={
-                      <FileText className="h-4 w-4" />
-                    }
-                    label="Cotizaciones"
-                    value="—"
-                  />
-
-                  <SummaryMetric
-                    icon={
-                      <ShoppingCart className="h-4 w-4" />
-                    }
-                    label="Pedidos"
-                    value={pedidos.length}
-                  />
-                </div>
+      {/* Quién es y qué se puede hacer: siempre visible */}
+      <header className="rounded-xl border border-border bg-card p-5">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+          <div className="flex min-w-0 items-start gap-4">
+            <span aria-hidden className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-sm font-bold text-primary">
+              {getInitials(nombre)}
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-xl font-bold text-foreground">{nombre}</h1>
+                <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">{nombreEtapa(cliente.etapa_crm)}</span>
+                {inactivo && <span className="rounded-full bg-destructive/10 px-2.5 py-1 text-xs font-medium text-destructive">Inactivo</span>}
               </div>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {[
+                  cliente.razon_social !== nombre && cliente.razon_social,
+                  cliente.numero_documento && `${cliente.documento_identidad?.toUpperCase() ?? ""} ${cliente.numero_documento}`.trim(),
+                  cliente.codigo_cliente && `Código ${cliente.codigo_cliente}`,
+                ].filter(Boolean).join(" · ") || "Sin documento registrado"}
+              </p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Ejecutiva: <span className="font-medium text-foreground">{cliente.ejecutivo_nombre || "Sin asignar"}</span>
+                {!cliente.puede_editar && " · Solo consulta"}
+              </p>
+            </div>
+          </div>
+          {cliente.puede_editar && (
+            <div className="flex flex-wrap gap-2">
+              {activeTab !== "datos" && (
+                <button
+                  type="button"
+                  onClick={() => cambiarSeccion("datos")}
+                  className="inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-border px-3 py-2.5 text-sm font-medium text-foreground hover:bg-secondary sm:flex-none"
+                >
+                  <Pencil className="h-4 w-4 shrink-0" />Editar datos
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setNuevaActividad(true)}
+                className="inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-border px-3 py-2.5 text-sm font-medium text-foreground hover:bg-secondary sm:flex-none"
+              >
+                <CalendarClock className="h-4 w-4 shrink-0" />Nueva actividad
+              </button>
+              {!inactivo && (
+                <Link
+                  to={`/requerimientos/?cliente=${clienteId}`}
+                  className="inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-primary px-3 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 sm:flex-none"
+                >
+                  <FileText className="h-4 w-4 shrink-0" />Nueva oferta
+                </Link>
+              )}
+            </div>
+          )}
+        </div>
+      </header>
 
-              {/* Próxima actividad */}
-              <div className="rounded-xl border border-border">
-                <SectionHeader
-                  title="Próxima actividad"
-                  description="Siguiente actividad programada."
-                />
+      <nav aria-label="Secciones del cliente" className="overflow-x-auto border-b border-border">
+        <div className="flex min-w-max">
+          <TabButton active={activeTab === "resumen"} onClick={() => cambiarSeccion("resumen")}>Resumen</TabButton>
+          <TabButton active={activeTab === "ofertas"} onClick={() => cambiarSeccion("ofertas")} count={solicitudes.length}>Ofertas</TabButton>
+          <TabButton active={activeTab === "pedidos"} onClick={() => cambiarSeccion("pedidos")} count={totalPedidos}>Pedidos</TabButton>
+          <TabButton active={activeTab === "actividades"} onClick={() => cambiarSeccion("actividades")} count={actividades.length}>Actividades</TabButton>
+          <TabButton active={activeTab === "datos"} onClick={() => cambiarSeccion("datos")}>Datos y personas</TabButton>
+          <TabButton active={activeTab === "documentos"} onClick={() => cambiarSeccion("documentos")}>Documentos e historial</TabButton>
+        </div>
+      </nav>
 
-                <div className="p-5">
-                  {proximaActividad ? (
-                    <NextActivityCard
-                      actividad={proximaActividad}
-                    />
-                  ) : (
-                    <EmptyState
-                      title="No hay actividades próximas"
-                      description="No existen actividades pendientes programadas para este cliente."
-                    />
+      {activeTab === "resumen" && (
+        <div className="space-y-5">
+          {cliente.puede_editar && faltantes.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-5 py-3 text-sm text-foreground">
+              <span>Para completar la ficha falta: {faltantes.join(", ")}.</span>
+              <button type="button" onClick={() => cambiarSeccion("datos")} className="font-semibold underline underline-offset-2">Completar datos</button>
+            </div>
+          )}
+          <div className="grid gap-5 lg:grid-cols-2">
+            <Panel titulo="Persona de contacto" enlace="Ver todas" onEnlace={() => cambiarSeccion("datos")}>
+              {persona || telefono || correo ? (
+                <div className="space-y-2 p-5 text-sm">
+                  <p className="font-medium text-foreground">
+                    {persona ? nombreContacto(persona) : "Contacto general"}
+                    {persona?.cargo && <span className="font-normal text-muted-foreground"> · {persona.cargo}</span>}
+                  </p>
+                  {telefono && <a href={`tel:${telefono}`} className="flex w-fit items-center gap-2 text-primary hover:underline"><Phone className="h-4 w-4" />{telefono}</a>}
+                  {correo && <a href={`mailto:${correo}`} className="flex w-fit items-center gap-2 break-all text-primary hover:underline"><Mail className="h-4 w-4 shrink-0" />{correo}</a>}
+                  {cliente.ubicacion_principal && (
+                    <p className="flex items-center gap-2 text-muted-foreground">
+                      <MapPin className="h-4 w-4 shrink-0" />
+                      {[cliente.ubicacion_principal.alias, cliente.ubicacion_principal.ciudad, cliente.ubicacion_principal.direccion].filter(Boolean).join(" · ")}
+                    </p>
                   )}
                 </div>
-              </div>
-            </div>
+              ) : <Vacio>Todavía no hay una persona de contacto.</Vacio>}
+            </Panel>
+            <Panel titulo="Próxima actividad" enlace="Ver agenda" onEnlace={() => cambiarSeccion("actividades")}>
+              {isLoadingActividades ? <LoadingMessage /> : proximaActividad
+                ? <div className="p-5"><NextActivityCard actividad={proximaActividad} /></div>
+                : <Vacio>No hay actividades pendientes.</Vacio>}
+            </Panel>
+            <Panel titulo={`Ofertas en curso (${ofertasEnCurso.length})`} enlace="Ver todas" onEnlace={() => cambiarSeccion("ofertas")}>
+              {isLoadingSolicitudes ? <LoadingMessage /> : ofertasEnCurso.length
+                ? ofertasEnCurso.slice(0, 3).map((oferta, index, lista) => (
+                  <SolicitudRow key={oferta.id} solicitud={oferta} last={index === lista.length - 1} />
+                ))
+                : <Vacio>No hay ofertas en curso.</Vacio>}
+            </Panel>
+            <Panel titulo={`Pedidos en curso (${pedidosEnCurso.length})`} enlace="Ver todos" onEnlace={() => cambiarSeccion("pedidos")}>
+              {isLoadingPedidos ? <LoadingMessage /> : pedidosEnCurso.length
+                ? pedidosEnCurso.slice(0, 3).map((pedido, index, lista) => (
+                  <PedidoRow key={pedido.id} pedido={pedido} last={index === lista.length - 1} />
+                ))
+                : <Vacio>No hay pedidos en curso.</Vacio>}
+            </Panel>
           </div>
-        )}
+        </div>
+      )}
 
-        {/* ====================================================
-            ACTIVIDADES
-        ===================================================== */}
-
-        {activeTab === "actividades" && (
-          <div>
-            <div className="flex items-center justify-between border-b border-border px-6 py-5">
-              <div>
-                <h2 className="font-semibold text-foreground">
-                  Actividades comerciales
-                </h2>
-
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Llamadas, reuniones y seguimientos asociados al cliente.
-                </p>
-              </div>
-
-              <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
-                {actividades.length} registros
-              </span>
-            </div>
-
-            {isLoadingActividades ? (
-              <LoadingMessage />
-            ) : actividades.length > 0 ? (
-              <div>
-                {[...actividades]
-                  .sort(
-                    (a, b) =>
-                      new Date(
-                        b.fecha_programada,
-                      ).getTime() -
-                      new Date(
-                        a.fecha_programada,
-                      ).getTime(),
-                  )
-                  .map((actividad, index, array) => (
-                    <ActivityRow
-                      key={actividad.id}
-                      actividad={actividad}
-                      last={index === array.length - 1}
-                      onEdit={() => setActividadEditar(actividad)}
-                      onDelete={() => setActividadEliminar(actividad)}
-                      onRegistrarComunicacion={() =>
-                        setShowRegistrarComunicacion(true)
-                      }
-                    />
-                  ))}
-              </div>
-            ) : (
-              <EmptyState
-                title="No hay actividades registradas"
-                description="Este cliente todavía no tiene actividades comerciales."
+      {activeTab === "ofertas" && (
+        <section className="rounded-xl border border-border bg-card">
+          {isLoadingSolicitudes ? <LoadingMessage /> : ofertas.length > 0
+            ? ofertas.map((oferta, index) => (
+              <SolicitudRow
+                key={oferta.id}
+                solicitud={oferta}
+                last={index === ofertas.length - 1}
+                onViewComunicaciones={(item) => setSolicitudComunicacionId(item.id)}
               />
-            )}
-          </div>
-        )}
+            ))
+            : <EmptyState title="Todavía no hay ofertas" description="Usa «Nueva oferta» para preparar la primera." />}
+        </section>
+      )}
 
-        {/* ====================================================
-            SOLICITUDES
-        ===================================================== */}
+      {activeTab === "pedidos" && (
+        <section className="rounded-xl border border-border bg-card">
+          {isLoadingPedidos ? <LoadingMessage /> : pedidosRecientes.length > 0
+            ? pedidosRecientes.map((pedido, index) => (
+              <PedidoRow key={pedido.id} pedido={pedido} last={index === pedidosRecientes.length - 1} />
+            ))
+            : <EmptyState title="Todavía no hay pedidos" description="Los pedidos aparecen aquí cuando el cliente acepta una oferta." />}
+          {totalPedidos > pedidos.length && (
+            <p className="border-t border-border px-6 py-3 text-center text-xs text-muted-foreground">
+              Se muestran los {pedidos.length} más recientes de {totalPedidos}. <Link to="/pedido" className="font-medium text-primary hover:underline">Ver todos en Pedidos comerciales</Link>
+            </p>
+          )}
+        </section>
+      )}
 
-        {activeTab === "solicitudes" && (
-          <div>
-            <div className="flex items-center justify-between border-b border-border px-6 py-5">
-              <div>
-                <h2 className="font-semibold text-foreground">
-                  Solicitudes comerciales
-                </h2>
+      {activeTab === "actividades" && (
+        <section className="rounded-xl border border-border bg-card">
+          {isLoadingActividades ? <LoadingMessage /> : actividades.length > 0
+            ? [...actividades]
+              .sort((a, b) => new Date(b.fecha_programada).getTime() - new Date(a.fecha_programada).getTime())
+              .map((actividad, index, lista) => (
+                <ActivityRow
+                  key={actividad.id}
+                  actividad={actividad}
+                  last={index === lista.length - 1}
+                  onEdit={() => setActividadEditar(actividad)}
+                  onDelete={() => setActividadEliminar(actividad)}
+                  onRegistrarComunicacion={() => setComunicacionDe(actividad)}
+                />
+              ))
+            : <EmptyState title="Todavía no hay actividades" description="Agenda una llamada, visita o reunión con «Nueva actividad»." />}
+        </section>
+      )}
 
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Requerimientos registrados para este cliente.
-                </p>
-              </div>
+      {/* Sigue montada al cambiar de sección para no perder lo escrito sin guardar. */}
+      <div hidden={activeTab !== "datos"} className={activeTab === "datos" ? "space-y-5" : undefined}>
+        <FichaGeneralEditable cuenta={cliente} />
+        <ContactosComercialesSection cuentaComercialId={clienteId} puedeEditar={cliente.puede_editar} />
+        <UbicacionesComercialesSection cuentaComercialId={clienteId} puedeEditar={cliente.puede_editar} />
+      </div>
 
-              <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
-                {solicitudes.length} registros
-              </span>
-            </div>
-
-            {isLoadingSolicitudes ? (
-              <LoadingMessage />
-            ) : solicitudes.length > 0 ? (
-              <div>
-                {[...solicitudes]
-                  .sort(
-                    (a, b) =>
-                      new Date(b.fecha).getTime() -
-                      new Date(a.fecha).getTime(),
-                  )
-                  .map((solicitud, index, array) => (
-                    <SolicitudRow
-                      key={solicitud.id}
-                      solicitud={solicitud}
-                      last={index === array.length - 1}
-                      onViewComunicaciones={(solicitud) => {
-                        setSolicitudComunicacionId(solicitud.id);
-                      }}
-                    />
-                  ))}
-              </div>
-            ) : (
-              <EmptyState
-                title="No hay solicitudes registradas"
-                description="Este cliente todavía no tiene requerimientos comerciales."
-              />
-            )}
-          </div>
-        )}
-
-        {/* ====================================================
-            PEDIDOS
-        ===================================================== */}
-
-        {activeTab === "pedidos" && (
-          <div>
-            <div className="flex items-center justify-between border-b border-border px-6 py-5">
-              <div>
-                <h2 className="font-semibold text-foreground">
-                  Pedidos
-                </h2>
-
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Pedidos asociados directamente a este cliente.
-                </p>
-              </div>
-
-              <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
-                {pedidos.length} registros
-              </span>
-            </div>
-
-            {isLoadingPedidos ? (
-              <LoadingMessage />
-            ) : pedidos.length > 0 ? (
-              <div>
-                {[...pedidos]
-                  .sort(
-                    (a, b) =>
-                      new Date(
-                        b.fecha_pedido,
-                      ).getTime() -
-                      new Date(
-                        a.fecha_pedido,
-                      ).getTime(),
-                  )
-                  .map((pedido, index, array) => (
-                    <PedidoRow
-                      key={pedido.id}
-                      pedido={pedido}
-                      last={index === array.length - 1}
-                    />
-                  ))}
-              </div>
-            ) : (
-              <EmptyState
-                title="No hay pedidos registrados"
-                description="Este cliente todavía no tiene pedidos asociados."
-              />
-            )}
-          </div>
-        )}
-      </section>
+      {activeTab === "documentos" && (
+        <div className="space-y-5">
+          <DocumentacionCuentaSection cuentaComercialId={clienteId} puedeEditar={cliente.puede_editar} nombreComercial={nombre} />
+        </div>
+      )}
 
       {/* CONFIRMAR ELIMINACIÓN */}
       <ConfirmDialog
@@ -615,10 +533,18 @@ function DetallesCliente() {
 
       {/* REGISTRAR COMUNICACIÓN */}
       <RegistrarComunicacionModal
-        open={showRegistrarComunicacion}
-        onClose={() =>
-          setShowRegistrarComunicacion(false)
-        }
+        key={comunicacionDe?.id ?? "cerrado"}
+        open={comunicacionDe !== null}
+        onClose={() => setComunicacionDe(null)}
+        solicitudInicial={comunicacionDe?.solicitud_comercial ?? undefined}
+        cotizacionVersionInicial={comunicacionDe?.cotizacion_version ?? null}
+        actividadComercialInicial={comunicacionDe?.id ?? null}
+      />
+      <NuevaActividadModal
+        open={nuevaActividad || actividadEditar !== null}
+        actividad={actividadEditar ?? undefined}
+        cuentaComercialInicial={clienteId}
+        onClose={() => { setNuevaActividad(false); setActividadEditar(null); }}
       />
       {/* ======================================================
           MODAL COMUNICACIONES
@@ -1127,49 +1053,28 @@ function CampoContacto({
    COMPONENTES AUXILIARES
 ============================================================ */
 
-function SectionHeader({
-  title,
-  description,
-}: {
-  title: string;
-  description?: string;
+
+function Panel({ titulo, enlace, onEnlace, children }: {
+  titulo: string;
+  enlace: string;
+  onEnlace: () => void;
+  children: ReactNode;
 }) {
   return (
-    <div className="border-b border-border px-6 py-4">
-      <h2 className="font-semibold text-foreground">
-        {title}
-      </h2>
-
-      {description && (
-        <p className="mt-1 text-sm text-muted-foreground">
-          {description}
-        </p>
-      )}
-    </div>
+    <section className="rounded-xl border border-border bg-card">
+      <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-3.5">
+        <h2 className="text-sm font-semibold text-foreground">{titulo}</h2>
+        <button type="button" onClick={onEnlace} className="text-xs font-medium text-primary hover:underline">{enlace}</button>
+      </div>
+      {children}
+    </section>
   );
 }
 
-function EstadoBadge({
-  estado,
-}: {
-  estado: CuentaComercial["estado"];
-}) {
-  const styles =
-    estado === "cliente"
-      ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-      : estado === "prospecto"
-        ? "bg-primary/10 text-primary"
-        : "bg-secondary text-muted-foreground";
+const Vacio = ({ children }: { children: ReactNode }) => (
+  <p className="px-5 py-8 text-center text-sm text-muted-foreground">{children}</p>
+);
 
-  return (
-    <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${styles}`}
-    >
-      <span className="h-1.5 w-1.5 rounded-full bg-current" />
-      {getEstadoLabel(estado)}
-    </span>
-  );
-}
 function TabButton({
   active,
   onClick,
@@ -1212,39 +1117,14 @@ function TabButton({
   );
 }
 
-function SummaryMetric({
-  icon,
-  label,
-  value,
-}: {
-  icon: ReactNode;
-  label: string;
-  value: number | string;
-}) {
-  return (
-    <div className="flex items-center gap-3 p-5">
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-        {icon}
-      </div>
-
-      <div>
-        <p className="text-xs text-muted-foreground">
-          {label}
-        </p>
-
-        <p className="mt-0.5 text-xl font-semibold text-foreground">
-          {value}
-        </p>
-      </div>
-    </div>
-  );
-}
 
 function NextActivityCard({
   actividad,
 }: {
   actividad: ActividadComercial;
 }) {
+  const atrasada = new Date(actividad.fecha_programada).getTime() < Date.now();
+
   return (
     <div className="rounded-lg border border-border bg-secondary/30 p-4">
       <div className="flex items-start gap-3">
@@ -1270,6 +1150,7 @@ function NextActivityCard({
           <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
             <CalendarClock className="h-3.5 w-3.5" />
             {formatDateTime(actividad.fecha_programada)}
+            {atrasada && <span className="font-medium text-destructive">Atrasada</span>}
           </div>
         </div>
       </div>
@@ -1353,7 +1234,7 @@ function SolicitudRow({
 }: {
   solicitud: SolicitudComercial;
   last: boolean;
-  onViewComunicaciones: (solicitud: SolicitudComercial) => void;
+  onViewComunicaciones?: (solicitud: SolicitudComercial) => void;
 }) {
   return (
     <div
@@ -1373,7 +1254,7 @@ function SolicitudRow({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <p className="text-sm font-medium text-foreground">
-              Solicitud #{solicitud.id}
+              Oferta #{solicitud.id}
             </p>
 
             <p className="mt-1 text-sm text-muted-foreground">
@@ -1412,7 +1293,7 @@ function SolicitudRow({
       </Link>
 
       {/* Acción de comunicaciones */}
-      <div className="flex shrink-0 items-center">
+      {onViewComunicaciones && <div className="flex shrink-0 items-center">
         <button
           type="button"
           onClick={() => onViewComunicaciones(solicitud)}
@@ -1422,7 +1303,7 @@ function SolicitudRow({
           <MessageCircle className="h-4 w-4" />
           <span className="hidden sm:inline">Comunicaciones</span>
         </button>
-      </div>
+      </div>}
     </div>
   );
 }
@@ -1435,8 +1316,9 @@ function PedidoRow({
   last: boolean;
 }) {
   return (
-    <div
-      className={`flex gap-4 px-6 py-4 ${!last ? "border-b border-border" : ""
+    <Link
+      to={`/pedido?pedido=${pedido.id}`}
+      className={`flex gap-4 px-6 py-4 transition-colors hover:bg-secondary/40 ${!last ? "border-b border-border" : ""
         }`}
     >
       <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
@@ -1451,8 +1333,7 @@ function PedidoRow({
             </p>
 
             <p className="mt-1 text-sm text-muted-foreground">
-              Pedido registrado el{" "}
-              {formatDate(pedido.fecha_pedido)}
+              {formatDate(pedido.fecha_pedido)} · {pedido.moneda === "USD" ? "USD" : "Bs"} {Number(pedido.subtotal).toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </p>
           </div>
 
@@ -1474,7 +1355,7 @@ function PedidoRow({
           )}
         </div>
       </div>
-    </div>
+    </Link>
   );
 }
 
@@ -1583,76 +1464,9 @@ function LoadingMessage() {
    HELPERS
 ============================================================ */
 
-function getClientName(client: CuentaComercial): string {
-  if (client.tipo_persona === "juridica") {
-    return client.nombre_comercial || client.razon_social || "Sin razón social";
-  }
 
-  return (
-    [
-      client.nombres,
-      client.apellido_paterno,
-      client.apellido_materno,
-    ]
-      .filter(Boolean)
-      .join(" ") || "Sin nombre"
-  );
-}
 
-function getInitials(name: string): string {
-  const words = name
-    .split(" ")
-    .filter(Boolean);
 
-  if (words.length === 0) {
-    return "CL";
-  }
-
-  if (words.length === 1) {
-    return words[0].slice(0, 2).toUpperCase();
-  }
-
-  return (
-    words[0][0] +
-    words[1][0]
-  ).toUpperCase();
-}
-
-function getEstadoLabel(
-  estado: CuentaComercial["estado"],
-): string {
-  switch (estado) {
-    case "cliente":
-      return "Activo";
-
-    case "prospecto":
-      return "Prospecto";
-
-    case "inactivo":
-      return "Inactivo";
-
-    default:
-      return estado;
-  }
-}
-
-function getTipoRelacionLabel(
-  tipoRelacion: CuentaComercial["tipo_relacion"],
-): string {
-  switch (tipoRelacion) {
-    case "cliente":
-      return "Cliente";
-
-    case "proveedor":
-      return "Proveedor";
-
-    case "ambos":
-      return "Cliente y proveedor";
-
-    default:
-      return tipoRelacion || "-";
-  }
-}
 
 function getActividadIcon(
   tipo: ActividadComercial["tipo"],
@@ -1669,20 +1483,6 @@ function getActividadIcon(
   }
 }
 
-function getActividadTipoLabel(
-  tipo: ActividadComercial["tipo"],
-): string {
-  switch (tipo) {
-    case "llamada":
-      return "Llamada";
-
-    case "reunion":
-      return "Reunión";
-
-    default:
-      return tipo;
-  }
-}
 
 function getActividadEstadoLabel(
   estado: ActividadComercial["estado"],
@@ -1705,118 +1505,9 @@ function getActividadEstadoLabel(
   }
 }
 
-function getSolicitudEstadoLabel(
-  estado: SolicitudComercial["estado"],
-): string {
-  switch (estado) {
-    case "recibida":
-      return "Recibida";
 
-    case "en_revision":
-      return "En revisión";
 
-    case "en_negociacion":
-      return "En negociación";
 
-    case "aprobada":
-      return "Aprobada";
 
-    case "confirmada":
-      return "Confirmada";
-
-    case "rechazada":
-      return "Rechazada";
-
-    case "cancelada":
-      return "Cancelada";
-
-    default:
-      return estado;
-  }
-}
-
-function getPedidoEstadoLabel(
-  estado: Pedido["estado"],
-): string {
-  switch (estado) {
-    case "pendiente":
-      return "Pendiente";
-
-    case "confirmado":
-      return "Confirmado";
-
-    case "en_proceso":
-      return "En proceso";
-
-    case "finalizado":
-      return "Finalizado";
-
-    case "cancelado":
-      return "Cancelado";
-
-    default:
-      return estado;
-  }
-}
-
-function formatDate(
-  value?: string | null,
-): string {
-  if (!value) {
-    return "Sin fecha";
-  }
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-
-  return date.toLocaleDateString("es-BO", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
-}
-
-function formatDateTime(
-  value?: string | null,
-): string {
-  if (!value) {
-    return "Sin fecha";
-  }
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-
-  return date.toLocaleDateString("es-BO", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-function formatNumber(
-  value?: string | number | null,
-): string {
-  if (value === null || value === undefined || value === "") {
-    return "";
-  }
-
-  const number = Number(value);
-
-  if (Number.isNaN(number)) {
-    return String(value);
-  }
-
-  return new Intl.NumberFormat("es-BO", {
-    maximumFractionDigits: 2,
-  }).format(number);
-}
 
 export default DetallesCliente;

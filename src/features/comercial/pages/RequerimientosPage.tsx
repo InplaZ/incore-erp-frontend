@@ -275,7 +275,7 @@ export default function RequerimientosPage() {
    * Cliente
    */
   const [cuentaComercialId, setCuentaComercialId] =
-    useState<number | null>(null);
+    useState<number | null>(Number(searchParams.get("cliente")) || null);
   const { data: ubicacionesCliente = [] } = useUbicacionesCuentaComercial(cuentaComercialId || 0);
   const [buscarCliente, setBuscarCliente] = useState("");
   const [mostrarSugerenciasCliente, setMostrarSugerenciasCliente] = useState(false);

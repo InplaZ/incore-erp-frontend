@@ -113,14 +113,14 @@ export default function PedidoPage() {
       }
 
       setConfirmationFeedback(
-        result.notificacion_almacenes_enviada
+        result.notificacion_jefe_produccion_enviada
           ? {
             kind: "success",
-            message: `${pedido.numero} fue confirmado comercialmente y se notificó a Almacenes.${avisoAsignacion}`,
+            message: `${pedido.numero} fue confirmado comercialmente y se notificó al Jefe de Producción para que genere las órdenes de trabajo.${avisoAsignacion}`,
           }
           : {
             kind: "warning",
-            message: `${pedido.numero} fue confirmado, pero no se notificó a Almacenes porque el grupo aún no está configurado con usuarios activos.${avisoAsignacion}`,
+            message: `${pedido.numero} fue confirmado, pero no se notificó al Jefe de Producción porque no hay usuarios activos con ese rol.${avisoAsignacion}`,
           }
       );
     } catch (error) {
