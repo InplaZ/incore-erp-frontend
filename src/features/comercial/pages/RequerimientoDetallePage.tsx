@@ -21,6 +21,7 @@ import EditarRequerimientoModal from "@/features/comercial/components/EditarRequ
 import OfertaComercialDetalle from "../components/ofertas/OfertaComercialDetalle";
 import OfertaSeguimientoTimeline from "../components/ofertas/OfertaSeguimientoTimeline";
 import CatalogoOfertaModal from "../components/ofertas/CatalogoOfertaModal";
+import { DetalleCierre } from "../components/ofertas/MotivoCierre";
 import NuevaActividadModal from "../components/actividades/NuevaActividadModal";
 import ProductoComercialWizardModal from "@/features/productos/ProductoComercialWizardModal";
 import type { ProductoComercialCreado } from "@/features/productos/productos.types";
@@ -707,6 +708,7 @@ export default function RequerimientoDetallePage() {
         const puedeReabrir = gestiona && cotizacionDeSolicitud.estado === "cerrada" && ["cerrada_sin_respuesta", "rechazada"].includes(solicitud.estado);
         const totalProductos = Number(totalVersionSeleccionada || 0).toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         const acciones = <div className="space-y-2">
+            {solicitud.cierre && <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3"><DetalleCierre cierre={solicitud.cierre} /></div>}
             {errorAccionOferta && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{errorAccionOferta}</p>}
             {!gestiona && <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">Solo consulta. {cuentaComercial?.ejecutivo_asignado ? `Las ofertas de este cliente las gestiona ${cuentaComercial.ejecutivo_nombre || "otro ejecutivo"}.` : "Las ofertas las gestiona un ejecutivo comercial."}</p>}
             <button type="button" onClick={() => void descargarPdfVersion()} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-700">Ver PDF V{versionSeleccionada.version}</button>
@@ -716,7 +718,8 @@ export default function RequerimientoDetallePage() {
             {esBorrador && productosSinAprobacionTecnica.length > 0 && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">El envío está bloqueado hasta que Producción apruebe: {productosSinAprobacionTecnica.map((linea) => linea.producto?.nombre || `Producto nuevo (${linea.cotizacionDetalle.id})`).join(", ")}.</p>}
             {esEnviada && <>
                 <button type="button" onClick={() => { setErrorAccionOferta(""); setAccionOferta("aceptar"); }} className="w-full rounded-lg bg-emerald-700 px-3 py-2.5 text-xs font-semibold text-white">✓ Registrar aceptación del cliente</button>
-                <button type="button" onClick={() => { setErrorAccionOferta(""); setAccionOferta("rechazar"); }} className="w-full rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-semibold text-rose-700">Cerrar oportunidad</button>
+                <button type="button" onClick={() => { setErrorAccionOferta(""); setAccionOferta("rechazar"); }} className="w-full rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-semibold text-rose-700">Registrar rechazo del cliente</button>
+                <button type="button" onClick={() => { setErrorAccionOferta(""); setAccionOferta("cerrar"); }} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-700">Cerrar oferta</button>
             </>}
             {puedeReabrir && !mostrarReapertura && <button type="button" onClick={() => { setErrorAccionOferta(""); setMostrarReapertura(true); }} className="w-full rounded-lg bg-blue-700 px-3 py-2.5 text-xs font-semibold text-white">↻ Reabrir oferta</button>}
             {puedeReabrir && mostrarReapertura && <div className="space-y-2 rounded-lg border border-blue-200 bg-blue-50 p-3">
@@ -989,7 +992,7 @@ export default function RequerimientoDetallePage() {
                     const mensajes: Record<string, [string, string]> = {
                         aceptar: ["Aceptación registrada", "Se registró la aceptación del cliente y se generó el pedido."],
                         rechazar: ["Rechazo registrado", "Se guardó el motivo de rechazo de la cotización."],
-                        cerrar: ["Oportunidad cerrada", "Se actualizó el estado de la oportunidad."],
+                        cerrar: ["Oferta cerrada", "Quedó registrado quién la cerró y por qué."],
                         negociar: ["Negociación registrada", "Se guardó la comunicación de negociación."],
                         ninguna: ["Comunicación registrada", "La comunicación comercial se guardó correctamente."],
                         enviar: ["Cotización enviada", "Se registró el envío al cliente."],

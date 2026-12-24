@@ -5,6 +5,8 @@ interface ToastProps {
   title: string;
   description?: string;
   type?: "success" | "error";
+  /** Un botón dentro del aviso, por ejemplo «Deshacer». */
+  accion?: { texto: string; onClick: () => void };
   onClose: () => void;
 }
 
@@ -13,6 +15,7 @@ export default function Toast({
   title,
   description,
   type = "success",
+  accion,
   onClose,
 }: ToastProps) {
   if (!open) return null;
@@ -43,6 +46,11 @@ export default function Toast({
             <p className="mt-1 text-sm text-muted-foreground">
               {description}
             </p>
+          )}
+          {accion && (
+            <button type="button" onClick={accion.onClick} className="mt-2 text-sm font-semibold text-primary hover:underline">
+              {accion.texto}
+            </button>
           )}
         </div>
 

@@ -3,7 +3,6 @@ import { useState, type ReactNode, type FormEvent } from "react";
 
 import {
   ArrowLeft,
-  CalendarDays,
   CalendarClock,
   CheckCircle2,
   ClipboardList,
@@ -29,7 +28,7 @@ import {
   useActividadesComerciales,
   useSolicitudesComerciales,
   usePedidos,
-  useDeleteActividadComercial,
+  useLineaTiempoCliente,
   useContactosComerciales,
   useCreateContactoComercial,
   useUpdateContactoComercial,
@@ -50,6 +49,7 @@ import {
   formatDate,
   formatDateTime,
   formatNumber,
+  getActividadIcon,
   getActividadTipoLabel,
   getClientName,
   getInitials,
@@ -60,17 +60,19 @@ import FichaGeneralEditable from "@/features/comercial/components/FichaGeneralEd
 import UbicacionesComercialesSection from "@/features/comercial/components/UbicacionesComercialesSection";
 import DocumentacionCuentaSection from "@/features/comercial/components/DocumentacionCuentaSection";
 import ComunicacionesModal from "@/features/comercial/components/ComunicacionModal";
-const SECCIONES = ["resumen", "ofertas", "pedidos", "actividades", "datos", "documentos"] as const;
+const SECCIONES = ["resumen", "ofertas", "pedidos", "actividades", "datos", "documentos", "historial"] as const;
 type DetailTab = (typeof SECCIONES)[number];
 
 const OFERTA_TERMINADA = new Set<SolicitudComercial["estado"]>([
   "confirmada", "convertida", "rechazada", "cerrada_sin_respuesta", "vencida", "cancelada",
 ]);
 
+import MotivoCierre from "@/features/comercial/components/ofertas/MotivoCierre";
 import NuevaActividadModal from "@/features/comercial/components/actividades/NuevaActividadModal";
+import AvisoCancelada from "@/features/comercial/components/actividades/AvisoCancelada";
+import LineaTiempo from "@/features/comercial/components/LineaTiempo";
 import ActividadMenu from "@/features/comercial/components/actividades/ActividadMenu";
 import RegistrarComunicacionModal from "@/features/comercial/components/RegistrarComunicacionModal";
-import ConfirmDialog from "../../../components/feedback/ConfirmDialog";
 
 function DetallesCliente() {
   const { id } = useParams<{ id: string }>();
@@ -167,17 +169,13 @@ function DetallesCliente() {
   const [actividadEditar, setActividadEditar] =
     useState<ActividadComercial | null>(null);
 
-  const [actividadEliminar, setActividadEliminar] =
+  const [actividadCancelada, setActividadCancelada] =
     useState<ActividadComercial | null>(null);
 
   const [comunicacionDe, setComunicacionDe] =
     useState<ActividadComercial | null>(null);
   const [nuevaActividad, setNuevaActividad] = useState(false);
 
-  /**
-   * HOOK PARA ELIMINAR
-   */
-  const deleteActividad = useDeleteActividadComercial();
   /**
    * Pestaña para ver historial comunicaciones
    */
@@ -384,7 +382,8 @@ function DetallesCliente() {
           <TabButton active={activeTab === "pedidos"} onClick={() => cambiarSeccion("pedidos")} count={totalPedidos}>Pedidos</TabButton>
           <TabButton active={activeTab === "actividades"} onClick={() => cambiarSeccion("actividades")} count={actividades.length}>Actividades</TabButton>
           <TabButton active={activeTab === "datos"} onClick={() => cambiarSeccion("datos")}>Datos y personas</TabButton>
-          <TabButton active={activeTab === "documentos"} onClick={() => cambiarSeccion("documentos")}>Documentos e historial</TabButton>
+          <TabButton active={activeTab === "documentos"} onClick={() => cambiarSeccion("documentos")}>Documentos</TabButton>
+          <TabButton active={activeTab === "historial"} onClick={() => cambiarSeccion("historial")}>Historial</TabButton>
         </div>
       </nav>
 
@@ -478,8 +477,9 @@ function DetallesCliente() {
                   key={actividad.id}
                   actividad={actividad}
                   last={index === lista.length - 1}
+                  puedeGestionar={cliente.puede_editar}
                   onEdit={() => setActividadEditar(actividad)}
-                  onDelete={() => setActividadEliminar(actividad)}
+                  onCancelada={setActividadCancelada}
                   onRegistrarComunicacion={() => setComunicacionDe(actividad)}
                 />
               ))
@@ -500,36 +500,9 @@ function DetallesCliente() {
         </div>
       )}
 
-      {/* CONFIRMAR ELIMINACIÓN */}
-      <ConfirmDialog
-        open={actividadEliminar !== null}
-        title="Eliminar actividad"
-        description={
-          actividadEliminar
-            ? `¿Estás seguro de eliminar la actividad "${actividadEliminar.descripcion}"? Esta acción no se puede deshacer.`
-            : ""
-        }
-        confirmText="Eliminar"
-        cancelText="Cancelar"
-        loading={deleteActividad.isPending}
-        onConfirm={async () => {
-          if (!actividadEliminar) return;
+      {activeTab === "historial" && <HistorialCliente clienteId={clienteId} />}
 
-          try {
-            await deleteActividad.mutateAsync(
-              actividadEliminar.id,
-            );
-
-            setActividadEliminar(null);
-          } catch (error) {
-            console.error(
-              "Error al eliminar actividad:",
-              error,
-            );
-          }
-        }}
-        onCancel={() => setActividadEliminar(null)}
-      />
+      {actividadCancelada && <AvisoCancelada actividad={actividadCancelada} onClose={() => setActividadCancelada(null)} />}
 
       {/* REGISTRAR COMUNICACIÓN */}
       <RegistrarComunicacionModal
@@ -1118,6 +1091,19 @@ function TabButton({
 }
 
 
+function HistorialCliente({ clienteId }: { clienteId: number }) {
+  const { data = [], isLoading, isError } = useLineaTiempoCliente(clienteId);
+  return (
+    <section className="rounded-xl border border-border bg-card">
+      <header className="border-b border-border px-5 py-4">
+        <h2 className="text-base font-semibold text-foreground">Línea de tiempo</h2>
+        <p className="mt-1 text-sm text-muted-foreground">Todo lo que se hizo con este cliente, quién lo hizo y cuándo.</p>
+      </header>
+      <LineaTiempo eventos={data} cargando={isLoading} error={isError} conFiltros />
+    </section>
+  );
+}
+
 function NextActivityCard({
   actividad,
 }: {
@@ -1129,7 +1115,7 @@ function NextActivityCard({
     <div className="rounded-lg border border-border bg-secondary/30 p-4">
       <div className="flex items-start gap-3">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-          {getActividadIcon(actividad.tipo)}
+          {iconoActividad(actividad.tipo)}
         </div>
 
         <div className="min-w-0 flex-1">
@@ -1161,14 +1147,16 @@ function NextActivityCard({
 function ActivityRow({
   actividad,
   last,
+  puedeGestionar,
   onEdit,
-  onDelete,
+  onCancelada,
   onRegistrarComunicacion,
 }: {
   actividad: ActividadComercial;
   last: boolean;
+  puedeGestionar: boolean;
   onEdit: () => void;
-  onDelete: () => void;
+  onCancelada: (actividad: ActividadComercial) => void;
   onRegistrarComunicacion: () => void;
 }) {
   return (
@@ -1177,7 +1165,7 @@ function ActivityRow({
         }`}
     >
       <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-        {getActividadIcon(actividad.tipo)}
+        {iconoActividad(actividad.tipo)}
       </div>
 
       <div className="min-w-0 flex-1">
@@ -1217,12 +1205,12 @@ function ActivityRow({
         </div>
       </div>
       {/*Acciones*/}
-      <ActividadMenu
+      {puedeGestionar && <ActividadMenu
         actividad={actividad}
         onEdit={onEdit}
-        onDelete={onDelete}
+        onCancelada={onCancelada}
         onRegistrarComunicacion={onRegistrarComunicacion}
-      />
+      />}
     </div>
   );
 }
@@ -1262,9 +1250,7 @@ function SolicitudRow({
             </p>
           </div>
 
-          <EstadoSolicitudBadge
-            estado={solicitud.estado}
-          />
+          {!solicitud.cierre && <EstadoSolicitudBadge estado={solicitud.estado} />}
         </div>
 
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
@@ -1291,6 +1277,10 @@ function SolicitudRow({
           )}
         </div>
       </Link>
+
+      {solicitud.cierre && (
+        <div className="shrink-0"><MotivoCierre cierre={solicitud.cierre} oferta={`Oferta #${solicitud.id}`} solicitudId={solicitud.id} /></div>
+      )}
 
       {/* Acción de comunicaciones */}
       {onViewComunicaciones && <div className="flex shrink-0 items-center">
@@ -1468,20 +1458,10 @@ function LoadingMessage() {
 
 
 
-function getActividadIcon(
-  tipo: ActividadComercial["tipo"],
-) {
-  switch (tipo) {
-    case "llamada":
-      return <Phone className="h-4 w-4" />;
-
-    case "reunion":
-      return <CalendarDays className="h-4 w-4" />;
-
-    default:
-      return <CalendarClock className="h-4 w-4" />;
-  }
-}
+const iconoActividad = (tipo: ActividadComercial["tipo"]) => {
+  const Icono = getActividadIcon(tipo);
+  return <Icono className="h-4 w-4" />;
+};
 
 
 function getActividadEstadoLabel(

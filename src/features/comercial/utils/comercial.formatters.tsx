@@ -1,9 +1,10 @@
 import {
   CalendarClock,
-  CalendarDays,
-  CheckCircle2,
-  FileText,
+  Mail,
+  MapPin,
+  MessageCircle,
   Phone,
+  Users,
   type LucideIcon,
 } from "lucide-react";
 
@@ -116,17 +117,20 @@ export function getActividadIcon(
     case "llamada":
       return Phone;
 
-    case "reunion":
-      return CalendarDays;
+    case "whatsapp":
+      return MessageCircle;
 
-    case "cotizacion":
-      return FileText;
+    case "correo":
+      return Mail;
+
+    case "reunion":
+      return Users;
+
+    case "visita":
+      return MapPin;
 
     case "seguimiento":
       return CalendarClock;
-
-    case "confirmacion":
-      return CheckCircle2;
 
     default:
       return CalendarClock;
@@ -140,17 +144,20 @@ export function getActividadTipoLabel(
     case "llamada":
       return "Llamada";
 
+    case "whatsapp":
+      return "WhatsApp";
+
+    case "correo":
+      return "Correo";
+
     case "reunion":
       return "Reunión";
 
-    case "cotizacion":
-      return "Cotización";
+    case "visita":
+      return "Visita";
 
     case "seguimiento":
       return "Seguimiento";
-
-    case "confirmacion":
-      return "Confirmación";
 
     default:
       return tipo;

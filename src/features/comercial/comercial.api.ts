@@ -68,7 +68,7 @@ import type {
   CrearCuentaCRMResponse,
   DocumentoCuentaComercial,
   DocumentoCuentaComercialCreate,
-  HistorialCuentaComercial,
+  EventoLineaTiempo,
   OfertaSeguimientoEvent,
   DashboardComercialData,
   DashboardComercialFiltros,
@@ -105,8 +105,8 @@ export const cuentasComercialesApi = {
   createCRM: async (data: CrearCuentaCRMRequest): Promise<CrearCuentaCRMResponse> =>
     api.post<CrearCuentaCRMResponse>("/comercial/cuentas-comerciales/crear-crm/", data),
 
-  historial: async (id: number): Promise<HistorialCuentaComercial[]> =>
-    api.get<HistorialCuentaComercial[]>(`/comercial/cuentas-comerciales/${id}/historial/`),
+  lineaTiempo: async (id: number): Promise<EventoLineaTiempo[]> =>
+    api.get<EventoLineaTiempo[]>(`/comercial/cuentas-comerciales/${id}/linea-tiempo/`),
 
   update: async (
     id: number,
@@ -274,9 +274,8 @@ export const actividadesComercialesApi = {
     );
   },
 
-  remove: async (id: number): Promise<void> => {
-    await api.delete(`/comercial/actividades/${id}/`);
-  },
+  historial: async (id: number): Promise<EventoLineaTiempo[]> =>
+    api.get<EventoLineaTiempo[]>(`/comercial/actividades/${id}/historial/`),
 };
 
 

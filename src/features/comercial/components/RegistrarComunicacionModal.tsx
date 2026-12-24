@@ -94,7 +94,7 @@ export default function RegistrarComunicacionModal({
 
   const [contenido, setContenido] = useState("");
   const [motivoRechazo, setMotivoRechazo] =
-    useState<MotivoRechazoCotizacion>("precio");
+    useState<MotivoRechazoCotizacion | "">("");
   const [observacionRechazo, setObservacionRechazo] = useState("");
   const [archivoEvidencia, setArchivoEvidencia] = useState<File | null>(null);
   const [errorEnvio, setErrorEnvio] = useState("");
@@ -112,7 +112,7 @@ export default function RegistrarComunicacionModal({
   const [observacionesAceptacion, setObservacionesAceptacion] = useState("");
   const [confirmarAceptacion, setConfirmarAceptacion] = useState(false);
 
-  // Cuando el modal se abre desde "Cerrar oportunidad", la acción
+  // Cuando el modal se abre desde la oferta, la acción
   // ya viene definida y no es necesario mostrar el selector de acciones.
   const esPanelCierreInicial = accionInicial === "cerrar" || accionInicial === "rechazar";
   const esCierre = accionCotizacion === "cerrar";
@@ -137,7 +137,7 @@ export default function RegistrarComunicacionModal({
     setAccionCotizacion(accionInicial);
     setArchivoEvidencia(null);
     setErrorEnvio("");
-    setMotivoRechazo("precio");
+    setMotivoRechazo("");
     setObservacionRechazo("");
     setConfirmarAceptacion(false);
     setDetalleAceptacion("");
@@ -205,7 +205,7 @@ export default function RegistrarComunicacionModal({
         asunto: asunto.trim() || null,
         contenido: contenidoRegistro,
         cotizacion_version_id: cotizacionVersionInicial ?? null,
-        ...(esRechazo ? { motivo_rechazo: motivoRechazo } : {}),
+        ...(esRechazo && motivoRechazo ? { motivo_rechazo: motivoRechazo } : {}),
         actividad_comercial_id: actividadComercialInicial ?? null,
         evidencia: archivoEvidencia,
         ...(esAceptacion ? {
@@ -235,7 +235,7 @@ export default function RegistrarComunicacionModal({
       setDireccion("saliente");
       setAsunto("");
       setContenido("");
-      setMotivoRechazo("precio");
+      setMotivoRechazo("");
       setObservacionRechazo("");
       setAccionCotizacion("ninguna");
       setArchivoEvidencia(null);
@@ -277,9 +277,9 @@ export default function RegistrarComunicacionModal({
               {accionCotizacion === "aceptar"
                 ? "Aceptación respaldada → Generar pedido"
                 : esRechazo
-                  ? "Cerrar cotización"
+                  ? "Registrar rechazo del cliente"
                   : esCierre
-                    ? "Cerrar oportunidad"
+                    ? "Cerrar oferta"
                     : "Registrar comunicación"}
             </h2>
 
@@ -289,7 +289,7 @@ export default function RegistrarComunicacionModal({
                 : esRechazo
                   ? "Registra el motivo por el que el cliente no acepta la cotización."
                   : esCierre
-                    ? "Registra el motivo por el que se cierra la oportunidad."
+                    ? "Úsalo cuando la oferta ya no continúa, pero el cliente no la rechazó."
                     : "Registra una interacción con el cliente."}
             </p>
           </div>
@@ -531,8 +531,8 @@ export default function RegistrarComunicacionModal({
                 <option value="aceptar">
                   Registrar aceptación del cliente
                 </option>
-                <option value="rechazar">Rechazar oferta</option>
-                <option value="cerrar">Cerrar oportunidad</option>
+                <option value="rechazar">Registrar rechazo del cliente</option>
+                <option value="cerrar">Cerrar oferta</option>
               </select>
 
               <p className="text-xs text-muted-foreground">
@@ -554,6 +554,7 @@ export default function RegistrarComunicacionModal({
                   className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-1 focus:ring-primary/20"
                   required
                 >
+                  <option value="" disabled>Selecciona un motivo</option>
                   <option value="precio">Precio</option>
                   <option value="competencia">Competencia</option>
                   <option value="plazo">Plazo</option>
@@ -701,7 +702,7 @@ export default function RegistrarComunicacionModal({
                   : esRechazo
                     ? "Registrar rechazo"
                     : esCierre
-                      ? "Cerrar oportunidad"
+                      ? "Cerrar oferta"
                       : esNegociacion
                         ? "Registrar respuesta de negociación"
                         : "Registrar comunicación"}

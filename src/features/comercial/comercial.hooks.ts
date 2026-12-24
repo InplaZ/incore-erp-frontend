@@ -163,8 +163,9 @@ contacto: (id: number) =>
     [...comercialQueryKeys.all, "ubicaciones", cuentaComercialId] as const,
   documentos: (cuentaComercialId: number) =>
     [...comercialQueryKeys.all, "documentos-cuenta", cuentaComercialId] as const,
+  historiales: () => [...comercialQueryKeys.all, "historial-cuenta"] as const,
   historial: (cuentaComercialId: number) =>
-    [...comercialQueryKeys.all, "historial-cuenta", cuentaComercialId] as const,
+    [...comercialQueryKeys.historiales(), cuentaComercialId] as const,
   
 };
 
@@ -435,11 +436,12 @@ export function useDocumentosCuentaComercial(cuentaComercialId: number, incluirI
   });
 }
 
-export function useHistorialCuentaComercial(cuentaComercialId: number) {
+export function useLineaTiempoCliente(cuentaComercialId: number) {
   return useQuery({
     queryKey: comercialQueryKeys.historial(cuentaComercialId),
-    queryFn: () => cuentasComercialesApi.historial(cuentaComercialId),
-    enabled: !!cuentaComercialId,
+    queryFn: () => cuentasComercialesApi.lineaTiempo(cuentaComercialId),
+    enabled: Boolean(cuentaComercialId),
+    staleTime: 0,
   });
 }
 
@@ -496,6 +498,8 @@ export function useActividadesComerciales(
     ],
     queryFn: () =>
       actividadesComercialesApi.list(params),
+    // Otra pestaña u otra persona pudo cambiarlas: se piden de nuevo al volver.
+    staleTime: 0,
   });
 }
 
@@ -520,6 +524,11 @@ export function useCreateActividadComercial() {
         queryKey: comercialQueryKeys.actividades(),
       });
       queryClient.invalidateQueries({ queryKey: comercialQueryKeys.cotizacionesVersiones() });
+      // «Solicita cambios» devuelve la oferta a negociación.
+      queryClient.invalidateQueries({ queryKey: comercialQueryKeys.solicitudes() });
+      queryClient.invalidateQueries({ queryKey: comercialQueryKeys.cotizaciones() });
+      queryClient.invalidateQueries({ queryKey: comercialQueryKeys.historiales() });
+      queryClient.invalidateQueries({ queryKey: comercialQueryKeys.dashboardAll() });
     },
   });
 }
@@ -541,6 +550,12 @@ export function useUpdateActividadComercial() {
       queryClient.invalidateQueries({
         queryKey: comercialQueryKeys.actividades(),
       });
+      // Completar puede rechazar la oferta o devolverla a negociación.
+      queryClient.invalidateQueries({ queryKey: comercialQueryKeys.solicitudes() });
+      queryClient.invalidateQueries({ queryKey: comercialQueryKeys.cotizaciones() });
+      queryClient.invalidateQueries({ queryKey: comercialQueryKeys.cotizacionesVersiones() });
+      queryClient.invalidateQueries({ queryKey: comercialQueryKeys.historiales() });
+      queryClient.invalidateQueries({ queryKey: comercialQueryKeys.dashboardAll() });
 
       queryClient.setQueryData(
         comercialQueryKeys.actividad(data.id),
@@ -549,22 +564,12 @@ export function useUpdateActividadComercial() {
     },
   });
 }
-export function useDeleteActividadComercial() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: (id: number) =>
-      actividadesComercialesApi.remove(id),
-
-    onSuccess: (_, id) => {
-      queryClient.invalidateQueries({
-        queryKey: comercialQueryKeys.actividades(),
-      });
-
-      queryClient.removeQueries({
-        queryKey: comercialQueryKeys.actividad(id),
-      });
-    },
+/** Quién la agendó, reprogramó, completó o canceló, y cuándo. */
+export function useHistorialActividad(id: number) {
+  return useQuery({
+    queryKey: [...comercialQueryKeys.actividad(id), "historial"],
+    queryFn: () => actividadesComercialesApi.historial(id),
+    staleTime: 0,
   });
 }
 
@@ -584,6 +589,7 @@ export function useSolicitudesComerciales(
     ],
     queryFn: () =>
       solicitudesComercialesApi.list(params),
+    staleTime: 0,
   });
 }
 
@@ -930,6 +936,7 @@ export function useCreateComunicacion() {
       });
       queryClient.invalidateQueries({ queryKey: comercialQueryKeys.cotizacionesVersiones() });
       queryClient.invalidateQueries({ queryKey: comercialQueryKeys.pedidos() });
+      queryClient.invalidateQueries({ queryKey: comercialQueryKeys.historiales() });
       queryClient.invalidateQueries({ queryKey: comercialQueryKeys.dashboardAll() });
     },
   });

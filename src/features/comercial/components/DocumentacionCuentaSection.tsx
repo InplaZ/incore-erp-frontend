@@ -5,7 +5,6 @@ import {
   useCreateDocumentoCuentaComercial,
   useDescargarDocumentoCuentaComercial,
   useDocumentosCuentaComercial,
-  useHistorialCuentaComercial,
 } from "../comercial.hooks";
 import type { DocumentoCuentaComercial, TipoDocumentoCuentaComercial } from "../comercial.types";
 
@@ -20,7 +19,6 @@ const labelClass = "block text-xs font-semibold text-muted-foreground";
 
 export default function DocumentacionCuentaSection({ cuentaComercialId, nombreComercial, puedeEditar }: { cuentaComercialId: number; nombreComercial: string; puedeEditar: boolean }) {
   const { data: documentos = [], isLoading, isError } = useDocumentosCuentaComercial(cuentaComercialId);
-  const { data: historial = [], isLoading: cargandoHistorial, isError: errorHistorial } = useHistorialCuentaComercial(cuentaComercialId);
   const crear = useCreateDocumentoCuentaComercial();
   const cambiarEstado = useCambiarEstadoDocumentoCuentaComercial();
   const descargar = useDescargarDocumentoCuentaComercial();
@@ -115,11 +113,6 @@ export default function DocumentacionCuentaSection({ cuentaComercialId, nombreCo
       {puedeEditar && <div className="border-t border-border px-5 py-4 sm:px-6"><button type="button" onClick={() => setModalAbierto(true)} className="inline-flex items-center gap-2 rounded-lg border border-border px-3.5 py-2.5 text-sm font-semibold text-foreground transition hover:bg-secondary"><Plus className="h-4 w-4" />Registrar contrato / documento</button></div>}
     </section>
 
-    <section className="rounded-xl border border-border bg-card">
-      <header className="border-b border-border px-5 py-4 sm:px-6"><h2 className="text-base font-semibold text-foreground">Historial de modificaciones</h2><p className="mt-1 text-sm text-muted-foreground">Cambios registrados en la ficha, personas, ubicaciones y documentos.</p></header>
-      {cargandoHistorial ? <p className="px-5 py-5 text-sm text-muted-foreground sm:px-6">Cargando historial…</p> : errorHistorial ? <p role="alert" className="px-5 py-5 text-sm text-destructive sm:px-6">No se pudo cargar el historial.</p> : historial.length === 0 ? <p className="px-5 py-5 text-sm text-muted-foreground sm:px-6">Todavía no hay modificaciones registradas.</p> : <ol className="divide-y divide-border">{historial.slice(0, 20).map(evento => <li key={evento.id} className="px-5 py-3.5 sm:px-6"><p className="text-sm font-medium text-foreground">{evento.accion}</p><p className="mt-1 text-xs text-muted-foreground">{formatDateTime(evento.fecha)} · {evento.usuario_nombre}{evento.detalle ? ` · ${evento.detalle}` : ""}</p></li>)}</ol>}
-    </section>
-
     {modalAbierto && <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-sm sm:p-5"><section role="dialog" aria-modal="true" aria-labelledby="documento-dialog-title" className="w-full max-w-2xl overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
       <header className="flex items-center justify-between border-b border-border px-5 py-4 sm:px-6"><h2 id="documento-dialog-title" className="text-lg font-bold text-foreground">Adjuntar documento · {nombreComercial}</h2><button type="button" onClick={cerrarModal} aria-label="Cerrar" className="rounded-lg p-2 text-muted-foreground hover:bg-secondary"><X className="h-5 w-5" /></button></header>
       <form onSubmit={guardarDocumento}><div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">
@@ -137,11 +130,6 @@ export default function DocumentacionCuentaSection({ cuentaComercialId, nombreCo
 function formatDate(value: string): string {
   const date = new Date(`${value}T00:00:00`);
   return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString("es-BO", { day: "2-digit", month: "short", year: "numeric" });
-}
-
-function formatDateTime(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString("es-BO", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
 function getBackendErrorMessage(error: unknown): string {

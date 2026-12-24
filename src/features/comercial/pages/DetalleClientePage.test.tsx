@@ -29,7 +29,13 @@ vi.mock("../comercial.hooks", () => ({
     data: { count: 30, results: [{ id: 4, numero: "PED-4", fecha_pedido: "2026-12-14T10:00:00Z", estado: "en_produccion", subtotal: "3642.8", moneda: "BOB" }] },
     isLoading: false,
   }),
-  useDeleteActividadComercial: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useUpdateActividadComercial: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useLineaTiempoCliente: () => ({
+    data: [
+      { id: "a", categoria: "oferta", titulo: "El cliente rechazó la oferta", detalle: "Motivo: Precio", fecha: "2026-12-24T14:00:00Z", usuario: "Maria Lopez", actividad: null, solicitud: 21, pedido: null },
+      { id: "b", categoria: "actividad", titulo: "Actividad cancelada", detalle: "", fecha: "2026-12-23T14:00:00Z", usuario: "Sistema", actividad: 5, solicitud: null, pedido: null },
+    ],
+  }),
   useContactosComerciales: () => ({ data: [], isLoading: false, isError: false }),
   useCreateContactoComercial: () => ({ isPending: false }),
   useUpdateContactoComercial: () => ({ isPending: false }),
@@ -108,6 +114,15 @@ describe("Ficha del cliente", () => {
     expect(screen.getByText("Editando actividad 5")).toBeTruthy();
     fireEvent.click(boton("Registrar comunicación"));
     expect(screen.getByText("Comunicación de la oferta 21, versión 33")).toBeTruthy();
+  });
+
+  it("el historial muestra todo y se puede filtrar", () => {
+    abrir();
+    fireEvent.click(boton("Historial"));
+    expect(screen.getByText("Actividad cancelada")).toBeTruthy();
+    fireEvent.click(boton("Ofertas (1)"));
+    expect(screen.queryByText("Actividad cancelada")).toBeNull();
+    expect(screen.getByText("El cliente rechazó la oferta")).toBeTruthy();
   });
 
   it("quien no gestiona al cliente solo consulta", () => {
