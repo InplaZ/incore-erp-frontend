@@ -4,6 +4,7 @@ import { useUpdateCuentaComercial } from "../comercial.hooks";
 import { useEjecutivosComerciales } from "../comercial.hooks";
 import type { CuentaComercial, CuentaComercialUpdate } from "../comercial.types";
 import Toast from "@/components/ui/Toast";
+import { getClientName } from "../utils/comercial.formatters";
 const control = "mt-1.5 w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15";
 const label = "block text-xs font-semibold text-muted-foreground";
 
@@ -80,7 +81,7 @@ export default function FichaGeneralEditable({ cuenta }: { cuenta: CuentaComerci
         <div className="flex items-start gap-3">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Building2 className="h-4 w-4" /></span>
           <div>
-            <h2 className="text-base font-semibold text-foreground">Ficha comercial{cuenta.puede_editar ? " editable" : ""} · {cuenta.nombre_comercial || cuenta.razon_social || "Cuenta"}</h2>
+            <h2 className="text-base font-semibold text-foreground">Ficha comercial{cuenta.puede_editar ? " editable" : ""} · {getClientName(cuenta)}</h2>
             <p className="mt-1 text-sm text-muted-foreground">{cuenta.puede_editar
               ? "Edita los datos de la cuenta y guarda los cambios directamente en INCORE."
               : cuenta.ejecutivo_asignado
@@ -94,6 +95,11 @@ export default function FichaGeneralEditable({ cuenta }: { cuenta: CuentaComerci
           <label className={label}>Tipo de persona<input className={`${control} cursor-not-allowed`} value={cuenta.tipo_persona === "juridica" ? "Persona jurídica" : "Persona natural"} readOnly /></label>
           <label className={label}>Tipo de documento<select className={control} value={form.documento_identidad ?? ""} onChange={e => set("documento_identidad", (e.target.value || null) as CuentaComercialUpdate["documento_identidad"])}><option value="">Sin documento</option><option value="nit">NIT</option><option value="ci">CI</option></select></label>
           <label className={label}>Número de documento<input className={control} maxLength={10} value={form.numero_documento ?? ""} onChange={e => set("numero_documento", e.target.value)} /></label>
+          {cuenta.tipo_persona === "natural" && <>
+            <label className={label}>Nombres<input required className={control} maxLength={150} value={form.nombres ?? ""} onChange={e => set("nombres", e.target.value)} /></label>
+            <label className={label}>Apellido paterno<input className={control} maxLength={100} value={form.apellido_paterno ?? ""} onChange={e => set("apellido_paterno", e.target.value)} /></label>
+            <label className={label}>Apellido materno<input className={control} maxLength={100} value={form.apellido_materno ?? ""} onChange={e => set("apellido_materno", e.target.value)} /></label>
+          </>}
           <label className={label}>Nombre comercial<input className={control} maxLength={200} value={form.nombre_comercial ?? ""} onChange={e => set("nombre_comercial", e.target.value)} /></label>
           <label className={label}>Razón social<input className={control} maxLength={200} value={form.razon_social ?? ""} onChange={e => set("razon_social", e.target.value)} /></label>
           <label className={label}>Alias<input className={control} maxLength={100} value={form.alias ?? ""} onChange={e => set("alias", e.target.value)} /></label>
@@ -157,7 +163,7 @@ export default function FichaGeneralEditable({ cuenta }: { cuenta: CuentaComerci
 
               {ejecutivos.map(ejecutivo => (
                 <option key={ejecutivo.id} value={ejecutivo.id}>
-                  {ejecutivo.username}
+                  {`${ejecutivo.first_name} ${ejecutivo.last_name}`.trim() || ejecutivo.username}
                 </option>
               ))}
             </select>

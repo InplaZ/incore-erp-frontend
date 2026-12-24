@@ -1,4 +1,4 @@
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useState, type ReactNode, type FormEvent } from "react";
 
 import {
@@ -63,6 +63,8 @@ import ConfirmDialog from "../../../components/feedback/ConfirmDialog";
 function DetallesCliente() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  // La lista envía sus filtros para volver a ella tal como estaba.
+  const volverA = `/clientes${(useLocation().state as { filtros?: string } | null)?.filtros ?? ""}`;
 
   /*
    * El id viene de la URL como string.
@@ -174,7 +176,7 @@ function DetallesCliente() {
       <div className="space-y-4">
         <button
           type="button"
-          onClick={() => navigate("/clientes")}
+          onClick={() => navigate(volverA)}
           className="inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
         >
           <ArrowLeft className="h-4 w-4" />
@@ -201,7 +203,7 @@ function DetallesCliente() {
       <div className="space-y-6">
         <button
           type="button"
-          onClick={() => navigate("/clientes")}
+          onClick={() => navigate(volverA)}
           className="inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
         >
           <ArrowLeft className="h-4 w-4" />
@@ -228,7 +230,7 @@ function DetallesCliente() {
       <div className="space-y-6">
         <button
           type="button"
-          onClick={() => navigate("/clientes")}
+          onClick={() => navigate(volverA)}
           className="inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
         >
           <ArrowLeft className="h-4 w-4" />
@@ -281,7 +283,7 @@ function DetallesCliente() {
 
       <button
         type="button"
-        onClick={() => navigate("/clientes")}
+        onClick={() => navigate(volverA)}
         className="inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
       >
         <ArrowLeft className="h-4 w-4" />

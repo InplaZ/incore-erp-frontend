@@ -1,967 +1,452 @@
 /**
- * PAGINA DONDE SE MUESTRA LA TABLA DE CLIENTES.
+ * Lista de clientes (Contactos/CRM).
  *
- * Esta página se encarga principalmente de:
- * 1. Obtener los clientes desde el backend mediante React Query.
- * 2. Mostrar los clientes en una tabla.
- * 3. Permitir buscar y filtrar clientes.
- * 4. Abrir el formulario para crear un cliente.
- * 5. Abrir el mismo formulario para editar un cliente.
- * 6. Permitir desactivar un cliente.
+ * El backend entrega todos los clientes en una sola consulta. Las vistas, la
+ * búsqueda y las etapas se filtran aquí: así la tabla no parpadea al escribir y
+ * los totales no cambian al elegir una etapa. Los filtros quedan en la dirección
+ * de la página para no perderlos al volver de una ficha.
  */
 
-import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { MapPin, MoreVertical, Plus, Search, UserRound, X } from "lucide-react";
 
-import {
-  ChevronDown,
-  BriefcaseBusiness,
-  ContactRound,
-  Plus,
-  Search,
-  UserX,
-  ArrowUpNarrowWide,
-  User,
-  MapPin,
-} from "lucide-react";
-
-/**
- * Los hooks son la capa que conecta esta página
- * con las operaciones de React Query.
- *
- * IMPORTANTE:
- *
- * ClientesPage NO hace directamente una petición HTTP.
- *
- * El flujo es:
- *
- * ClientesPage
- *      ↓
- * useCuentasComerciales()
- *      ↓
- * cuentasComercialesApi.list()
- *      ↓
- * Backend Django
- */
-import {
-  useCuentasComerciales,
-  useDesactivarCuentaComercial,
-  useEjecutivosComerciales,
-  useActivarCuentaComercial,
-} from "../comercial.hooks";
-
-import type {
-  CuentaComercial,
-  EstadoCuenta,
-  EtapaCRM,
-  EjecutivoComercial,
-} from "../comercial.types";
-
-/**
- * Este mismo componente se utiliza tanto para:
- *
- * - Crear un cliente
- * - Editar un cliente
- *
- * La diferencia está en si recibe o no la propiedad "client".
- */
-import NuevaCuentaComercialWizard from "../components/NuevaCuentaComercialWizard";
-
+import { useAuthStore } from "@/app/store/auth.store";
 import ConfirmDialog from "@/components/feedback/ConfirmDialog";
 import Toast from "@/components/ui/Toast";
 
+import {
+  buscarClientes,
+  clientesDeVista,
+  ETAPAS,
+  filtrarEtapa,
+  nombreEtapa,
+  ordenarClientes,
+  type FiltroEtapa,
+  type OrdenClientes,
+  type VistaClientes,
+} from "../clientes.model";
+import {
+  useActivarCuentaComercial,
+  useCuentasComerciales,
+  useDesactivarCuentaComercial,
+  useEjecutivosComerciales,
+} from "../comercial.hooks";
+import type { CuentaComercial, EtapaCRM } from "../comercial.types";
+import NuevaCuentaComercialWizard from "../components/NuevaCuentaComercialWizard";
+import { getClientName, getInitials } from "../utils/comercial.formatters";
+
+const POR_PAGINA = 50;
+const NOMBRE_VISTA: Record<VistaClientes, string> = {
+  mis: "Mis clientes",
+  todos: "Todos",
+  sin_asignar: "Sin asignar",
+  inactivos: "Inactivos",
+};
+const COLOR_ETAPA: Record<EtapaCRM, string> = {
+  contacto: "bg-slate-500/10 text-slate-700 dark:text-slate-300",
+  lead: "bg-sky-500/10 text-sky-700 dark:text-sky-300",
+  oportunidad: "bg-amber-500/10 text-amber-700 dark:text-amber-300",
+  cliente: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+  "": "bg-secondary text-muted-foreground",
+};
+const COLUMNAS =
+  "lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1.2fr)_minmax(0,.8fr)_minmax(0,.9fr)_2.5rem] xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1.2fr)_minmax(0,1.1fr)_minmax(0,.8fr)_minmax(0,.9fr)_2.5rem]";
+
 export default function ClientesPage() {
   const navigate = useNavigate();
-  const [search, setSearch] = useState("");
+  const [params, setParams] = useSearchParams();
+  const usuarioId = useAuthStore((state) => state.user?.id);
 
-  /**
-   * Guarda la etapa CRM seleccionada para filtrar las cuentas.
-   */
-  const [etapaCRM, setEtapaCRM] =
-    useState<EtapaCRM | "todos">("todos");
+  const { data, isLoading, isError, error, refetch } = useCuentasComerciales();
+  const { data: ejecutivos = [], isLoading: cargandoEjecutivos } = useEjecutivosComerciales();
+  const desactivar = useDesactivarCuentaComercial();
+  const activar = useActivarCuentaComercial();
 
-  /**
-   * OBTENER CLIENTES
-   *
-   * Aquí comienza la obtención de los clientes.
-   *
-   * Este componente llama al hook:
-   *
-   * useCuentasComerciales()
-   *
-   * El hook se encarga posteriormente de llamar
-   * al API y obtener los datos desde Django.
-   *
-   * data       → clientes recibidos
-   * isLoading  → indica si todavía está cargando
-   * isError    → indica si ocurrió un error
-   * error      → contiene el error
-   */
+  const [creando, setCreando] = useState(false);
+  const [porCambiar, setPorCambiar] = useState<CuentaComercial | null>(null);
+  const [aviso, setAviso] = useState<{ type: "success" | "error"; title: string; description: string } | null>(null);
+  const [limite, setLimite] = useState(POR_PAGINA);
 
-  //Ordenar cliente
-  const [orden, setOrden] = useState<
-    "recientes" | "alfabetico"
-  >("recientes");
+  // Quien no es ejecutivo comercial no tiene clientes propios: empieza en «Todos».
+  const esEjecutivo = ejecutivos.some((item) => item.id === usuarioId);
+  const vistas: VistaClientes[] = esEjecutivo
+    ? ["mis", "todos", "sin_asignar", "inactivos"]
+    : ["todos", "sin_asignar", "inactivos"];
+  const vista = vistas.find((item) => item === params.get("vista")) ?? vistas[0];
+  const etapa = (params.get("etapa") ?? "") as FiltroEtapa;
+  const busqueda = params.get("buscar") ?? "";
+  const orden: OrdenClientes = params.get("orden") === "alfabetico" ? "alfabetico" : "recientes";
 
-  const {
-    data,
-    isLoading,
-    isError,
-    error,
-  } = useCuentasComerciales({
-    /**
-     * Si search está vacío enviamos undefined.
-     *
-     * Si tiene contenido enviamos el texto.
-     */
-    search: search || undefined,
-
-    /**
-     * Si el usuario seleccionó "todos", no enviamos el filtro.
-     * En caso contrario, filtramos por etapa CRM.
-     */
-    etapa_crm: etapaCRM !== "todos" ? etapaCRM : undefined,
-  });
-
-  /**
-   * Si data todavía no existe,
-   * utilizamos un arreglo vacío.
-   *
-   * Esto evita errores al hacer:
-   *
-   * clients.map(...)
-   *
-   * cuando todavía no llegó la respuesta del backend.
-   */
-  const clients = data ?? [];
-
-  const clientsOrdenados = useMemo(() => {
-    const resultado = [...clients];
-
-    if (orden === "recientes") {
-      return resultado.sort(
-        (a, b) =>
-          new Date(b.created_at).getTime() -
-          new Date(a.created_at).getTime()
-      );
-    }
-
-    return resultado.sort((a, b) =>
-      getClientName(a).localeCompare(
-        getClientName(b),
-        "es",
-        { sensitivity: "base" }
-      )
-    );
-  }, [clients, orden]);
-
-  /**
-   * RESUMEN DE CLIENTES
-   *
-   * useMemo evita recalcular estos valores
-   * si la lista de clientes no cambió.
-   */
-  const summary = useMemo(() => {
-    return {
-      contactos: clients.filter(
-        (client) => client.etapa_crm === "contacto"
-      ).length,
-
-      leads: clients.filter(
-        (client) => client.etapa_crm === "lead"
-      ).length,
-
-      oportunidades: clients.filter(
-        (client) => client.etapa_crm === "oportunidad"
-      ).length,
-
-      clientes: clients.filter(
-        (client) => client.etapa_crm === "cliente"
-      ).length,
-    };
-  }, [clients]);
-  /**
-   * OBTENER EJECUTIVOS COMERCIALES
-   *
-   * Este hook obtiene los ejecutivos disponibles.
-   *
-   * Después se utilizan para saber qué ejecutivo
-   * está asignado a cada cliente.
-   */
-  const { data: ejecutivos } = useEjecutivosComerciales();
-
-  /**
-   * ============================================================
-   * EDICIÓN DEL CLIENTE
-   * ============================================================
-   *
-   * Esta variable es MUY IMPORTANTE.
-   *
-   * Aquí guardamos temporalmente el cliente que el usuario
-   * quiere editar.
-   *
-   * Inicialmente:
-   *
-   * selectedCliente = null
-   *
-   * Eso significa:
-   * "No estamos editando ningún cliente".
-   *
-   * Cuando el usuario presiona el botón editar de un cliente:
-   *
-   * setSelectedClient(client)
-   *
-   * entonces:
-   *
-   * selectedCliente = cliente seleccionado
-   *
-   * y posteriormente se abre NuevoClienteModal.
-   */
-  const [selectedCliente, setSelectedClient] =
-    useState<CuentaComercial | null>(null);
-
-  /**
-   * ============================================================
-   * CREACIÓN DE CLIENTE
-   * ============================================================
-   *
-   * Este estado controla si se debe mostrar el modal
-   * para crear un nuevo cliente.
-   *
-   * false → modal cerrado
-   * true  → modal abierto
-   */
-  const [showNewClient, setShowNewClient] =
-    useState(false);
-
-  /**
-   * Hook encargado de desactivar clientes.
-   *
-   * La petición real será realizada por el API
-   * a través de este hook.
-   */
-  const desactivarCliente =
-    useDesactivarCuentaComercial();
-
-  const activarCliente = useActivarCuentaComercial();
-  /**
-   *
-   * Guarda el cliente que el usuario quiere desactivar.
-   *
-   * Es diferente de selectedCliente porque:
-   *
-   * selectedCliente      → editar
-   * clientToDeactivate   → desactivar
-   */
-  const [clientToDeactivate, setClientToDeactivate] =
-    useState<CuentaComercial | null>(null);
-
-  const [clientToActivate, setClientToActivate] =
-    useState<CuentaComercial | null>(null);
-
-  // Mensaje mostrado cuando falla la activación o desactivación.
-  const [errorEstado, setErrorEstado] = useState("");
-
-  /**
-   * ============================================================
-   * DESACTIVAR CLIENTE
-   * ============================================================
-   */
-  const handleDesactivar = async () => {
-    /**
-     * Si no existe un cliente seleccionado,
-     * no hacemos nada.
-     */
-    if (!clientToDeactivate) return;
-
-    try {
-      /**
-       * Ejecutamos la mutación de desactivación.
-       *
-       * Se envía solamente el ID del cliente.
-       *
-       * Flujo:
-       *
-       * handleDesactivar()
-       *      ↓
-       * desactivarCliente.mutateAsync(id)
-       *      ↓
-       * cuentasComercialesApi.desactivar(id)
-       *      ↓
-       * PATCH /desactivar/
-       *      ↓
-       * Backend Django
-       *      ↓
-       * estado = "inactivo"
-       */
-      await desactivarCliente.mutateAsync(
-        clientToDeactivate.id,
-      );
-
-      /**
-       * Una vez desactivado correctamente,
-       * limpiamos el cliente seleccionado.
-       *
-       * Esto también cierra el ConfirmDialog.
-       */
-      setClientToDeactivate(null);
-    } catch (error) {
-      setClientToDeactivate(null);
-      setErrorEstado(
-        error instanceof Error ? error.message : "Inténtalo nuevamente.",
-      );
-    }
-  };
-  const handleActivar = async () => {
-    if (!clientToActivate) return;
-
-    try {
-      await activarCliente.mutateAsync(clientToActivate.id);
-    } catch (error) {
-      setErrorEstado(
-        error instanceof Error ? error.message : "Inténtalo nuevamente.",
-      );
-    }
-
-    setClientToActivate(null);
+  const cambiarFiltro = (cambios: Record<string, string>) => {
+    setLimite(POR_PAGINA);
+    setParams((actuales) => {
+      const nuevos = new URLSearchParams(actuales);
+      Object.entries(cambios).forEach(([clave, valor]) => (valor ? nuevos.set(clave, valor) : nuevos.delete(clave)));
+      return nuevos;
+    }, { replace: true });
   };
 
+  const clientes = useMemo(() => data ?? [], [data]);
+  const totales = useMemo(() => Object.fromEntries(
+    (["mis", "todos", "sin_asignar", "inactivos"] as VistaClientes[]).map((item) => [
+      item, clientesDeVista(clientes, item, usuarioId).length,
+    ]),
+  ) as Record<VistaClientes, number>, [clientes, usuarioId]);
+  const deVista = useMemo(() => clientesDeVista(clientes, vista, usuarioId), [clientes, vista, usuarioId]);
+  const sinEtapa = filtrarEtapa(deVista, "sin_etapa").length;
+  const resultado = useMemo(
+    () => ordenarClientes(filtrarEtapa(buscarClientes(deVista, busqueda), etapa), orden),
+    [deVista, busqueda, etapa, orden],
+  );
+  // Evita registrar dos veces a un cliente que ya existe a nombre de otra ejecutiva.
+  const enOtrasVistas = busqueda.trim() && resultado.length === 0
+    ? buscarClientes(clientesDeVista(clientes, "todos", usuarioId), busqueda).length
+    : 0;
 
+  const cambiarEstado = async () => {
+    if (!porCambiar) return;
+    const reactivar = porCambiar.estado === "inactivo";
+    const nombre = getClientName(porCambiar);
+    try {
+      await (reactivar ? activar : desactivar).mutateAsync(porCambiar.id);
+      setAviso(reactivar
+        ? { type: "success", title: "Cliente activado", description: `${nombre} volvió a la lista de activos.` }
+        : { type: "success", title: "Cliente desactivado", description: `${nombre} pasó a la vista «Inactivos».` });
+    } catch (e) {
+      setAviso({
+        type: "error",
+        title: "No se pudo cambiar el estado",
+        description: e instanceof Error ? e.message : "Inténtalo nuevamente.",
+      });
+    }
+    setPorCambiar(null);
+  };
+
+  const cargando = isLoading || cargandoEjecutivos;
+  const reactivando = porCambiar?.estado === "inactivo";
 
   return (
-    <div className="space-y-6">
-      {/* ========================================================
-          ENCABEZADO
-          ======================================================== */}
-
+    <div className="space-y-5">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <h2 className="mt-1 text-2xl font-bold text-foreground">
-            CONTACTOS & CRM
-          </h2>
-
+          <h2 className="text-2xl font-bold text-foreground">Contactos / CRM</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Organizaciones, interlocutores y estado de la relación comercial.
+            Tus clientes, sus personas de contacto y la etapa en que se encuentran.
           </p>
         </div>
-
-        {/* BOTÓN NUEVO CLIENTE */}
-
         <button
-          className="inline-flex items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90"
           type="button"
-          /**
-           * Al presionar "Nuevo cliente":
-           *
-           * showNewClient pasa de false → true.
-           *
-           * Esto provoca que más abajo se renderice
-           * NuevoClienteModal sin la propiedad client.
-           *
-           * Al no recibir client, el modal sabe que
-           * estamos creando un registro nuevo.
-           */
-          onClick={() => setShowNewClient(true)}
+          onClick={() => setCreando(true)}
+          className="inline-flex items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90"
         >
           <Plus className="h-4 w-4" />
-          Nuevo contacto
+          Nuevo cliente
         </button>
       </div>
 
-      {/* ========================================================
-          RESUMEN
-          ======================================================== */}
-
-      <div className="grid gap-4 sm:grid-cols-4">
-        <CrmStatCard
-          icon={<ContactRound className="h-5 w-5" />}
-          label="Contacto"
-          value={summary.contactos}
-          detail="Registros en etapa de contacto"
-          tone="blue"
-        />
-
-        <CrmStatCard
-          icon={<BriefcaseBusiness className="h-5 w-5" />}
-          label="Lead"
-          value={summary.leads}
-          detail="Contactos con interés comercial"
-          tone="blue"
-        />
-
-        <CrmStatCard
-          icon={<ArrowUpNarrowWide className="h-5 w-5" />}
-          label="Oportunidad"
-          value={summary.oportunidades}
-          detail="Negociaciones comerciales"
-          tone="slate"
-        />
-
-        <CrmStatCard
-          icon={<User className="h-5 w-5" />}
-          label="Cliente"
-          value={summary.clientes}
-          detail="Clientes concretados"
-          tone="green"
-        />
+      <div role="group" aria-label="Vista de clientes" className="flex flex-wrap gap-2">
+        {!cargando && vistas.map((item) => (
+          <button
+            key={item}
+            type="button"
+            aria-pressed={vista === item}
+            onClick={() => cambiarFiltro({ vista: item, etapa: "" })}
+            className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors ${vista === item
+              ? "border-primary bg-primary text-primary-foreground"
+              : "border-border bg-card text-foreground hover:bg-secondary"}`}
+          >
+            {NOMBRE_VISTA[item]}
+            <span className={`text-xs ${vista === item ? "" : "text-muted-foreground"}`}>{totales[item]}</span>
+          </button>
+        ))}
       </div>
 
-      {/* ========================================================
-          TABLA
-          ======================================================== */}
+      <div role="group" aria-label="Filtrar por etapa" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {ETAPAS.map((item) => {
+          const elegida = etapa === item.valor;
+          return (
+            <button
+              key={item.valor}
+              type="button"
+              aria-pressed={elegida}
+              onClick={() => cambiarFiltro({ etapa: elegida ? "" : item.valor })}
+              className={`rounded-xl border bg-card px-4 py-3 text-left transition-colors ${elegida
+                ? "border-primary ring-2 ring-primary/20"
+                : "border-border hover:border-primary/50"}`}
+            >
+              <span className="flex items-center justify-between gap-2">
+                <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${COLOR_ETAPA[item.valor]}`}>{item.nombre}</span>
+                <strong className="text-2xl font-semibold text-foreground">
+                  {cargando ? "–" : filtrarEtapa(deVista, item.valor).length}
+                </strong>
+              </span>
+              <span className="mt-1.5 block text-xs text-muted-foreground">{item.detalle}</span>
+            </button>
+          );
+        })}
+      </div>
 
-      <section className="overflow-hidden rounded-lg border border-border bg-card">
-        {/* TOOLBAR */}
-
-        <div className="flex flex-col gap-4 border-b border-border p-5 lg:flex-row lg:items-center">
-          {/* BUSCADOR */}
-
-          <div className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-lg border border-border bg-background px-3 lg:max-w-lg">
+      <section className="rounded-xl border border-border bg-card">
+        <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row sm:items-center">
+          <label className="flex h-11 min-w-0 shrink-0 items-center gap-2 rounded-lg border border-border bg-background px-3 focus-within:border-primary sm:flex-1 sm:shrink">
             <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
-
             <input
               type="search"
-              value={search}
-              /**
-               * Cada vez que el usuario escribe,
-               * actualizamos el estado search.
-               *
-               * Esto provoca que el hook
-               * useCuentasComerciales() reciba el nuevo valor.
-               */
-              onChange={(event) =>
-                setSearch(event.target.value)
-              }
-              placeholder="Buscar empresa, documento o contacto..."
+              aria-label="Buscar cliente"
+              value={busqueda}
+              onChange={(event) => cambiarFiltro({ buscar: event.target.value })}
+              placeholder="Buscar por nombre, alias, NIT, teléfono o persona…"
               className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
             />
-          </div>
-          <div className="flex items-center gap-2">
-            <label
-              htmlFor="orden-clientes"
-              className="text-sm text-muted-foreground whitespace-nowrap"
-            >
-              Ordenar por:
-            </label>
-
-            <select
-              id="orden-clientes"
-              value={orden}
-              onChange={(e) =>
-                setOrden(
-                  e.target.value as
-                  | "recientes"
-                  | "alfabetico"
-                )
-              }
-              className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
-            >
-              <option value="recientes">Más recientes</option>
-              <option value="alfabetico">Nombre A–Z</option>
-            </select>
-          </div>
-
-          <div className="flex gap-2">
-            {/* FILTRO POR ETAPA CRM */}
-
-            <div className="relative">
-              <select
-                value={etapaCRM}
-                onChange={(event) =>
-                  setEtapaCRM(
-                    event.target.value as EtapaCRM | "todos",
-                  )
-                }
-                className="appearance-none rounded-md border border-border bg-background py-2 pl-3 pr-9 text-sm font-medium text-foreground outline-none"
-              >
-                <option value="todos">Todas las etapas</option>
-                <option value="contacto">Contacto</option>
-                <option value="lead">Lead</option>
-                <option value="oportunidad">Oportunidad</option>
-                <option value="cliente">Cliente</option>
-              </select>
-
-              <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            </div>
-          </div>
+          </label>
+          <select
+            aria-label="Ordenar clientes"
+            value={orden}
+            onChange={(event) => cambiarFiltro({ orden: event.target.value === "alfabetico" ? "alfabetico" : "" })}
+            className="h-11 rounded-lg border border-border bg-background px-3 text-sm text-foreground"
+          >
+            <option value="recientes">Más recientes primero</option>
+            <option value="alfabetico">Nombre A–Z</option>
+          </select>
         </div>
 
-        {/* ========================================================
-            ESTADO DE CARGA
-            ======================================================== */}
-
-        {isLoading && (
-          <div className="px-5 py-10 text-center text-sm text-muted-foreground">
-            Cargando clientes...
-          </div>
-        )}
-
-        {/* ========================================================
-            ESTADO DE ERROR
-            ======================================================== */}
-
-        {isError && (
-          <div className="px-5 py-10 text-center text-sm text-destructive">
-            No se pudieron cargar los clientes.
-
-            {error instanceof Error && (
-              <span className="mt-1 block">
-                {error.message}
-              </span>
+        {!cargando && !isError && (
+          <div className="flex flex-wrap items-center gap-2 px-4 py-2.5 text-xs text-muted-foreground sm:px-5">
+            <span role="status">{resultado.length} {resultado.length === 1 ? "cliente" : "clientes"}</span>
+            {etapa && (
+              <button
+                type="button"
+                onClick={() => cambiarFiltro({ etapa: "" })}
+                className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 font-medium text-primary"
+              >
+                {etapa === "sin_etapa" ? "Sin etapa" : nombreEtapa(etapa)}
+                <X className="h-3 w-3" aria-label="Quitar filtro" />
+              </button>
+            )}
+            {sinEtapa > 0 && !etapa && (
+              <button type="button" onClick={() => cambiarFiltro({ etapa: "sin_etapa" })} className="font-medium text-primary hover:underline">
+                Ver {sinEtapa} sin etapa
+              </button>
             )}
           </div>
         )}
 
-        {/* ========================================================
-            TABLA DE CLIENTES
-            ======================================================== */}
-
-        {!isLoading && !isError && (
-          <div className="overflow-x-auto">
-            <div className="min-w-[1020px]">
-              {/* CABECERA */}
-
-              <div className="grid grid-cols-[1.5fr_1fr_1.2fr_.55fr_1fr_.8fr_.7fr] gap-3 border-b border-border bg-secondary/30 px-5 py-3 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                <span>Empresa / Alias</span>
-                <span>Documento</span>
-                <span>Interlocutor principal</span>
-                <span>Contactos</span>
-                <span>Ubicaciones</span>
-                <span>Etapa</span>
-                <span>Acciones</span>
-              </div>
-
-              {/* FILAS */}
-
-              {clientsOrdenados.map((client) => (
-                <ClientRow
-                  key={client.id}
-                  client={client}
-
-                  /**
-                   * Enviamos la lista de ejecutivos
-                   * al componente ClientRow.
-                   */
-                  ejecutivos={ejecutivos ?? []}
-
-                  /**
-                   * =================================================
-                   * AQUÍ COMIENZA EL FLUJO DE EDICIÓN
-                   * =================================================
-                   *
-                   * ClientRow recibe una función llamada onEdit.
-                   *
-                   * Cuando ClientRow ejecute:
-                   *
-                   * onEdit()
-                   *
-                   * realmente estará ejecutando:
-                   *
-                   * setSelectedClient(client)
-                   *
-                   * Es decir, guardará el cliente actual
-                   * en selectedCliente.
-                   */
-                  onEdit={() => setSelectedClient(client)}
-
-                  /**
-                   * De manera similar, guardamos el cliente
-                   * que se desea desactivar.
-                   */
-                  onDeactivate={() =>
-                    setClientToDeactivate(client)
-                  }
-                  onActivate={() => setClientToActivate(client)}
+        {cargando ? (
+          <Mensaje>Cargando clientes…</Mensaje>
+        ) : isError ? (
+          <Mensaje>
+            <span className="text-destructive">No se pudieron cargar los clientes. {error instanceof Error ? error.message : ""}</span>
+            <BotonMensaje onClick={() => void refetch()}>Reintentar</BotonMensaje>
+          </Mensaje>
+        ) : resultado.length === 0 ? (
+          <Mensaje>
+            {busqueda.trim()
+              ? `No hay resultados para «${busqueda.trim()}» en ${NOMBRE_VISTA[vista]}${etapa ? " con esa etapa" : ""}.`
+              : vista === "mis" && !etapa ? "Todavía no tienes clientes asignados." : "No hay clientes en esta vista."}
+            {enOtrasVistas > 0 ? (
+              <BotonMensaje onClick={() => cambiarFiltro({ vista: "todos", etapa: "" })}>
+                Ver {enOtrasVistas} {enOtrasVistas === 1 ? "coincidencia" : "coincidencias"} en Todos
+              </BotonMensaje>
+            ) : vista === "mis" && !busqueda && !etapa && (
+              <BotonMensaje onClick={() => cambiarFiltro({ vista: "sin_asignar" })}>Ver clientes sin asignar</BotonMensaje>
+            )}
+          </Mensaje>
+        ) : (
+          <>
+            <div className={`hidden gap-4 border-y border-border bg-secondary/30 px-5 py-2.5 text-xs font-semibold text-muted-foreground lg:grid ${COLUMNAS}`}>
+              <span>Cliente</span>
+              <span>Persona de contacto</span>
+              <span className="hidden xl:block">Ubicación</span>
+              <span>Etapa</span>
+              <span>Ejecutiva</span>
+              <span />
+            </div>
+            <ul className="divide-y divide-border border-t border-border lg:border-t-0">
+              {resultado.slice(0, limite).map((cliente) => (
+                <FilaCliente
+                  key={cliente.id}
+                  cliente={cliente}
+                  esMio={cliente.ejecutivo_asignado === usuarioId}
+                  filtros={params.size ? `?${params}` : ""}
+                  onCambiarEstado={() => setPorCambiar(cliente)}
                 />
               ))}
-
-              {clients.length === 0 && (
-                <div className="px-5 py-10 text-center text-sm text-muted-foreground">
-                  No se encontraron clientes.
-                </div>
-              )}
-            </div>
-          </div>
+            </ul>
+            {resultado.length > limite && (
+              <div className="border-t border-border p-4 text-center">
+                <BotonMensaje onClick={() => setLimite((actual) => actual + POR_PAGINA)}>
+                  Mostrar más ({resultado.length - limite} restantes)
+                </BotonMensaje>
+              </div>
+            )}
+          </>
         )}
       </section>
 
-      {/* ========================================================
-          MODAL PARA CREAR CLIENTE
-          ======================================================== */}
-
-      {showNewClient && (
+      {creando && (
         <NuevaCuentaComercialWizard
-          /**
-           * Indica que el modal está abierto.
-           */
-          open={showNewClient}
-          /**
-           * Al cerrar el modal:
-           *
-           * showNewClient → false
-           */
-          onClose={() => setShowNewClient(false)}
-          /**
-           * También cerramos el modal después
-           * de crear correctamente el cliente.
-           */
-          onSuccess={(accountId) => {
-            setShowNewClient(false);
-            navigate(`/clientes/${accountId}`);
+          open
+          onClose={() => setCreando(false)}
+          onSuccess={(id) => {
+            setCreando(false);
+            navigate(`/clientes/${id}`);
           }}
-        /**
-         * IMPORTANTE:
-         *
-         * Aquí NO enviamos "client".
-         *
-         * Por eso NuevoClienteModal entiende:
-         *
-         * "Estoy creando un cliente nuevo".
-         */
         />
       )}
 
       <ConfirmDialog
-        open={!!clientToDeactivate}
-        title="¿Desactivar cliente?"
-        description={
-          clientToDeactivate
-            ? `¿Estás seguro de desactivar a ${getClientName(clientToDeactivate)}? El cliente dejará de estar activo, pero se conservará todo su historial comercial.`
-            : ""
-        }
-        confirmText="Desactivar"
-        cancelText="Cancelar"
-        loading={desactivarCliente.isPending}
-        onCancel={() => setClientToDeactivate(null)}
-        onConfirm={handleDesactivar}
+        open={!!porCambiar}
+        title={reactivando ? "¿Activar cliente?" : "¿Desactivar cliente?"}
+        description={porCambiar
+          ? reactivando
+            ? `${getClientName(porCambiar)} volverá a la lista de activos y se le podrán hacer ofertas.`
+            : `${getClientName(porCambiar)} dejará de aparecer en la lista y no se le podrán hacer ofertas nuevas. Su historial se conserva y puedes activarlo cuando quieras.`
+          : ""}
+        confirmText={reactivando ? "Activar" : "Desactivar"}
+        loading={activar.isPending || desactivar.isPending}
+        onCancel={() => setPorCambiar(null)}
+        onConfirm={() => void cambiarEstado()}
       />
 
-      <ConfirmDialog
-        open={!!clientToActivate}
-        title="Activar cliente"
-        description={`¿Está seguro de que desea activar nuevamente a ${clientToActivate ? getClientName(clientToActivate) : ""}?`}
-        confirmText="Activar"
-        onCancel={() => setClientToActivate(null)}
-        onConfirm={handleActivar}
-        loading={activarCliente.isPending}
-      />
-
-      <Toast
-        open={!!errorEstado}
-        type="error"
-        title="No se pudo cambiar el estado del cliente"
-        description={errorEstado}
-        onClose={() => setErrorEstado("")}
-      />
-
+      {aviso && <Toast open {...aviso} onClose={() => setAviso(null)} />}
     </div>
   );
 }
 
-/* ================================================================
-   FILA DE CLIENTE
-   ================================================================ */
-
-function ClientRow({
-  client,
-  ejecutivos,
-  onDeactivate,
-  onActivate,
-}: {
-  client: CuentaComercial;
-  ejecutivos: EjecutivoComercial[];
-
-  /**
-   * Función que viene desde ClientesPage.
-   *
-   * ClientRow no sabe cómo se edita el cliente.
-   *
-   * Simplemente ejecuta onEdit().
-   */
-  onEdit: () => void;
-
-  /**
-   * Función que viene desde ClientesPage
-   * para iniciar la desactivación.
-   */
-  onDeactivate: () => void;
-  onActivate: () => void;
+function FilaCliente({ cliente, esMio, filtros, onCambiarEstado }: {
+  cliente: CuentaComercial;
+  esMio: boolean;
+  filtros: string;
+  onCambiarEstado: () => void;
 }) {
-  /**
-   * Hook utilizado para navegar a la página
-   * de detalle del cliente.
-   */
-  const navigate = useNavigate();
-
-  /**
-   * Obtener nombre que se mostrará.
-   */
-  const displayName = getClientName(client);
-  const inactivo = client.estado === "inactivo";
-
-  const ubicacion = client.ubicacion_principal;
-  const textoUbicacion = ubicacion
-    ? [ubicacion.alias, ubicacion.ciudad || ubicacion.departamento]
-      .filter(Boolean)
-      .join(" · ")
-    : client.direccion || "Sin dirección";
-  const otrasUbicaciones = Math.max(client.ubicaciones_count - 1, 0);
-
-  /**
-   * Obtener iniciales para el avatar.
-   */
-  const initials = getInitials(displayName);
-
-  /**
-   * Buscar el ejecutivo cuyo ID coincide
-   * con el ejecutivo asignado al cliente.
-   */
-  const ejecutivo = ejecutivos.find(
-    (item) => item.id === client.ejecutivo_asignado,
-  );
-
-  const nombreEjecutivo = ejecutivo
-    ? `${ejecutivo.first_name} ${ejecutivo.last_name}`.trim()
-    : "Sin asignar";
+  const nombre = getClientName(cliente);
+  const documento = cliente.numero_documento
+    ? `${cliente.documento_identidad?.toUpperCase() ?? ""} ${cliente.numero_documento}`.trim()
+    : "";
+  const alias = cliente.alias && cliente.alias.toLowerCase() !== nombre.toLowerCase() ? cliente.alias : "";
+  const persona = cliente.contacto_principal;
+  const nombrePersona = persona ? [persona.nombres, persona.apellido_paterno].filter(Boolean).join(" ") : "";
+  const datoPersona = persona ? persona.telefono || persona.correo || persona.cargo : cliente.telefono || cliente.correo;
+  const otrasPersonas = Math.max(cliente.contactos_count - 1, 0);
+  const sitio = cliente.ubicacion_principal;
+  const ubicacion = sitio
+    ? [sitio.alias, sitio.ciudad || sitio.departamento].filter(Boolean).join(" · ")
+    : cliente.direccion;
+  const otrosSitios = Math.max(cliente.ubicaciones_count - 1, 0);
 
   return (
-    <div className="grid w-full grid-cols-[1.5fr_1fr_1.2fr_.55fr_1fr_.8fr_.7fr] items-center gap-3 border-b border-border px-5 py-4 transition-colors last:border-b-0 hover:bg-secondary/40">
-
-      {/* EMPRESA */}
-      <button
-        type="button"
-        onClick={() => navigate(`/clientes/${client.id}`)}
-        className="group flex min-w-0 items-center gap-3 text-left"
-      >
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-xs font-bold text-primary">
-          {initials}
-        </div>
-
+    // El enlace del nombre cubre toda la fila; el menú queda por encima.
+    <li className={`relative grid grid-cols-[minmax(0,1fr)_2.5rem] items-center gap-x-4 gap-y-3 px-4 py-3.5 transition-colors hover:bg-secondary/40 sm:px-5 ${COLUMNAS}`}>
+      <div className="flex min-w-0 items-center gap-3">
+        <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-xs font-bold text-primary">
+          {getInitials(nombre)}
+        </span>
         <div className="min-w-0">
-          <p className="truncate text-sm font-semibold text-foreground group-hover:text-primary">
-            {displayName}
-          </p>
-
+          <Link
+            to={`/clientes/${cliente.id}`}
+            state={{ filtros }}
+            title={nombre}
+            className="block truncate text-sm font-semibold text-foreground outline-none after:absolute after:inset-0 hover:text-primary focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-primary"
+          >
+            {nombre}
+          </Link>
           <p className="truncate text-xs text-muted-foreground">
-            {client.tipo_persona === "juridica"} Ejecutivo: {nombreEjecutivo}
+            {[alias, documento].filter(Boolean).join(" · ") || "Sin documento"}
           </p>
         </div>
-      </button>
-
-      {/* DOCUMENTO */}
-      <div className="min-w-0">
-        <p className="truncate text-sm font-medium text-foreground">
-          {client.numero_documento
-            ? `${client.documento_identidad?.toUpperCase() || ""} ${client.numero_documento}`: "-" }
-        </p>
       </div>
 
-      {/* INTERLOCUTOR PRINCIPAL */}
-      <div className="min-w-0">
-        <p className="truncate text-sm font-medium text-foreground">
-          {client.contacto_principal
-            ? [
-              client.contacto_principal.nombres,
-              client.contacto_principal.apellido_paterno,
-              client.contacto_principal.apellido_materno,
-            ]
-              .filter(Boolean)
-              .join(" ")
-            : "Sin interlocutor principal"}
-        </p>
-
-        <p className="mt-1 truncate text-xs text-muted-foreground">
-          {client.contacto_principal?.cargo ||
-            client.contacto_principal?.correo ||
-            client.contacto_principal?.telefono ||
-            "Agrega personas desde la ficha"}
-        </p>
+      <div className="col-span-2 min-w-0 pl-[3.25rem] lg:col-span-1 lg:pl-0">
+        {nombrePersona || datoPersona ? (
+          <>
+            <p className="flex items-center gap-1.5 text-sm text-foreground">
+              <UserRound className="h-3.5 w-3.5 shrink-0 text-muted-foreground lg:hidden" />
+              <span className="truncate">{nombrePersona || "Teléfono general"}</span>
+              {otrasPersonas > 0 && <span className="shrink-0 text-xs text-muted-foreground">+{otrasPersonas}</span>}
+            </p>
+            {datoPersona && <p className="truncate text-xs text-muted-foreground">{datoPersona}</p>}
+          </>
+        ) : <p className="text-sm text-muted-foreground">Sin persona de contacto</p>}
       </div>
 
-      {/* CONTACTOS */}
-      <div className="flex items-center gap-2 text-sm text-foreground">
-        <UserX className="h-4 w-4 shrink-0 text-muted-foreground" />
-        {client.contactos_count ?? 0}
-      </div>
+      <p className="hidden min-w-0 items-center gap-1.5 text-sm text-foreground xl:flex" title={sitio?.direccion || ubicacion}>
+        <MapPin className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+        <span className={`truncate ${ubicacion ? "" : "text-muted-foreground"}`}>{ubicacion || "Sin dirección"}</span>
+        {otrosSitios > 0 && <span className="shrink-0 text-xs text-muted-foreground">+{otrosSitios}</span>}
+      </p>
 
-      {/* UBICACIONES */}
-      <div className="min-w-0 truncate text-sm text-foreground" title={ubicacion?.direccion || textoUbicacion}>
-        <div className="flex items-center gap-2">
-          <MapPin className="h-4 w-4 shrink-0 text-muted-foreground" />
-          <span className="truncate">{textoUbicacion}</span>
-          {otrasUbicaciones > 0 && (
-            <span className="shrink-0 text-xs text-muted-foreground">+{otrasUbicaciones}</span>
-          )}
-        </div>
-      </div>
-
-      {/* ETAPA */}
-      <div className="flex items-center justify-between gap-2">
-        <span
-          className={`inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${client.etapa_crm === "cliente"
-            ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-            : client.etapa_crm === "oportunidad"
-              ? "bg-slate-500/10 text-slate-600 dark:text-slate-400"
-              : "bg-primary/10 text-primary"
-            }`}
-        >
-          <span className="h-1.5 w-1.5 rounded-full bg-current" />
-          {client.etapa_crm
-            ? getEtapaLabel(client.etapa_crm)
-            : getEstadoLabel(client.estado)}
+      <div className="col-span-2 flex min-w-0 flex-wrap items-center gap-2 pl-[3.25rem] lg:contents">
+        <span className={`w-fit rounded-full px-2.5 py-1 text-xs font-medium ${COLOR_ETAPA[cliente.etapa_crm]}`}>
+          {nombreEtapa(cliente.etapa_crm)}
+        </span>
+        <span className={`truncate text-sm ${cliente.ejecutivo_asignado === null
+          ? "font-medium text-amber-700 dark:text-amber-300"
+          : esMio ? "font-medium text-foreground" : "text-muted-foreground"}`}>
+          {cliente.ejecutivo_asignado === null ? "Sin asignar" : cliente.ejecutivo_nombre || "Asignado"}
         </span>
       </div>
 
-      {/* ACCIONES */}
-      <div className="flex flex-col items-start gap-1">
-        {inactivo && (
-          <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">
-            Inactivo
-          </span>
+      <div className="relative z-10 col-start-2 row-start-1 has-[[aria-expanded=true]]:z-30 lg:col-start-auto lg:row-start-auto">
+        {cliente.puede_editar && (
+          <MenuCliente nombre={nombre} inactivo={cliente.estado === "inactivo"} onCambiarEstado={onCambiarEstado} />
         )}
-        <button
-          type="button"
-          onClick={inactivo ? onActivate : onDeactivate}
-          aria-label={`${inactivo ? "Activar" : "Desactivar"} a ${displayName}`}
-          className="rounded-md border border-border px-2.5 py-1 text-xs font-medium text-foreground hover:bg-secondary"
-        >
-          {inactivo ? "Activar" : "Desactivar"}
-        </button>
       </div>
+    </li>
+  );
+}
 
+function MenuCliente({ nombre, inactivo, onCambiarEstado }: { nombre: string; inactivo: boolean; onCambiarEstado: () => void }) {
+  const [abierto, setAbierto] = useState(false);
+  const contenedor = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!abierto) return;
+    const cerrar = (event: MouseEvent | KeyboardEvent) => {
+      if (event instanceof KeyboardEvent ? event.key === "Escape" : !contenedor.current?.contains(event.target as Node)) setAbierto(false);
+    };
+    document.addEventListener("mousedown", cerrar);
+    document.addEventListener("keydown", cerrar);
+    return () => {
+      document.removeEventListener("mousedown", cerrar);
+      document.removeEventListener("keydown", cerrar);
+    };
+  }, [abierto]);
+
+  return (
+    <div ref={contenedor} className="relative">
+      <button
+        type="button"
+        aria-label={`Más acciones para ${nombre}`}
+        aria-expanded={abierto}
+        onClick={() => setAbierto((actual) => !actual)}
+        className="flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground"
+      >
+        <MoreVertical className="h-4 w-4" />
+      </button>
+      {abierto && (
+        <div className="absolute right-0 top-full z-20 mt-1 w-48 rounded-lg border border-border bg-card p-1 shadow-lg">
+          <button
+            type="button"
+            onClick={() => { setAbierto(false); onCambiarEstado(); }}
+            className={`w-full rounded-md px-3 py-2 text-left text-sm hover:bg-secondary ${inactivo ? "text-foreground" : "text-destructive"}`}
+          >
+            {inactivo ? "Activar cliente" : "Desactivar cliente"}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
 
-/* ================================================================
-   HELPERS
-   ================================================================ */
-
-/**
- * Obtiene el nombre que se mostrará en la tabla.
- *
- * Si es una persona jurídica:
- *
- *     razon_social
- *
- * Si es una persona natural:
- *
- *     nombres + apellido_paterno + apellido_materno
- */
-function getClientName(
-  client: CuentaComercial,
-): string {
-  if (client.tipo_persona === "juridica") {
-    return (
-      client.nombre_comercial || client.razon_social ||
-      "Sin razón social"
-    );
-  }
-
-  return [
-    client.nombres,
-    client.apellido_paterno,
-    client.apellido_materno,
-  ]
-    .filter(Boolean)
-    .join(" ") || "Sin nombre";
+function Mensaje({ children }: { children: React.ReactNode }) {
+  return <div className="flex flex-col items-center gap-3 border-t border-border px-5 py-12 text-center text-sm text-muted-foreground">{children}</div>;
 }
 
-/**
- * Obtiene las iniciales del nombre.
- *
- * Ejemplo:
- *
- * "Juan Perez"
- *      ↓
- * "JP"
- */
-function getInitials(name: string): string {
-  const words = name
-    .split(" ")
-    .filter(Boolean);
-
-  if (words.length === 1) {
-    return words[0]
-      .slice(0, 2)
-      .toUpperCase();
-  }
-
+function BotonMensaje({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {
   return (
-    words[0][0] +
-    words[1][0]
-  ).toUpperCase();
-}
-
-/**
- * Convierte los valores internos del estado
- * en textos que se muestran al usuario.
- *
- * Backend:
- *
- * "cliente"
- *
- * Frontend:
- *
- * "Activo"
- */
-function getEstadoLabel(
-  estado: EstadoCuenta,
-): string {
-  switch (estado) {
-    case "cliente":
-      return "Activo";
-
-    case "prospecto":
-      return "Prospecto";
-
-    case "inactivo":
-      return "Inactivo";
-
-    default:
-      return estado;
-  }
-}
-
-function getEtapaLabel(etapa: CuentaComercial["etapa_crm"]): string {
-  switch (etapa) {
-    case "contacto": return "Contacto";
-    case "lead": return "Lead";
-    case "oportunidad": return "Oportunidad";
-    case "cliente": return "Cliente";
-    default: return "";
-  }
-}
-
-function CrmStatCard({
-  icon,
-  label,
-  value,
-  detail,
-  tone,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: number;
-  detail: string;
-  tone: "blue" | "green" | "slate";
-}) {
-  const color = {
-    blue: "bg-primary/10 text-primary",
-    green: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
-    slate: "bg-secondary text-muted-foreground",
-  }[tone];
-
-  return (
-    <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <span className="text-sm font-medium text-muted-foreground">{label}</span>
-          <strong className="mt-2 block text-3xl font-semibold tracking-tight text-foreground">{value}</strong>
-        </div>
-        <span className={`flex h-10 w-10 items-center justify-center rounded-lg ${color}`}>{icon}</span>
-      </div>
-      <p className="mt-3 text-xs text-muted-foreground">{detail}</p>
-    </div>
+    <button type="button" onClick={onClick} className="rounded-md border border-border bg-card px-3 py-2 text-sm font-medium text-foreground hover:bg-secondary">
+      {children}
+    </button>
   );
 }
