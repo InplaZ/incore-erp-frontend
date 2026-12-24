@@ -65,6 +65,8 @@ import type {
   DocumentoCuentaComercialCreate,
   DashboardComercialFiltros,
   MotivoRechazoCotizacion,
+  DatosContacto,
+  DatosNuevaVersion,
 } from "./comercial.types";
 
 import type { ApiQueryParams } from "@/api/api.types";
@@ -578,6 +580,31 @@ export function useHistorialActividad(id: number) {
 // ============================================================
 // SOLICITUDES COMERCIALES
 // ============================================================
+
+/** Idas y vueltas de cada oferta. Cuelga de «solicitudes» para refrescarse con ellas. */
+export function useNegociaciones() {
+  return useQuery({
+    queryKey: [...comercialQueryKeys.solicitudes(), "negociaciones"],
+    queryFn: solicitudesComercialesApi.negociaciones,
+    staleTime: 0,
+  });
+}
+
+/** Anota un contacto con el cliente; el servidor programa el siguiente. */
+export function useRegistrarContacto() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ solicitud, actividad, datos }: { solicitud?: number; actividad?: number; datos: DatosContacto }) =>
+      solicitud ? solicitudesComercialesApi.contacto(solicitud, datos) : actividadesComercialesApi.contacto(actividad!, datos),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: comercialQueryKeys.actividades() });
+      queryClient.invalidateQueries({ queryKey: comercialQueryKeys.solicitudes() });
+      queryClient.invalidateQueries({ queryKey: comercialQueryKeys.comunicaciones() });
+      queryClient.invalidateQueries({ queryKey: comercialQueryKeys.cotizacionesVersiones() });
+      queryClient.invalidateQueries({ queryKey: comercialQueryKeys.historiales() });
+    },
+  });
+}
 
 export function useSolicitudesComerciales(
   params?: ApiQueryParams,
@@ -1272,15 +1299,12 @@ export function useCrearCotizacionVersion() {
   return useMutation({
     mutationFn: ({
       cotizacionId,
-      moneda,
+      ...datos
     }: {
       cotizacionId: number;
       moneda?: Moneda;
-    }) =>
-      cotizacionesVersionesApi.crearVersion(
-        cotizacionId,
-        moneda ? { moneda } : undefined,
-      ),
+    } & Partial<DatosNuevaVersion>) =>
+      cotizacionesVersionesApi.crearVersion(cotizacionId, datos),
 
     onSuccess: () => {
       queryClient.invalidateQueries({

@@ -1125,6 +1125,67 @@ export interface ComunicacionCreate {
   documento_cuenta?: number | null;
 }
 
+export interface MovimientoNegociacion {
+  id: string;
+  tipo: "envio" | "cambio" | "correccion" | "aceptacion" | "rechazo" | "cierre" | "reapertura" | "nota";
+  /** Quién lo hizo: la ejecutiva, el cliente o el sistema. */
+  lado: "ejecutiva" | "cliente" | "sistema";
+  /** Solo en las correcciones. */
+  titulo: string;
+  texto: string;
+  motivo: string;
+  fecha: string;
+  usuario: string;
+  medio: string;
+  version: number | null;
+  total: string | null;
+  moneda: string | null;
+  /** Diferencias con la versión anterior que recibió el cliente. */
+  cambios: { campo: string; antes: string; ahora: string }[];
+}
+
+export type MotivoVersion = "cambio_cliente" | "correccion";
+export type AspectoVersion = "precio" | "plazo" | "cantidad" | "color" | "medidas" | "producto" | "otro";
+/** Por qué se hace otra versión: la pidió el cliente o corrige un error nuestro. */
+export interface DatosNuevaVersion {
+  motivo: MotivoVersion;
+  aspectos: AspectoVersion[];
+  detalle: string;
+}
+
+/** «listo» solo aplica a lo que todavía no tiene oferta. */
+export type ResultadoContacto = "no_contesto" | "pensando" | "otro_dia" | "nota" | "listo";
+export interface DatosContacto {
+  resultado: ResultadoContacto;
+  medio: string;
+  detalle: string;
+  fecha?: string;
+}
+
+/** Una oferta con sus idas y vueltas y de quién es el turno. */
+export interface OfertaNegociacion {
+  id: number;
+  solicitud: number;
+  numero: string;
+  cuenta_comercial: number;
+  cliente: string;
+  ejecutivo: string;
+  gestiona: boolean;
+  mia: boolean;
+  descripcion: string;
+  turno: "ejecutiva" | "cliente" | "terminada";
+  situacion: "por_enviar" | "en_revision" | "cambio_pedido" | "reabierta" | "esperando" | "aceptada" | "terminada";
+  desde: string;
+  /** Cuándo se cierra sola si el cliente no responde. */
+  vence: string | null;
+  /** Cuándo volver a contactar al cliente; `descripcion` si lo agendó la ejecutiva. */
+  proximo: { fecha: string; descripcion: string } | null;
+  version: { id: number; numero: number; estado: string; moneda: Moneda; total: string } | null;
+  cierre: CierreOferta | null;
+  pedido: { id: number; numero: string } | null;
+  movimientos: MovimientoNegociacion[];
+}
+
 export type TipoEvidenciaAceptacion = "deposito" | "contrato" | "licitacion" | "orden_compra" | "email" | "whatsapp" | "otro";
 
 export interface OfertaSeguimientoEvent {

@@ -42,16 +42,16 @@ export const fechaDe = (actividad: ActividadComercial) =>
   );
 
 /** Lo terminado, de lo más reciente a lo más antiguo; lo pendiente, al revés. */
-export function agruparPorDia<T extends ActividadComercial>(actividades: T[], grupo: GrupoAgenda) {
+export function agruparPorDia<T extends { fecha: Date }>(items: T[], grupo: GrupoAgenda) {
   const sentido = grupo === "completadas" || grupo === "canceladas" ? -1 : 1;
   const dias = new Map<number, T[]>();
-  [...actividades]
-    .sort((a, b) => sentido * (fechaDe(a).getTime() - fechaDe(b).getTime()))
-    .forEach((actividad) => {
-      const dia = inicioDelDia(fechaDe(actividad)).getTime();
-      dias.set(dia, [...(dias.get(dia) ?? []), actividad]);
+  [...items]
+    .sort((a, b) => sentido * (a.fecha.getTime() - b.fecha.getTime()))
+    .forEach((item) => {
+      const dia = inicioDelDia(item.fecha).getTime();
+      dias.set(dia, [...(dias.get(dia) ?? []), item]);
     });
-  return [...dias].map(([dia, items]) => ({ dia: new Date(dia), items }));
+  return [...dias].map(([dia, delDia]) => ({ dia: new Date(dia), items: delDia }));
 }
 
 export function nombreDelDia(dia: Date, ahora: Date): string {
@@ -91,11 +91,6 @@ export function fechasRapidas(ahora: Date): { nombre: string; fecha: Date }[] {
     { nombre: "En 1 semana", fecha: a(7, 9) },
   ];
 }
-
-/** El cliente la rechazó, pero la oferta sigue abierta porque no se indicó el motivo. */
-export const faltaMotivoRechazo = (actividad: ActividadComercial, estadoOferta: string | undefined) =>
-  actividad.estado === "completada" && esRechazo(actividad.resultado ?? "")
-  && (estadoOferta === "esperando_respuesta" || estadoOferta === "en_negociacion");
 
 /** También si se le agregó texto: «Rechaza propuesta por el precio». */
 export const esRechazo = (resultado: string) => resultado.trim().toLowerCase().startsWith("rechaza propuesta");

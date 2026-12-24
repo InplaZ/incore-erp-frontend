@@ -69,6 +69,9 @@ import type {
   DocumentoCuentaComercial,
   DocumentoCuentaComercialCreate,
   EventoLineaTiempo,
+  OfertaNegociacion,
+  DatosContacto,
+  DatosNuevaVersion,
   OfertaSeguimientoEvent,
   DashboardComercialData,
   DashboardComercialFiltros,
@@ -276,6 +279,9 @@ export const actividadesComercialesApi = {
 
   historial: async (id: number): Promise<EventoLineaTiempo[]> =>
     api.get<EventoLineaTiempo[]>(`/comercial/actividades/${id}/historial/`),
+
+  contacto: async (id: number, datos: DatosContacto): Promise<{ proximo: string | null }> =>
+    api.post<{ proximo: string | null }>(`/comercial/actividades/${id}/contacto/`, datos),
 };
 
 
@@ -284,6 +290,12 @@ export const actividadesComercialesApi = {
 // ============================================================
 
 export const solicitudesComercialesApi = {
+  negociaciones: async (): Promise<OfertaNegociacion[]> =>
+    api.get<OfertaNegociacion[]>("/comercial/solicitudes/negociaciones/"),
+
+  contacto: async (id: number, datos: DatosContacto): Promise<{ proximo: string | null }> =>
+    api.post<{ proximo: string | null }>(`/comercial/solicitudes/${id}/contacto/`, datos),
+
   dashboard: async (params: DashboardComercialFiltros): Promise<DashboardComercialData> => {
     return api.get<DashboardComercialData>("/comercial/solicitudes/dashboard/", { params });
   },
@@ -715,9 +727,7 @@ export const cotizacionesVersionesApi = {
 
   crearVersion: async (
     cotizacionId: number,
-    data?: {
-      moneda?: Moneda;
-    },
+    data?: { moneda?: Moneda } & Partial<DatosNuevaVersion>,
   ): Promise<CrearCotizacionVersionResponse> => {
     return api.post<CrearCotizacionVersionResponse>(
       `/comercial/cotizaciones/${cotizacionId}/crear_version/`,

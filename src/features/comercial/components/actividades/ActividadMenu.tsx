@@ -15,7 +15,7 @@ interface ActividadMenuProps {
   /** Recibe la actividad como estaba, para poder deshacerlo. */
   onCancelada?: (actividad: ActividadComercial) => void;
   onRegistrarComunicacion?: () => void;
-  /** Completar y reprogramar ya se ven como botones en la fila. */
+  /** «Registrar contacto» ya se ve en la fila y reprograma. */
   sinAccionesPrincipales?: boolean;
 }
 

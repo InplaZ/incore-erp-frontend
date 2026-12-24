@@ -3,45 +3,41 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fechasRapidas, nombreDelDia, saludo } from "../agenda.model";
-import type { ActividadComercial } from "../comercial.types";
+import type { ActividadComercial, MovimientoNegociacion, OfertaNegociacion } from "../comercial.types";
 
+const contactar = vi.fn();
 const actualizar = vi.fn();
-const crear = vi.fn();
 const DIA = 86_400_000;
+const en = (dias: number) => new Date(Date.now() + dias * DIA).toISOString();
 
+const mov = (id: string, tipo: MovimientoNegociacion["tipo"], lado: MovimientoNegociacion["lado"], datos: Partial<MovimientoNegociacion> = {}): MovimientoNegociacion => ({
+  id, tipo, lado, titulo: "", texto: "", motivo: "", fecha: en(-1), usuario: "Maria", medio: "", version: null, total: null, moneda: null, cambios: [], ...datos,
+});
+const oferta = (id: number, dias: number | null, datos: Partial<OfertaNegociacion> = {}): OfertaNegociacion => ({
+  id, solicitud: id + 100, numero: `OF-${id}`, cuenta_comercial: 1, cliente: `Cliente ${id}`, ejecutivo: "Maria", gestiona: true, mia: true,
+  descripcion: "Bolsa negra", turno: "cliente", situacion: "esperando", desde: en(-1), vence: null,
+  proximo: dias === null ? null : { fecha: en(dias), descripcion: "" },
+  version: { id: id * 10, numero: 1, estado: "enviada", moneda: "BOB", total: "3642.80" }, cierre: null, pedido: null, movimientos: [], ...datos,
+});
 const actividad = (id: number, dias: number, datos: Partial<ActividadComercial> = {}) => ({
   id, cuenta_comercial: 1, solicitud_comercial: null, cotizacion_version: null, cotizaciones_relacionadas: [], usuario: 2,
-  tipo: "llamada", descripcion: `Actividad ${id}`, fecha_programada: new Date(Date.now() + dias * DIA).toISOString(),
-  fecha_completada: null, fecha_proxima: null, updated_at: new Date().toISOString(), estado: "pendiente", resultado: null, observaciones_privadas: "", ...datos,
+  tipo: "llamada", descripcion: `Actividad ${id}`, fecha_programada: en(dias), fecha_completada: null, fecha_proxima: null,
+  updated_at: en(0), estado: "pendiente", resultado: null, observaciones_privadas: "", ...datos,
 }) as ActividadComercial;
+const cliente = { id: 1, tipo_persona: "juridica", nombre_comercial: "El Ceibo", razon_social: "", alias: "", ejecutivo_asignado: 2, ejecutivo_nombre: "Maria", puede_editar: true };
 
+let ofertas: OfertaNegociacion[] = [];
 let actividades: ActividadComercial[] = [];
-let estadoOferta = "enviada";
-const cliente = (id: number, ejecutivo: number, puede: boolean) => ({
-  id, tipo_persona: "juridica", nombre_comercial: `Cliente ${id}`, razon_social: "", alias: "", estado: "cliente",
-  ejecutivo_asignado: ejecutivo, ejecutivo_nombre: `Ejecutiva ${ejecutivo}`, puede_editar: puede,
-});
-
 vi.mock("../comercial.hooks", () => ({
+  useNegociaciones: () => ({ data: ofertas, isLoading: false, isError: false }),
   useActividadesComerciales: () => ({ data: actividades, isLoading: false, isError: false }),
-  useCuentasComerciales: () => ({ data: [cliente(1, 2, true), cliente(2, 3, false)], isLoading: false }),
-  useEjecutivosComerciales: () => ({ data: [{ id: 2 }, { id: 3 }], isLoading: false }),
-  useHistorialActividad: () => ({
-    data: [{ id: "a", categoria: "actividad", titulo: "Actividad reprogramada", detalle: "Del 20 al 24", fecha: "2026-12-20T10:00:00Z", usuario: "Maria Lopez", actividad: 1, solicitud: null, pedido: null }],
-  }),
+  useCuentasComerciales: () => ({ data: [cliente], isLoading: false }),
+  useRegistrarContacto: () => ({ mutateAsync: contactar, isPending: false }),
   useUpdateActividadComercial: () => ({ mutateAsync: actualizar, isPending: false }),
-  useCreateActividadComercial: () => ({ mutateAsync: crear, isPending: false }),
-  useSolicitudComercial: (id: number) => ({
-    data: id ? { productosCotizados: [{ cotizacionVersion: { id: 9, version: 1, estado: estadoOferta } }] } : undefined, isLoading: false,
-  }),
-  useSolicitudesComerciales: () => ({
-    data: [{ id: 30, cuenta_comercial: 1, cierre: { tipo: "automatico", motivo: "Pasaron 3 días sin respuesta", detalle: "", fecha: "2026-12-20T10:00:00Z", usuario: null } },
-      { id: 31, cuenta_comercial: 1, estado: "esperando_respuesta", cierre: null }],
-  }),
+  useCreateActividadComercial: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useSolicitudComercial: () => ({ data: undefined }),
+  useSolicitudesComerciales: () => ({ data: [] }),
   useCotizaciones: () => ({ data: { results: [] } }),
-}));
-vi.mock("../components/RegistrarComunicacionModal", () => ({
-  default: ({ accionInicial, cotizacionVersionInicial }: { accionInicial?: string; cotizacionVersionInicial?: number }) => <p>Modal {accionInicial} V{cotizacionVersionInicial}</p>,
 }));
 vi.mock("@/app/store/auth.store", () => ({
   useAuthStore: (selector: (estado: unknown) => unknown) => selector({ user: { id: 2, first_name: "Maria" } }),
@@ -50,154 +46,102 @@ vi.mock("@/app/store/auth.store", () => ({
 import AgendaComercialPage from "./AgendaComercialPage";
 
 const abrir = () => render(<MemoryRouter><AgendaComercialPage /></MemoryRouter>);
+const boton = (nombre: string | RegExp) => screen.getByRole("button", { name: nombre });
 const tarjeta = (nombre: RegExp) => within(screen.getByRole("group", { name: "Filtrar actividades" })).getByRole("button", { name: nombre });
-const visibles = () => screen.queryAllByText(/^Actividad \d+$/).map((item) => item.textContent);
+const visibles = () => screen.queryAllByText(/^(Cliente \d+ · OF-\d+|Actividad \d+)$/).map((item) => item.textContent);
 
-describe("Agenda comercial", () => {
+describe("Seguimiento", () => {
   beforeEach(() => {
-    estadoOferta = "enviada";
+    contactar.mockReset().mockResolvedValue({ proximo: en(1) });
     actualizar.mockReset().mockResolvedValue({});
-    crear.mockReset().mockResolvedValue({});
-    actividades = [
-      actividad(1, -3), actividad(2, -10), actividad(3, 4),
-      actividad(4, 4, { estado: "cancelada" }),
-      actividad(5, -5, { cuenta_comercial: 2, usuario: 3 }),
-      actividad(6, -1, { estado: "completada", resultado: "Interesado", fecha_completada: new Date().toISOString() }),
+    ofertas = [
+      oferta(1, -3, { movimientos: [
+        mov("a", "envio", "ejecutiva", { version: 1, total: "3642.80", moneda: "BOB" }),
+        mov("b", "cambio", "cliente", { texto: "Color o diseño. Azul" }),
+        mov("c", "correccion", "ejecutiva", { titulo: "Corrección nuestra", texto: "Era 1 cm menos" }),
+      ] }),
+      oferta(2, 4),
+      oferta(3, null, { turno: "terminada", situacion: "aceptada", pedido: { id: 92, numero: "PED-92" } }),
+      oferta(4, null, { turno: "terminada", situacion: "terminada", cierre: { tipo: "rechazo", motivo: "Precio", detalle: "", fecha: en(-1), usuario: "Maria" } }),
+      oferta(5, null, { turno: "terminada", situacion: "terminada", cierre: { tipo: "automatico", motivo: "3 días", detalle: "", fecha: en(-1), usuario: null } }),
+      oferta(6, -5, { mia: false, gestiona: false, ejecutivo: "Ana" }),
     ];
+    // La 7 pertenece a la oferta 1: no se repite como fila aparte.
+    actividades = [actividad(7, -3, { solicitud_comercial: 101 }), actividad(8, -10)];
   });
   afterEach(cleanup);
 
-  it("empieza en lo atrasado de mis clientes, lo más antiguo primero", () => {
+  it("reúne ofertas y actividades sin oferta, lo más atrasado primero", () => {
     abrir();
-    expect(visibles()).toEqual(["Actividad 2", "Actividad 1"]);
+    expect(visibles()).toEqual(["Actividad 8", "Cliente 1 · OF-1"]);
     expect(screen.getByText(/10 días de atraso/)).toBeTruthy();
-    expect(tarjeta(/^Próximas/).textContent).toContain("1");
+    expect(["Próximas", "Completadas", "Canceladas"].map((nombre) => tarjeta(new RegExp(`^${nombre}`)).textContent?.match(/\d+/)?.[0])).toEqual(["1", "2", "1"]);
+    expect(screen.queryByRole("button", { name: "Completar" })).toBeNull();
   });
 
-  it("si hay algo para hoy, empieza por hoy", () => {
-    actividades.push(actividad(7, 0));
+  it("la conversación distingue el cambio del cliente de la corrección nuestra", () => {
     abrir();
-    expect(visibles()).toEqual(["Actividad 7"]);
+    fireEvent.click(boton(/Cliente 1/));
+    expect(screen.getByText("El cliente pide un cambio")).toBeTruthy();
+    expect(screen.getByText("Corrección nuestra")).toBeTruthy();
+    expect(screen.getByText("Era 1 cm menos")).toBeTruthy();
   });
 
-  it("«Todas» incluye las de otra ejecutiva, sin acciones sobre ellas", () => {
+  it("un toque registra que no contestó y dice cuándo vuelve", async () => {
     abrir();
-    fireEvent.click(screen.getByRole("button", { name: "Todas" }));
-    expect(visibles()).toEqual(["Actividad 2", "Actividad 5", "Actividad 1"]);
-    expect(screen.getAllByRole("button", { name: "Completar" })).toHaveLength(2);
-  });
-
-  it("completar pide el resultado y agenda el próximo seguimiento", async () => {
-    abrir();
-    fireEvent.click(screen.getAllByRole("button", { name: "Completar" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Registrar contacto" })[1]);
     const ventana = within(screen.getByRole("dialog"));
-    const guardar = ventana.getByRole("button", { name: "Completar" }) as HTMLButtonElement;
-    expect(guardar.disabled).toBe(true);
-    fireEvent.click(ventana.getByRole("button", { name: "Interesado" }));
-    fireEvent.click(ventana.getByRole("checkbox"));
+    fireEvent.click(ventana.getByRole("button", { name: /^No contestó/ }));
+    await waitFor(() => expect(screen.getByText("Contacto registrado")).toBeTruthy());
+    expect(contactar.mock.calls[0][0]).toMatchObject({ solicitud: 101, datos: { resultado: "no_contesto", medio: "telefono" } });
+    expect(screen.getByText(/^Próximo contacto: mañana/)).toBeTruthy();
+  });
+
+  it("para otro día pide la fecha; la nota sola necesita texto", async () => {
+    abrir();
+    fireEvent.click(screen.getAllByRole("button", { name: "Registrar contacto" })[1]);
+    const ventana = within(screen.getByRole("dialog"));
+    expect((ventana.getByRole("button", { name: /^Solo guardar/ }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(ventana.getByRole("button", { name: /^Hablar otro día/ }));
+    expect(contactar).not.toHaveBeenCalled();
     fireEvent.click(ventana.getByRole("button", { name: "En 1 semana" }));
-    fireEvent.click(guardar);
-    await waitFor(() => expect(screen.getByText("Actividad completada")).toBeTruthy());
-    const { id, data } = actualizar.mock.calls[0][0];
-    expect([id, data.estado, data.resultado]).toEqual([2, "completada", "Interesado"]);
-    expect(new Date(data.fecha_proxima).getTime()).toBeGreaterThan(Date.now());
+    fireEvent.click(ventana.getByRole("button", { name: "Guardar fecha" }));
+    await waitFor(() => expect(contactar).toHaveBeenCalled());
+    expect(new Date(contactar.mock.calls[0][0].datos.fecha).getTime()).toBeGreaterThan(Date.now() + 5 * DIA);
   });
 
-  const completarConRechazo = () => {
-    actividades = [actividad(8, -1, { solicitud_comercial: 21 })];
+  it("sin oferta se puede dar por terminado o crear la oferta", async () => {
     abrir();
-    fireEvent.click(screen.getByRole("button", { name: "Completar" }));
-    const ventana = within(screen.getByRole("dialog"));
-    fireEvent.click(ventana.getByRole("button", { name: "Rechaza propuesta" }));
-    return ventana;
-  };
-
-  it("«Rechaza propuesta» pide el motivo y rechaza la oferta", async () => {
-    const ventana = completarConRechazo();
-    const guardar = ventana.getByRole("button", { name: "Completar y rechazar oferta" }) as HTMLButtonElement;
-    expect(guardar.disabled).toBe(true);
-    fireEvent.click(ventana.getByRole("button", { name: "Otro" }));
-    expect(guardar.disabled).toBe(true); // «Otro» exige explicarlo
-    fireEvent.click(ventana.getByRole("button", { name: "Precio" }));
-    fireEvent.change(ventana.getByLabelText(/^Detalle/), { target: { value: "10% menos" } });
-    fireEvent.click(guardar);
-    await waitFor(() => expect(screen.getByText("Actividad completada y oferta rechazada")).toBeTruthy());
-    expect(actualizar.mock.calls[0][0].data).toMatchObject({ motivo_rechazo: "precio", detalle_rechazo: "10% menos" });
+    expect(screen.getByRole("link", { name: "Crear oferta" }).getAttribute("href")).toBe("/requerimientos/?cliente=1");
+    fireEvent.click(screen.getAllByRole("button", { name: "Registrar contacto" })[0]);
+    contactar.mockResolvedValue({ proximo: null });
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /^Listo/ }));
+    await waitFor(() => expect(contactar.mock.calls[0][0]).toMatchObject({ actividad: 8, datos: { resultado: "listo" } }));
   });
 
-  it("si la oferta no fue enviada, solo guarda el resultado", async () => {
-    estadoOferta = "borrador";
-    const ventana = completarConRechazo();
-    expect(ventana.getByText(/solo se guardará el resultado/)).toBeTruthy();
-    fireEvent.click(ventana.getByRole("button", { name: "Completar" }));
-    await waitFor(() => expect(actualizar).toHaveBeenCalled());
-    expect(actualizar.mock.calls[0][0].data).not.toHaveProperty("motivo_rechazo");
-  });
-
-  it("explica por qué se cerró una oferta", () => {
-    actividades = [actividad(9, -1, { solicitud_comercial: 30, estado: "completada" })];
+  it("lo terminado muestra el pedido o el motivo, sin pedir nada más", () => {
     abrir();
     fireEvent.click(tarjeta(/^Completadas/));
-    fireEvent.click(screen.getByRole("button", { name: /Cerrada por tiempo/ }));
-    const ventana = within(screen.getByRole("dialog"));
-    expect(ventana.getByText("Pasaron 3 días sin respuesta")).toBeTruthy();
-    expect(ventana.getByText("El sistema, automáticamente")).toBeTruthy();
+    expect(visibles()).toEqual(["Cliente 3 · OF-3", "Cliente 4 · OF-4"]);
+    expect(screen.getByRole("link", { name: "Ver pedido" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Registrar contacto" })).toBeNull();
+    fireEvent.click(boton(/Rechazada/));
+    expect(within(screen.getByRole("dialog")).getByText("Precio")).toBeTruthy();
   });
 
-  it("cancelar avisa, se puede deshacer y queda en Canceladas", async () => {
+  it("las de otra ejecutiva se consultan sin registrar", () => {
     abrir();
-    expect(tarjeta(/^Canceladas/).textContent).toContain("1");
-    fireEvent.click(screen.getByRole("button", { name: "Más acciones para Actividad 2" }));
-    expect(screen.queryByRole("button", { name: "Eliminar" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /^Cancelar/ }));
+    fireEvent.click(boton("Todos"));
+    expect(visibles()).toContain("Cliente 6 · OF-6");
+    expect(screen.getAllByRole("button", { name: "Registrar contacto" })).toHaveLength(2);
+  });
+
+  it("cancelar una actividad se puede deshacer", async () => {
+    abrir();
+    fireEvent.click(boton("Más acciones para Actividad 8"));
+    fireEvent.click(boton(/^Cancelar/));
     fireEvent.click(await screen.findByRole("button", { name: "Deshacer" }));
-    await waitFor(() => expect(actualizar).toHaveBeenCalledTimes(2));
-    expect(actualizar.mock.calls.map(([llamada]) => [llamada.id, llamada.data.estado])).toEqual([[2, "cancelada"], [2, "pendiente"]]);
-    fireEvent.click(tarjeta(/^Canceladas/));
-    expect(visibles()).toEqual(["Actividad 4"]);
-  });
-
-  it("muestra el historial de una actividad", () => {
-    abrir();
-    fireEvent.click(screen.getByRole("button", { name: "Más acciones para Actividad 2" }));
-    fireEvent.click(screen.getByRole("button", { name: "Ver historial" }));
-    const ventana = within(screen.getByRole("dialog"));
-    expect(ventana.getByText("Actividad reprogramada")).toBeTruthy();
-    expect(ventana.getByText("Maria Lopez")).toBeTruthy();
-  });
-
-  it("avisa si falta el motivo de un rechazo y permite registrarlo", () => {
-    const rechazo = { estado: "completada" as const, resultado: "Rechaza propuesta" };
-    actividades = [actividad(10, -1, { ...rechazo, solicitud_comercial: 31 }), actividad(11, -1, { ...rechazo, solicitud_comercial: 30 })];
-    abrir();
-    fireEvent.click(tarjeta(/^Completadas/));
-    fireEvent.click(screen.getByRole("button", { name: "Registrar motivo" }));
-    expect(screen.getByText("Modal rechazar V9")).toBeTruthy();
-  });
-
-  it("reprograma con un atajo", async () => {
-    abrir();
-    fireEvent.click(screen.getAllByRole("button", { name: "Reprogramar" })[0]);
-    const ventana = within(screen.getByRole("dialog"));
-    fireEvent.click(ventana.getByRole("button", { name: "En 3 días" }));
-    fireEvent.click(ventana.getByRole("button", { name: "Reprogramar" }));
-    await waitFor(() => expect(screen.getByText("Actividad reprogramada")).toBeTruthy());
-    expect(Object.keys(actualizar.mock.calls[0][0].data)).toEqual(["fecha_programada"]);
-  });
-
-  it("registra algo que ya se realizó", async () => {
-    abrir();
-    fireEvent.click(screen.getByRole("button", { name: "Nueva actividad" }));
-    const ventana = within(screen.getByRole("dialog"));
-    // Solo ofrece los clientes que gestiona.
-    expect(ventana.queryByRole("option", { name: "Cliente 2" })).toBeNull();
-    fireEvent.click(ventana.getByRole("button", { name: /Ya se realizó/ }));
-    fireEvent.change(ventana.getByLabelText("Cliente"), { target: { value: "1" } });
-    fireEvent.change(ventana.getByLabelText("¿Qué ocurrió?"), { target: { value: "Llamé" } });
-    fireEvent.click(ventana.getByRole("button", { name: "No contesta" }));
-    fireEvent.click(ventana.getByRole("button", { name: "Registrar" }));
-    await waitFor(() => expect(crear).toHaveBeenCalled());
-    expect(crear.mock.calls[0][0]).toMatchObject({ cuenta_comercial: 1, estado: "completada", resultado: "No contesta", fecha_proxima: null });
+    await waitFor(() => expect(actualizar.mock.calls.map(([llamada]) => llamada.data.estado)).toEqual(["cancelada", "pendiente"]));
   });
 });
 

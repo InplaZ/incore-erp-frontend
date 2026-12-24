@@ -21,11 +21,12 @@ import EditarRequerimientoModal from "@/features/comercial/components/EditarRequ
 import OfertaComercialDetalle from "../components/ofertas/OfertaComercialDetalle";
 import OfertaSeguimientoTimeline from "../components/ofertas/OfertaSeguimientoTimeline";
 import CatalogoOfertaModal from "../components/ofertas/CatalogoOfertaModal";
+import NuevaVersionModal from "../components/negociacion/NuevaVersionModal";
 import { DetalleCierre } from "../components/ofertas/MotivoCierre";
 import NuevaActividadModal from "../components/actividades/NuevaActividadModal";
 import ProductoComercialWizardModal from "@/features/productos/ProductoComercialWizardModal";
 import type { ProductoComercialCreado } from "@/features/productos/productos.types";
-import type { ProductoBusquedaResultado, ProductType } from "../comercial.types";
+import type { DatosNuevaVersion, MotivoVersion, ProductoBusquedaResultado, ProductType } from "../comercial.types";
 import { cotizacionesDetallesApi, cotizacionesVersionesApi } from "../comercial.api";
 import { api } from "@/api/api.config";
 import RegistrarComunicacionModal from "@/features/comercial/components/RegistrarComunicacionModal";
@@ -114,6 +115,7 @@ export default function RequerimientoDetallePage() {
     const [horaRecordatorioOferta, setHoraRecordatorioOferta] = useState("09:00");
     const [mostrarActividadOferta, setMostrarActividadOferta] = useState(false);
     const crearVersionCotizacion = useCrearCotizacionVersion();
+    const [motivoVersion, setMotivoVersion] = useState<MotivoVersion | null>(null);
     const reabrirCotizacion = useReabrirCotizacion();
     const [mostrarReapertura, setMostrarReapertura] = useState(false);
     const [motivoReapertura, setMotivoReapertura] = useState("");
@@ -582,7 +584,7 @@ export default function RequerimientoDetallePage() {
         }
     };
 
-    const prepararNuevaVersionOferta = async () => {
+    const prepararNuevaVersionOferta = async (motivo: MotivoVersion, datos?: DatosNuevaVersion) => {
         if (!cotizacionDeSolicitud) {
             setErrorAccionOferta("No se pudo identificar la cotización para preparar una versión.");
             return;
@@ -596,18 +598,34 @@ export default function RequerimientoDetallePage() {
             if (ultimaVersion) seleccionarVersion(ultimaVersion.id);
             return;
         }
+        // Una enviada no se modifica: primero se indica por qué cambia.
+        if (!continuarBorrador && !datos) {
+            setMotivoVersion(motivo);
+            return;
+        }
 
         try {
             const resultado = await crearVersionCotizacion.mutateAsync({
+                ...datos,
                 cotizacionId: cotizacionDeSolicitud.id,
                 moneda: continuarBorrador ? ultimaVersion!.moneda : versionSeleccionada!.moneda,
             });
+            setMotivoVersion(null);
             await abrirVersionParaEditar(resultado.cotizacion_version);
         } catch (error) {
             const response = (error as { response?: { data?: { mensaje?: string; detail?: string } } })?.response?.data;
             setErrorAccionOferta(response?.mensaje || response?.detail || "No se pudo crear una nueva versión.");
         }
     };
+
+    const ventanaVersion = motivoVersion && <NuevaVersionModal
+        motivoInicial={motivoVersion}
+        oferta={`${cotizacionDeSolicitud?.numero ?? "Oferta"} · V${versionesCotizacion[0]?.version ?? ""}`}
+        guardando={crearVersionCotizacion.isPending}
+        error={errorAccionOferta}
+        onClose={() => { setMotivoVersion(null); setErrorAccionOferta(""); }}
+        onConfirmar={(datos) => void prepararNuevaVersionOferta(datos.motivo, datos)}
+    />;
 
     const confirmarReapertura = async () => {
         if (!cotizacionDeSolicitud) return;
@@ -731,7 +749,8 @@ export default function RequerimientoDetallePage() {
                     <button type="button" onClick={() => setMostrarReapertura(false)} disabled={reabrirCotizacion.isPending} className="flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700">Cancelar</button>
                 </div>
             </div>}
-            {puedeCrearVersion && <button type="button" onClick={() => void prepararNuevaVersionOferta()} disabled={crearVersionCotizacion.isPending} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-700 disabled:opacity-50">{crearVersionCotizacion.isPending ? "Creando versión…" : "+ Nueva versión para negociar"}</button>}
+            {puedeCrearVersion && ([["cambio_cliente", "← El cliente pide un cambio"], ["correccion", "✎ Corregir un error nuestro"]] as const).map(([motivo, texto]) =>
+                <button key={motivo} type="button" onClick={() => void prepararNuevaVersionOferta(motivo)} disabled={crearVersionCotizacion.isPending} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-700 disabled:opacity-50">{texto}</button>)}
             {!['activa', 'cerrada', 'anulada'].includes(cotizacionDeSolicitud.estado) && !["aceptada", "anulada"].includes(versionSeleccionada.estado)}
             <button type="button" onClick={() => setMostrarActividadOferta(true)} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-700">◉ Registrar seguimiento</button>
         </div>;
@@ -1004,6 +1023,7 @@ export default function RequerimientoDetallePage() {
                 cotizacionVersionInicial={versionSeleccionada.id}
                 accionInicial={accionOferta}
             />}
+            {ventanaVersion}
             <NuevaActividadModal open={mostrarActividadOferta} onClose={() => setMostrarActividadOferta(false)} cuentaComercialInicial={solicitud.cuenta_comercial} solicitudInicial={solicitudId} cotizacionVersionInicial={versionSeleccionada.id} />
             {toast && <Toast open title={toast.title} description={toast.description} onClose={cerrarToast} />}
             <CatalogoOfertaModal open={mostrarCatalogo} product={tipoProductoCatalogo} onProductType={setTipoProductoCatalogo} onClose={() => setMostrarCatalogo(false)} versionsInCart={lineasVersionSeleccionada.map((linea) => linea.productoVersion?.id ?? 0).filter(Boolean)} onCreate={() => { setMostrarCatalogo(false); setMostrarProductoWizard(true); }} onAdd={(producto: ProductoBusquedaResultado) => {
@@ -1094,6 +1114,7 @@ export default function RequerimientoDetallePage() {
                 GRID PRINCIPAL
                ============================================================ */}
 
+            {ventanaVersion}
             {versionesCotizacion.length > 0 && (
                 <section className="mb-8 rounded-2xl border border-border bg-card p-5">
                     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -1104,10 +1125,10 @@ export default function RequerimientoDetallePage() {
                         {(borradorPendiente || (solicitud.estado !== "aprobada" && solicitud.estado !== "confirmada" && solicitud.estado !== "convertida" && !["aceptada", "borrador"].includes(versionesCotizacion[0].estado))) && (
                             <button type="button" onClick={async () => {
                                 if (borradorPendiente) {
-                                    void prepararNuevaVersionOferta();
+                                    void prepararNuevaVersionOferta("cambio_cliente");
                                     return;
                                 }
-                                void prepararNuevaVersionOferta();
+                                void prepararNuevaVersionOferta("cambio_cliente");
                             }} disabled={crearVersionCotizacion.isPending} className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50">
                                 {crearVersionCotizacion.isPending ? "Preparando…" : borradorPendiente ? `Continuar versión V${String(borradorPendiente.version).padStart(2, "0")} en preparación` : "Preparar nueva versión para editar"}
                             </button>
