@@ -110,6 +110,8 @@ export interface LineaTablero extends IdBasico {
   avance_plan: number | null;
   observaciones: string;
   fuera_de_cartera: boolean;
+  /** El área ya terminó con el ID: al reprogramar no cambian sus kg ni su máquina. */
+  terminado: boolean;
 }
 
 export interface Totales {
@@ -273,7 +275,7 @@ export interface EvaluacionCronograma {
 /* ------------------------------------------------------------ Cola de trabajo */
 
 export type EstadoHabilitacion =
-  | "habilitado" | "futuro" | "parcial" | "completado" | "retirado" | "sustituido" | "liberado_cierre";
+  | "habilitado" | "futuro" | "parcial" | "completado" | "terminado" | "retirado" | "sustituido" | "liberado_cierre";
 
 export interface JornadaCola {
   fecha: string;
@@ -362,22 +364,42 @@ export interface MaterialPanel {
   kg_en_transito: string;
 }
 
-type IdPanel = Pick<TrabajoCola, "equipo" | "orden_produccion" | "pedido" | "producto">;
+export type EstadoMaquina = "trabajando" | "detenida" | "espera_material" | "por_empezar" | "libre" | "fuera_servicio";
 
-export interface TrabajoPanel extends IdPanel,
-  Pick<TrabajoCola, "id" | "equipo_real" | "posicion" | "arrastre" | "kg_habilitados" | "kg_hechos" | "kg_saldo"> {
-  destino: string | null;
-  material: MaterialPanel;
+export interface MaquinaPanel {
+  equipo: Maquina;
+  estado: EstadoMaquina;
+  /** Inicio y último registro de la etapa en marcha; null si no hay ninguna. */
+  iniciada_en: string | null;
+  ultimo_registro_en: string | null;
+  parada: { motivo: string; inicio: string } | null;
+  /** El ID en marcha o, si no hay, el primero de su cola. */
+  trabajo: (Pick<TrabajoCola, "orden_produccion" | "producto" | "arrastre"> & {
+    /** null: el ID no tiene peso registrado. */
+    kg_meta: string | null;
+    kg_hechos: string | null;
+    kg_faltan: string | null;
+    destino: string | null;
+    /** dias negativo: atrasado. */
+    entrega: { fecha: string; dias: number } | null;
+    material: MaterialPanel;
+  }) | null;
+}
+
+export interface SiguientePanel extends Pick<TrabajoCola, "equipo" | "orden_produccion" | "producto"> {
+  kg: string;
+  /** false: está en la semana y falta habilitarlo en la cola. */
+  habilitado: boolean;
+  material: MaterialPanel | null;
 }
 
 export interface PanelArea {
   area: { id: number; nombre: string };
   jornada: string;
-  jornada_etiqueta: string;
   /** null: el área no tiene un cronograma publicado para la jornada en curso. */
   cronograma: { id: number; numero: number | null; version: number } | null;
-  trabajos: TrabajoPanel[];
-  siguientes: Array<IdPanel & Pick<CandidatoCola, "linea_id" | "kg_habilitable">>;
-  completados: Array<IdPanel & Pick<TrabajoCola, "id" | "equipo_real" | "jornada" | "kg_hechos">>;
-  maquinas_libres: Maquina[];
+  kg_meta: string;
+  kg_hechos: string;
+  maquinas: MaquinaPanel[];
+  siguientes: SiguientePanel[];
 }
