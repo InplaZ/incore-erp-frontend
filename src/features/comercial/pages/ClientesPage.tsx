@@ -43,13 +43,16 @@ const NOMBRE_VISTA: Record<VistaClientes, string> = {
   sin_asignar: "Sin asignar",
   inactivos: "Inactivos",
 };
+// Texto normal con un punto de color: se lee igual en modo claro y oscuro.
 const COLOR_ETAPA: Record<EtapaCRM, string> = {
-  contacto: "bg-slate-500/10 text-slate-700 dark:text-slate-300",
-  lead: "bg-sky-500/10 text-sky-700 dark:text-sky-300",
-  oportunidad: "bg-amber-500/10 text-amber-700 dark:text-amber-300",
-  cliente: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-  "": "bg-secondary text-muted-foreground",
+  contacto: "bg-slate-500/15 before:bg-slate-400",
+  lead: "bg-sky-500/15 before:bg-sky-500",
+  oportunidad: "bg-amber-500/15 before:bg-amber-500",
+  cliente: "bg-emerald-500/15 before:bg-emerald-500",
+  "": "bg-secondary before:bg-muted-foreground",
 };
+const ETIQUETA_ETAPA =
+  "inline-flex w-fit items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium text-foreground before:h-1.5 before:w-1.5 before:rounded-full";
 const COLUMNAS =
   "lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1.2fr)_minmax(0,.8fr)_minmax(0,.9fr)_2.5rem] xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1.2fr)_minmax(0,1.1fr)_minmax(0,.8fr)_minmax(0,.9fr)_2.5rem]";
 
@@ -176,7 +179,7 @@ export default function ClientesPage() {
                 : "border-border hover:border-primary/50"}`}
             >
               <span className="flex items-center justify-between gap-2">
-                <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${COLOR_ETAPA[item.valor]}`}>{item.nombre}</span>
+                <span className={`${ETIQUETA_ETAPA} ${COLOR_ETAPA[item.valor]}`}>{item.nombre}</span>
                 <strong className="text-2xl font-semibold text-foreground">
                   {cargando ? "–" : filtrarEtapa(deVista, item.valor).length}
                 </strong>
@@ -377,11 +380,11 @@ function FilaCliente({ cliente, esMio, filtros, onCambiarEstado }: {
       </p>
 
       <div className="col-span-2 flex min-w-0 flex-wrap items-center gap-2 pl-[3.25rem] lg:contents">
-        <span className={`w-fit rounded-full px-2.5 py-1 text-xs font-medium ${COLOR_ETAPA[cliente.etapa_crm]}`}>
+        <span className={`${ETIQUETA_ETAPA} ${COLOR_ETAPA[cliente.etapa_crm]}`}>
           {nombreEtapa(cliente.etapa_crm)}
         </span>
         <span className={`truncate text-sm ${cliente.ejecutivo_asignado === null
-          ? "font-medium text-amber-700 dark:text-amber-300"
+          ? "font-medium text-amber-600"
           : esMio ? "font-medium text-foreground" : "text-muted-foreground"}`}>
           {cliente.ejecutivo_asignado === null ? "Sin asignar" : cliente.ejecutivo_nombre || "Asignado"}
         </span>
