@@ -1394,6 +1394,8 @@ export interface ConfirmarPedidoResponse {
   estado: EstadoPedido;
   /** El cliente no tenía ejecutivo y quedó a nombre de quien confirmó. */
   cliente_asignado?: boolean;
+  notificacion_jefe_produccion_enviada: boolean;
+  /** A Almacenes se le avisa después, cuando se acepta la OT. */
   notificacion_almacenes_enviada: boolean;
   flujo_directo_produccion?: boolean;
   ordenes_produccion?: Array<{ id: number | null; numero: string | null; pedido_detalle: number }>;

@@ -55,12 +55,24 @@ describe("Confirmar pedido", () => {
   });
 
   it("avisa que el cliente no tiene responsable y que quedó asignado al confirmar", async () => {
-    confirmar.mockResolvedValue({ exito: true, estado: "confirmado", cliente_asignado: true, notificacion_almacenes_enviada: false });
+    confirmar.mockResolvedValue({ exito: true, estado: "confirmado", cliente_asignado: true, notificacion_jefe_produccion_enviada: true, notificacion_almacenes_enviada: false });
     abrir();
     expect(screen.getByText("Sin asignar")).toBeTruthy();
     expect(screen.getByText(/no tiene ejecutiva asignada/)).toBeTruthy();
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(screen.getByRole("button", { name: "Confirmar pedido" }));
     await waitFor(() => expect(screen.getByText(/quedó asignado a ti/)).toBeTruthy());
+    expect(screen.getByText(/se notificó al Jefe de Producción para/)).toBeTruthy();
+    expect(screen.queryByText(/Almacenes/)).toBeNull();
+  });
+
+  it("advierte si no hay un Jefe de Producción a quien avisar", async () => {
+    ejecutivo = "Maria Lopez";
+    confirmar.mockResolvedValue({ exito: true, estado: "confirmado", cliente_asignado: false, notificacion_jefe_produccion_enviada: false, notificacion_almacenes_enviada: false });
+    abrir();
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar pedido" }));
+    await waitFor(() => expect(screen.getByText(/no se notificó al Jefe de Producción/)).toBeTruthy());
+    expect(screen.queryByText(/quedó asignado a ti/)).toBeNull();
   });
 });
