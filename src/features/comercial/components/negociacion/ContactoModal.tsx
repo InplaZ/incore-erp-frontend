@@ -59,6 +59,7 @@ export default function ContactoModal({ titulo, solicitud, actividad, onClose, o
           </div>
           <button type="button" aria-label="Cerrar" onClick={onClose} disabled={registrar.isPending} className="rounded p-1.5 text-muted-foreground hover:bg-secondary"><X className="h-5 w-5" /></button>
         </header>
+        {error && <p role="alert" className="mx-5 mt-4 shrink-0 rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2 text-sm text-destructive">{error}</p>}
         <div className="min-h-0 space-y-4 overflow-y-auto px-5 py-4">
           <div role="group" aria-label="Medio" className="flex flex-wrap gap-1.5">
             {MEDIOS.map((item) => (
@@ -96,7 +97,6 @@ export default function ContactoModal({ titulo, solicitud, actividad, onClose, o
               <button type="button" onClick={() => void guardar("otro_dia")} disabled={registrar.isPending || !fecha} className="w-full rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50">Guardar fecha</button>
             </div>
           )}
-          {error && <p role="alert" className="rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2 text-sm text-destructive">{error}</p>}
           {solicitud && <p className="text-xs text-muted-foreground">Si aceptó, rechazó o pidió un cambio, regístralo en la oferta: aquí aparecerá solo.</p>}
         </div>
       </section>

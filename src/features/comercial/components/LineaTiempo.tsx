@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
-import { nombreDelDia } from "../agenda.model";
+import { horaDe, nombreDelDia } from "../agenda.model";
 import type { EventoLineaTiempo } from "../comercial.types";
-import { CATEGORIAS, horaEvento } from "../utils/comercial.formatters";
+import { CATEGORIAS } from "../utils/comercial.formatters";
 
 const POR_PAGINA = 40;
 
@@ -44,7 +44,7 @@ export default function LineaTiempo({ eventos, cargando, error }: {
                       <p className="text-sm font-medium text-foreground">{evento.titulo}</p>
                       {evento.detalle && <p className="mt-0.5 whitespace-pre-line break-words text-sm text-muted-foreground">{evento.detalle}</p>}
                       <p className="mt-1 flex flex-wrap gap-x-2 text-xs text-muted-foreground">
-                        <time dateTime={evento.fecha}>{horaEvento(evento.fecha)}</time>
+                        <time dateTime={evento.fecha}>{horaDe(new Date(evento.fecha))}</time>
                         <span aria-hidden>·</span><span>{evento.usuario}</span>
                         {evento.solicitud && <><span aria-hidden>·</span><Link to={`/requerimientos/${evento.solicitud}`} className="font-medium text-primary hover:underline">Oferta #{evento.solicitud}</Link></>}
                         {evento.pedido && <><span aria-hidden>·</span><Link to={`/pedido?pedido=${evento.pedido}`} className="font-medium text-primary hover:underline">Ver pedido</Link></>}

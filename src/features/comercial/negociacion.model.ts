@@ -8,12 +8,6 @@ const hace = (desde: string, ahora: Date) => {
   return dias <= 0 ? "hoy" : dias === 1 ? "ayer" : `hace ${dias} días`;
 };
 
-const cierra = (vence: string, ahora: Date) => {
-  const horas = Math.ceil((new Date(vence).getTime() - ahora.getTime()) / 3_600_000);
-  if (horas <= 0) return "se cierra en cualquier momento";
-  return horas < 24 ? `se cierra en ${horas} h` : `se cierra en ${Math.round(horas / 24)} ${Math.round(horas / 24) === 1 ? "día" : "días"}`;
-};
-
 /** Se cierra en menos de un día: conviene comunicarse ya. */
 export const urgente = (oferta: OfertaNegociacion, ahora: Date) =>
   oferta.vence !== null && new Date(oferta.vence).getTime() - ahora.getTime() < 86_400_000;
@@ -25,9 +19,20 @@ export function resumenDe(oferta: OfertaNegociacion, ahora: Date): string {
     case "por_enviar": return oferta.version && oferta.version.numero > 1 ? `Falta enviar ${version}` : "Falta enviar la oferta";
     case "en_revision": return `Producción está revisando ${version}`;
     case "reabierta": return `Reabierta ${hace(oferta.desde, ahora)}`;
-    case "esperando": return `Enviada ${hace(oferta.desde, ahora)}${oferta.vence ? ` · ${cierra(oferta.vence, ahora)}` : ""}`;
+    case "esperando": return `Enviada ${hace(oferta.desde, ahora)}`;
     case "aceptada": return "Aceptada";
     default: return "Terminada";
+  }
+}
+
+/** Lo que falta de nuestro lado, dicho como una tarea. */
+export function tareaDe(oferta: OfertaNegociacion): string {
+  switch (oferta.situacion) {
+    case "cambio_pedido": return "Preparar el cambio y enviarlo";
+    case "por_enviar": return "Preparar y enviar la oferta";
+    case "en_revision": return "Esperar la respuesta de Producción";
+    case "reabierta": return "Preparar una nueva versión";
+    default: return "Contactar al cliente";
   }
 }
 

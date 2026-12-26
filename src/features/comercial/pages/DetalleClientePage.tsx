@@ -392,7 +392,7 @@ function DetallesCliente() {
                 onClick={() => setNuevaActividad(true)}
                 className="inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-border px-3 py-2.5 text-sm font-medium text-foreground hover:bg-secondary sm:flex-none"
               >
-                <CalendarClock className="h-4 w-4 shrink-0" />Nueva actividad
+                <CalendarClock className="h-4 w-4 shrink-0" />Agendar llamada o visita
               </button>
               {!inactivo && (
                 <Link
@@ -569,7 +569,7 @@ function DetallesCliente() {
               : (
                 <div className="px-5 py-6 text-center text-sm text-muted-foreground">
                   <p>{verTerminadas ? "Todavía no hay actividades terminadas." : "No hay nada pendiente con este cliente."}</p>
-                  {!verTerminadas && cliente.puede_editar && <button type="button" onClick={() => setNuevaActividad(true)} className="mt-2 font-medium text-primary hover:underline">Agendar una actividad</button>}
+                  {!verTerminadas && cliente.puede_editar && <button type="button" onClick={() => setNuevaActividad(true)} className="mt-2 font-medium text-primary hover:underline">Agendar llamada o visita</button>}
                 </div>
               )}
             {actividadesElegidas.length > ACTIVIDADES_A_LA_VISTA && (

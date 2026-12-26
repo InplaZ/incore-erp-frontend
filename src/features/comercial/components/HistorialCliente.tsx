@@ -1,20 +1,13 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 
+import { diaCorto, horaDe } from "../agenda.model";
 import { useLineaTiempoCliente } from "../comercial.hooks";
 import type { EventoLineaTiempo } from "../comercial.types";
-import { CATEGORIAS, formatDate, horaEvento } from "../utils/comercial.formatters";
+import { CATEGORIAS, formatDate } from "../utils/comercial.formatters";
 import TablaCliente from "./TablaCliente";
 
 type Categoria = EventoLineaTiempo["categoria"];
-
-const diaCorto = (fecha: string) => {
-  const dia = new Date(fecha);
-  const ayer = new Date();
-  if (dia.toDateString() === ayer.toDateString()) return "Hoy";
-  ayer.setDate(ayer.getDate() - 1);
-  return dia.toDateString() === ayer.toDateString() ? "Ayer" : formatDate(fecha);
-};
 
 /** Todo lo que pasó con el cliente, de lo más reciente a lo más antiguo. */
 export default function HistorialCliente({ clienteId }: { clienteId: number }) {
@@ -51,7 +44,7 @@ export default function HistorialCliente({ clienteId }: { clienteId: number }) {
             return (
               <>
                 <td className="whitespace-nowrap px-4 py-3 align-top">
-                  <time dateTime={evento.fecha}><span className="block">{diaCorto(evento.fecha)}</span><span className="text-xs text-muted-foreground">{horaEvento(evento.fecha)}</span></time>
+                  <time dateTime={evento.fecha}><span className="block">{diaCorto(new Date(evento.fecha), new Date())}</span><span className="text-xs text-muted-foreground">{horaDe(new Date(evento.fecha))}</span></time>
                 </td>
                 <td className="w-full px-4 py-3 align-top">
                   <div className="flex gap-3">

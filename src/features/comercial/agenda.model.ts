@@ -41,18 +41,19 @@ export const fechaDe = (actividad: ActividadComercial) =>
         : actividad.fecha_programada,
   );
 
-/** Lo terminado, de lo más reciente a lo más antiguo; lo pendiente, al revés. */
-export function agruparPorDia<T extends { fecha: Date }>(items: T[], grupo: GrupoAgenda) {
-  const sentido = grupo === "completadas" || grupo === "canceladas" ? -1 : 1;
-  const dias = new Map<number, T[]>();
-  [...items]
-    .sort((a, b) => sentido * (a.fecha.getTime() - b.fecha.getTime()))
-    .forEach((item) => {
-      const dia = inicioDelDia(item.fecha).getTime();
-      dias.set(dia, [...(dias.get(dia) ?? []), item]);
-    });
-  return [...dias].map(([dia, delDia]) => ({ dia: new Date(dia), items: delDia }));
+/** Primero lo pendiente, de lo más atrasado a lo más lejano; después lo terminado, desde lo más reciente. */
+export function ordenarPorFecha<T extends { fecha: Date; grupo: GrupoAgenda }>(items: T[]): T[] {
+  const terminado = (item: T) => item.grupo === "completadas" || item.grupo === "canceladas";
+  return [...items].sort((a, b) => Number(terminado(a)) - Number(terminado(b))
+    || (terminado(a) ? -1 : 1) * (a.fecha.getTime() - b.fecha.getTime()));
 }
+
+export const horaDe = (fecha: Date) => fecha.toLocaleTimeString("es-BO", { hour: "2-digit", minute: "2-digit", hour12: false });
+
+/** «Hoy», «Mañana» o la fecha corta, para las tablas. */
+export const diaCorto = (dia: Date, ahora: Date) =>
+  ({ "-1": "Ayer", "0": "Hoy", "1": "Mañana" })[String(diasEntre(ahora, dia))]
+  ?? dia.toLocaleDateString("es-BO", { day: "2-digit", month: "2-digit", year: "numeric" });
 
 export function nombreDelDia(dia: Date, ahora: Date): string {
   const dias = diasEntre(ahora, dia);
@@ -63,9 +64,6 @@ export function nombreDelDia(dia: Date, ahora: Date): string {
   const cercano = { "-1": "Ayer", "0": "Hoy", "1": "Mañana" }[String(dias)];
   return cercano ? `${cercano}, ${fecha}` : fecha.charAt(0).toUpperCase() + fecha.slice(1);
 }
-
-export const saludo = (ahora: Date) =>
-  ahora.getHours() < 12 ? "Buenos días" : ahora.getHours() < 19 ? "Buenas tardes" : "Buenas noches";
 
 /** Valor para un campo de fecha y hora, en la hora del usuario. */
 export function aCampo(fecha: Date): string {

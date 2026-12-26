@@ -55,6 +55,15 @@ export function clientesParecidos(clientes: CuentaComercial[], nombres: (string 
       })));
 }
 
+/** Con quién hablar: el contacto principal, otro que tenga teléfono o, si no hay, la empresa. */
+export function contactoParaLlamar(cliente: CuentaComercial): { nombre: string; telefono: string } {
+  const personas = [cliente.contacto_principal, ...cliente.contactos].filter((item) => item !== null);
+  const persona = personas.find((item) => item.telefono) ?? (cliente.telefono ? undefined : personas[0]);
+  return persona
+    ? { nombre: [persona.nombres, persona.apellido_paterno].filter(Boolean).join(" "), telefono: persona.telefono ?? "" }
+    : { nombre: "", telefono: cliente.telefono ?? "" };
+}
+
 type Documento = Pick<CuentaComercialCreate, "documento_identidad" | "numero_documento" | "complemento_documento">;
 
 /** La misma regla que aplica el backend: tipo, número y complemento iguales. */

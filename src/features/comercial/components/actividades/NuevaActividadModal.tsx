@@ -1,15 +1,17 @@
 import { useMemo, useState } from "react";
+import { Plus } from "lucide-react";
 
 import { aCampo, esRechazo, TIPOS_ACTIVIDAD } from "../../agenda.model";
 import {
-  useCotizaciones,
   useCreateActividadComercial,
   useCuentasComerciales,
-  useSolicitudesComerciales,
+  useNegociaciones,
   useUpdateActividadComercial,
 } from "../../comercial.hooks";
 import type { ActividadComercial, TipoActividad } from "../../comercial.types";
-import { getClientName } from "../../utils/comercial.formatters";
+import { resumenDe } from "../../negociacion.model";
+import { getActividadIcon } from "../../utils/comercial.formatters";
+import BuscadorCliente from "../BuscadorCliente";
 import CampoFechaRapida from "./CampoFechaRapida";
 import { rechazoIncompleto, SIN_RECHAZO, useOfertaPorRechazar } from "./CampoRechazo";
 import CamposResultado from "./CamposResultado";
@@ -29,7 +31,11 @@ const control = "h-10 w-full rounded-lg border border-border bg-background px-3 
 const area = "w-full resize-y rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/15";
 const etiqueta = "mb-1 block text-xs font-semibold text-muted-foreground";
 
-/** Agenda algo por hacer o registra algo que ya se hizo. Al cerrarse se desmonta y olvida lo escrito. */
+/**
+ * Agenda una llamada, visita o reunión, o registra una que ya se hizo. Lo que pasa
+ * con una oferta (envío, cambios, aceptación, rechazo) lo anota el sistema solo.
+ * Al cerrarse se desmonta y olvida lo escrito.
+ */
 export default function NuevaActividadModal({ open, ...props }: NuevaActividadModalProps) {
   return open ? <Formulario key={props.actividad?.id ?? "nueva"} {...props} /> : null;
 }
@@ -40,11 +46,11 @@ function Formulario({
   const crear = useCreateActividadComercial();
   const actualizar = useUpdateActividadComercial();
   const { data: clientes = [], isLoading: cargandoClientes } = useCuentasComerciales();
-  const { data: solicitudes = [] } = useSolicitudesComerciales({ page_size: 1000 });
-  const { data: cotizaciones } = useCotizaciones({ page_size: 1000 });
+  const { data: ofertas = [] } = useNegociaciones();
+  const [ahora] = useState(() => new Date());
 
   const [realizada, setRealizada] = useState(actividad?.estado === "completada");
-  const [cliente, setCliente] = useState<number | "">(actividad?.cuenta_comercial ?? cuentaComercialInicial ?? "");
+  const [cliente, setCliente] = useState<number | null>(actividad?.cuenta_comercial ?? cuentaComercialInicial ?? null);
   const [tipo, setTipo] = useState<TipoActividad>(actividad?.tipo ?? "llamada");
   const [descripcion, setDescripcion] = useState(actividad?.descripcion ?? "");
   const [privadas, setPrivadas] = useState(actividad?.observaciones_privadas ?? "");
@@ -52,25 +58,28 @@ function Formulario({
   const [fecha, setFecha] = useState(actividad ? aCampo(new Date(actividad.fecha_programada)) : "");
   const [fechaRealizada, setFechaRealizada] = useState(() => aCampo(new Date()));
   const [proxima, setProxima] = useState<string | null>(null);
-  const [ofertas, setOfertas] = useState<number[]>(actividad?.cotizaciones_relacionadas ?? []);
+  /** undefined: todavía no se tocó y vale la que ya tenía la actividad. */
+  const [ofertaElegida, setOfertaElegida] = useState<number | null | undefined>(undefined);
+  const [conNotas, setConNotas] = useState(Boolean(actividad?.observaciones_privadas));
   const [rechazo, setRechazo] = useState(SIN_RECHAZO);
   const [error, setError] = useState("");
 
-  const { cargando: cargandoOferta, sePuede } = useOfertaPorRechazar(solicitudInicial);
+  const ofertaActual = actividad && ofertas.find((item) =>
+    actividad.solicitud_comercial ? item.solicitud === actividad.solicitud_comercial : actividad.cotizaciones_relacionadas.includes(item.id));
+  const oferta = ofertaElegida === undefined ? ofertaActual : ofertas.find((item) => item.id === ofertaElegida);
+  const solicitud = solicitudInicial ?? oferta?.solicitud;
+  const ofertasCliente = ofertas.filter((item) => item.cuenta_comercial === cliente && (item.turno !== "terminada" || item.id === oferta?.id));
+
+  const { cargando: cargandoOferta, sePuede } = useOfertaPorRechazar(solicitud);
   const rechaza = !actividad && realizada && esRechazo(resultado) && sePuede;
   const guardando = crear.isPending || actualizar.isPending;
-  const desdeOferta = Boolean(cotizacionVersionInicial);
+  // «Seguimiento» lo crea el sistema: solo se ofrece al editar uno.
+  const tipos = TIPOS_ACTIVIDAD.filter((item) => item.value !== "seguimiento" || actividad?.tipo === "seguimiento");
   // Solo se registran actividades de los clientes que uno gestiona.
   const elegibles = useMemo(
-    () => clientes.filter((item) => item.id === cliente || (item.puede_editar && item.estado !== "inactivo"))
-      .sort((a, b) => getClientName(a).localeCompare(getClientName(b), "es")),
+    () => clientes.filter((item) => item.id === cliente || (item.puede_editar && item.estado !== "inactivo")),
     [clientes, cliente],
   );
-  const ofertasCliente = useMemo(() => {
-    const propias = new Set(solicitudes.filter((item) => item.cuenta_comercial === cliente).map((item) => item.id));
-    return (cotizaciones?.results ?? []).filter((item) => propias.has(item.solicitud_comercial));
-  }, [cliente, cotizaciones, solicitudes]);
-
   const guardar = async () => {
     if (!cliente) return;
     setError("");
@@ -79,22 +88,28 @@ function Formulario({
       tipo,
       descripcion: descripcion.trim(),
       observaciones_privadas: privadas.trim(),
-      cotizaciones_relacionadas: ofertas,
     };
+    const deLaOferta = {
+      solicitud_comercial: oferta?.solicitud ?? null,
+      cotizacion_version: oferta?.version?.id ?? null,
+      cotizaciones_relacionadas: oferta ? [oferta.id] : [],
+    };
+    // Las que solo quedaron «relacionadas» se unen a su oferta al guardarlas.
+    const cambiaOferta = ofertaElegida !== undefined || (oferta && oferta.solicitud !== actividad?.solicitud_comercial);
     try {
       if (actividad) {
         await actualizar.mutateAsync({
           id: actividad.id,
           data: {
             ...comunes,
+            ...(cambiaOferta && deLaOferta),
             ...(realizada ? { resultado: resultado.trim() } : { fecha_programada: new Date(fecha).toISOString() }),
           },
         });
       } else {
         await crear.mutateAsync({
           ...comunes,
-          solicitud_comercial: solicitudInicial ?? null,
-          cotizacion_version: cotizacionVersionInicial ?? null,
+          ...(solicitudInicial ? { solicitud_comercial: solicitudInicial, cotizacion_version: cotizacionVersionInicial ?? null } : deLaOferta),
           estado: realizada ? "completada" : "pendiente",
           fecha_programada: new Date(realizada ? fechaRealizada : fecha).toISOString(),
           ...(realizada && {
@@ -113,7 +128,7 @@ function Formulario({
 
   return (
     <VentanaActividad
-      titulo={actividad ? "Editar actividad" : "Nueva actividad"}
+      titulo={actividad ? "Editar actividad" : realizada ? "Registrar llamada o visita" : "Agendar llamada o visita"}
       guardar={actividad ? "Guardar cambios" : rechaza ? "Registrar y rechazar oferta" : realizada ? "Registrar" : "Agendar"}
       guardando={guardando}
       bloqueado={!cliente || !descripcion.trim() || (realizada ? !resultado.trim() : !fecha)
@@ -122,47 +137,31 @@ function Formulario({
       onClose={onClose}
       onSubmit={() => void guardar()}
     >
-      {!actividad && (
-        <div role="group" aria-label="¿Ya se realizó?" className="grid grid-cols-2 gap-2">
-          {[{ valor: false, titulo: "Por hacer", detalle: "Se agenda para después" }, { valor: true, titulo: "Ya se realizó", detalle: "Queda en el historial" }].map((opcion) => (
-            <button
-              key={opcion.titulo}
-              type="button"
-              aria-pressed={realizada === opcion.valor}
-              onClick={() => setRealizada(opcion.valor)}
-              disabled={guardando}
-              className={`rounded-lg border px-3 py-2 text-left ${realizada === opcion.valor
-                ? "border-primary bg-primary/10 ring-1 ring-primary"
-                : "border-border hover:bg-secondary"}`}
-            >
-              <span className="block text-sm font-semibold text-foreground">{opcion.titulo}</span>
-              <span className="block text-xs text-muted-foreground">{opcion.detalle}</span>
-            </button>
-          ))}
+      {!cuentaComercialInicial && (
+        <div>
+          <label className={etiqueta} htmlFor="actividad-cliente">Cliente</label>
+          <BuscadorCliente id="actividad-cliente" clientes={elegibles} valor={cliente} cargando={cargandoClientes} disabled={guardando} onCambio={(id) => { setCliente(id); setOfertaElegida(null); }} />
         </div>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label className={etiqueta} htmlFor="actividad-cliente">Cliente</label>
-          <select
-            id="actividad-cliente"
-            value={cliente}
-            onChange={(event) => { setCliente(event.target.value ? Number(event.target.value) : ""); setOfertas([]); }}
-            disabled={cargandoClientes || guardando || Boolean(cuentaComercialInicial)}
-            className={control}
-            required
-          >
-            <option value="">{cargandoClientes ? "Cargando clientes…" : "Selecciona un cliente"}</option>
-            {elegibles.map((item) => <option key={item.id} value={item.id}>{getClientName(item)}</option>)}
-          </select>
-        </div>
-        <div>
-          <label className={etiqueta} htmlFor="actividad-tipo">Tipo</label>
-          <select id="actividad-tipo" value={tipo} onChange={(event) => setTipo(event.target.value as TipoActividad)} disabled={guardando} className={control}>
-            {TIPOS_ACTIVIDAD.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-          </select>
-        </div>
+      <div role="group" aria-label="Tipo" className="flex flex-wrap gap-1.5">
+        {tipos.map(({ value, label }) => {
+          const Icono = getActividadIcon(value);
+          return (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={tipo === value}
+              onClick={() => setTipo(value)}
+              disabled={guardando}
+              className={`inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-2 text-sm font-medium ${tipo === value
+                ? "border-primary bg-primary/10 text-foreground ring-1 ring-primary"
+                : "border-border text-foreground hover:bg-secondary"}`}
+            >
+              <Icono className="h-4 w-4 shrink-0" />{label}
+            </button>
+          );
+        })}
       </div>
 
       <div>
@@ -192,33 +191,33 @@ function Formulario({
             <label className={etiqueta} htmlFor="actividad-fecha-realizada">¿Cuándo ocurrió?</label>
             <input id="actividad-fecha-realizada" type="datetime-local" value={fechaRealizada} max={aCampo(new Date())} onChange={(event) => setFechaRealizada(event.target.value)} disabled={guardando} required className={control} />
           </div>
-          <CamposResultado resultado={resultado} onResultado={setResultado} proxima={proxima} onProxima={setProxima} solicitudId={solicitudInicial} rechazo={rechazo} onRechazo={setRechazo} disabled={guardando} />
+          <CamposResultado resultado={resultado} onResultado={setResultado} proxima={proxima} onProxima={setProxima} solicitudId={solicitud} rechazo={rechazo} onRechazo={setRechazo} disabled={guardando} />
         </>
       )}
 
-      {!desdeOferta && ofertasCliente.length > 0 && (
-        <fieldset>
-          <legend className={etiqueta}>Ofertas relacionadas (opcional)</legend>
-          <div className="flex max-h-28 flex-wrap gap-x-4 gap-y-1 overflow-y-auto rounded-lg bg-secondary/40 p-2.5">
-            {ofertasCliente.map((oferta) => (
-              <label key={oferta.id} className="flex items-center gap-2 text-xs text-foreground">
-                <input
-                  type="checkbox"
-                  checked={ofertas.includes(oferta.id)}
-                  onChange={() => setOfertas((actuales) => actuales.includes(oferta.id) ? actuales.filter((id) => id !== oferta.id) : [...actuales, oferta.id])}
-                  disabled={guardando}
-                  className="accent-primary"
-                />
-                {oferta.numero}
-              </label>
-            ))}
-          </div>
-        </fieldset>
+      {!solicitudInicial && ofertasCliente.length > 0 && (
+        <div>
+          <label className={etiqueta} htmlFor="actividad-oferta">¿Es por una oferta? (opcional)</label>
+          <select id="actividad-oferta" value={oferta?.id ?? ""} onChange={(event) => setOfertaElegida(event.target.value ? Number(event.target.value) : null)} disabled={guardando} className={control}>
+            <option value="">No, es algo general</option>
+            {ofertasCliente.map((item) => <option key={item.id} value={item.id}>{item.numero} · {resumenDe(item, ahora)}</option>)}
+          </select>
+        </div>
       )}
 
-      <div>
+      {conNotas && <div>
         <label className={etiqueta} htmlFor="actividad-privadas">Notas internas (opcional, no salen en la oferta)</label>
         <textarea id="actividad-privadas" value={privadas} onChange={(event) => setPrivadas(event.target.value)} rows={2} disabled={guardando} className={area} />
+      </div>}
+
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm">
+        {!conNotas && <button type="button" onClick={() => setConNotas(true)} className="inline-flex items-center gap-1 font-medium text-primary hover:underline"><Plus className="h-3.5 w-3.5" />Agregar nota interna</button>}
+        {!actividad && (
+          <span className="text-muted-foreground">
+            {realizada ? "¿Todavía no la hiciste?" : "¿Ya la hiciste?"}{" "}
+            <button type="button" onClick={() => setRealizada((actual) => !actual)} disabled={guardando} className="font-medium text-primary hover:underline">{realizada ? "Agéndala" : "Regístrala"}</button>
+          </span>
+        )}
       </div>
     </VentanaActividad>
   );

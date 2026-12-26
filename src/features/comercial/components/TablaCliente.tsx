@@ -17,14 +17,16 @@ interface Props<T> {
   filtros?: ReactNode;
   /** Al cambiar de grupo se vuelve a la primera página. */
   grupo?: string;
-  /** Cuando la lista llega por páginas, la búsqueda y la página las resuelve el servidor. */
+  /** Lo que se lee cuando la búsqueda o el filtro no encuentran nada. */
+  sinResultados?: ReactNode;
+  /** Cuando la búsqueda y la página se resuelven fuera: en el servidor o en la propia pantalla. */
   servidor?: { total: number; pagina: number; onPagina: (pagina: number) => void; busqueda: string; onBusqueda: (texto: string) => void; filtrado: boolean };
 }
 
 const normalizar = (texto: string) => texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
-/** Tabla con buscador y páginas de las listas de la ficha del cliente. */
-export default function TablaCliente<T extends { id: number | string }>({ columnas, items, fila, textoBusqueda, placeholder, porPagina = 10, cargando = false, vacio, filtros, grupo, servidor }: Props<T>) {
+/** Tabla con buscador y páginas: listas de la ficha del cliente y Mi agenda. */
+export default function TablaCliente<T extends { id: number | string }>({ columnas, items, fila, textoBusqueda, placeholder, porPagina = 10, cargando = false, vacio, filtros, grupo, sinResultados = "No hay resultados para esta búsqueda.", servidor }: Props<T>) {
   const [busquedaLocal, setBusquedaLocal] = useState("");
   const [paginaLocal, setPaginaLocal] = useState(1);
   const [grupoVisto, setGrupoVisto] = useState(grupo);
@@ -65,7 +67,7 @@ export default function TablaCliente<T extends { id: number | string }>({ column
           </thead>
           <tbody className="divide-y divide-border">
             {cargando || visibles.length === 0
-              ? <tr><td colSpan={columnas.length} className="px-4 py-10 text-center text-muted-foreground">{cargando ? "Cargando…" : "No hay resultados para esta búsqueda."}</td></tr>
+              ? <tr><td colSpan={columnas.length} className="px-4 py-10 text-center text-muted-foreground">{cargando ? "Cargando…" : sinResultados}</td></tr>
               : visibles.map((item) => <tr key={item.id} className="transition-colors hover:bg-secondary/40">{fila(item)}</tr>)}
           </tbody>
         </table>

@@ -27,10 +27,10 @@ export default function VentanaActividad({ titulo, descripcion, guardar, guardan
           </div>
           <button type="button" aria-label="Cerrar" onClick={onClose} disabled={guardando} className="rounded p-1.5 text-muted-foreground hover:bg-secondary disabled:opacity-50"><X className="h-5 w-5" /></button>
         </header>
+        {error && <p role="alert" className="mx-5 mt-4 shrink-0 rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2 text-sm text-destructive">{error}</p>}
         <form onSubmit={enviar} className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
             {children}
-            {error && <p role="alert" className="rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2 text-sm text-destructive">{error}</p>}
           </div>
           <footer className="flex shrink-0 justify-end gap-2 border-t border-border px-5 py-3">
             <button type="button" onClick={onClose} disabled={guardando} className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground hover:bg-secondary disabled:opacity-50">Cancelar</button>

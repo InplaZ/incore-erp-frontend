@@ -55,7 +55,7 @@ export const navigationItems: NavigationItem[] = [
   },
   {
     id: "agenda",
-    label: "Seguimiento",
+    label: "Mi agenda",
     href: "/agenda",
     icon: <PhoneCallIcon className="size-5" />,
   },

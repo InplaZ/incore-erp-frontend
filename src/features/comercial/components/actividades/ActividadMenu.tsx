@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Ban, CalendarClock, Check, Edit3, History, MessageCircle, MoreVertical, RotateCcw } from "lucide-react";
 
 import Toast from "@/components/ui/Toast";
@@ -19,9 +19,13 @@ interface ActividadMenuProps {
   sinAccionesPrincipales?: boolean;
 }
 
+/** Lo que ocupa con todas sus opciones, para saber si entra debajo del botón. */
+const ALTO_MENU = 280;
+
 export default function ActividadMenu({ actividad, onEdit, onCancelada, onRegistrarComunicacion, sinAccionesPrincipales }: ActividadMenuProps) {
   const actualizar = useUpdateActividadComercial();
   const [abierto, setAbierto] = useState(false);
+  const [posicion, setPosicion] = useState<CSSProperties>({});
   const [ventana, setVentana] = useState<"completar" | "reprogramar" | "historial" | null>(null);
   const [error, setError] = useState("");
   const contenedor = useRef<HTMLDivElement>(null);
@@ -34,9 +38,14 @@ export default function ActividadMenu({ actividad, onEdit, onCancelada, onRegist
     };
     document.addEventListener("mousedown", cerrar);
     document.addEventListener("keydown", cerrar);
+    const alMoverse = () => setAbierto(false);
+    window.addEventListener("scroll", alMoverse, true);
+    window.addEventListener("resize", alMoverse);
     return () => {
       document.removeEventListener("mousedown", cerrar);
       document.removeEventListener("keydown", cerrar);
+      window.removeEventListener("scroll", alMoverse, true);
+      window.removeEventListener("resize", alMoverse);
     };
   }, [abierto]);
 
@@ -48,22 +57,31 @@ export default function ActividadMenu({ actividad, onEdit, onCancelada, onRegist
       setError(e instanceof Error ? e.message : "Inténtalo nuevamente.");
     }
   };
+  // Se ubica sobre la página, para que una tabla o una ventana no lo recorten.
+  const alternar = (boton: HTMLElement) => {
+    const { top, bottom, right } = boton.getBoundingClientRect();
+    setPosicion({
+      right: window.innerWidth - right,
+      ...(window.innerHeight - bottom < ALTO_MENU && top > ALTO_MENU ? { bottom: window.innerHeight - top + 4 } : { top: bottom + 4 }),
+    });
+    setAbierto((valor) => !valor);
+  };
   const elegir = (accion?: () => void) => () => { setAbierto(false); accion?.(); };
 
   return (
-    <div ref={contenedor} className={`relative shrink-0 ${abierto ? "z-30" : ""}`}>
+    <div ref={contenedor} className="shrink-0">
       <button
         type="button"
         aria-label={`Más acciones para ${actividad.descripcion}`}
         aria-expanded={abierto}
-        onClick={() => setAbierto((valor) => !valor)}
+        onClick={(event) => alternar(event.currentTarget)}
         disabled={actualizar.isPending}
         className="flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-50"
       >
         <MoreVertical className="h-4 w-4" />
       </button>
       {abierto && (
-        <div className="absolute right-0 top-full z-30 mt-1 w-64 rounded-lg border border-border bg-card p-1 shadow-lg">
+        <div style={posicion} className="fixed z-[55] w-64 rounded-lg border border-border bg-card p-1 shadow-lg">
           {pendiente && !sinAccionesPrincipales && <>
             <Opcion icono={<Check />} onClick={elegir(() => setVentana("completar"))}>Completar</Opcion>
             <Opcion icono={<CalendarClock />} onClick={elegir(() => setVentana("reprogramar"))}>Reprogramar</Opcion>

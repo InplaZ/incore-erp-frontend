@@ -62,6 +62,14 @@ export function separarTelefono(valor: string): { pais: PaisTelefono; numero: st
     : { pais: OTRO_PAIS, numero: digitos };
 }
 
+/** Enlace para escribirle por WhatsApp, o vacío si es un teléfono fijo de Bolivia. */
+export function enlaceWhatsApp(valor: string): string {
+  const { pais: origen, numero } = separarTelefono(valor);
+  const digitos = soloDigitos(numero);
+  if (!digitos || (origen.codigo === "591" && !/^[67]/.test(digitos))) return "";
+  return `https://wa.me/${origen.codigo === OTRO_PAIS.codigo ? "" : origen.codigo}${digitos}`;
+}
+
 export function unirTelefono(elegido: PaisTelefono, numero: string): string {
   const digitos = soloDigitos(numero);
   if (!digitos) return "";

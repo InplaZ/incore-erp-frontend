@@ -346,4 +346,3 @@ export const CATEGORIAS: Record<EventoLineaTiempo["categoria"], { nombre: string
   pedido: { nombre: "Pedidos", icono: ShoppingCart, color: "bg-emerald-500/15 text-emerald-600" },
   ficha: { nombre: "Datos del cliente", icono: UserRound, color: "bg-amber-500/15 text-amber-600" },
 };
-export const horaEvento = (fecha: string) => new Date(fecha).toLocaleTimeString("es-BO", { hour: "2-digit", minute: "2-digit", hour12: false });

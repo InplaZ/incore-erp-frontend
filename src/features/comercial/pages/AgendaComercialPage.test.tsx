@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { fechasRapidas, nombreDelDia, saludo } from "../agenda.model";
+import { fechasRapidas, nombreDelDia } from "../agenda.model";
 import type { ActividadComercial, MovimientoNegociacion, OfertaNegociacion } from "../comercial.types";
 
 const contactar = vi.fn();
@@ -24,14 +24,15 @@ const actividad = (id: number, dias: number, datos: Partial<ActividadComercial> 
   tipo: "llamada", descripcion: `Actividad ${id}`, fecha_programada: en(dias), fecha_completada: null, fecha_proxima: null,
   updated_at: en(0), estado: "pendiente", resultado: null, observaciones_privadas: "", ...datos,
 }) as ActividadComercial;
-const cliente = { id: 1, tipo_persona: "juridica", nombre_comercial: "El Ceibo", razon_social: "", alias: "", ejecutivo_asignado: 2, ejecutivo_nombre: "Maria", puede_editar: true };
+const cliente = { id: 1, tipo_persona: "juridica", nombre_comercial: "El Ceibo", razon_social: "", alias: "", ejecutivo_asignado: 2, ejecutivo_nombre: "Maria", puede_editar: true, telefono: "+591 22281898", contactos: [], contacto_principal: { nombres: "Antoni", apellido_paterno: "Rojas", telefono: "+591 70000000" } as unknown };
 
 let ofertas: OfertaNegociacion[] = [];
 let actividades: ActividadComercial[] = [];
+let clientes: unknown[] = [];
 vi.mock("../comercial.hooks", () => ({
   useNegociaciones: () => ({ data: ofertas, isLoading: false, isError: false }),
   useActividadesComerciales: () => ({ data: actividades, isLoading: false, isError: false }),
-  useCuentasComerciales: () => ({ data: [cliente], isLoading: false }),
+  useCuentasComerciales: () => ({ data: clientes, isLoading: false }),
   useRegistrarContacto: () => ({ mutateAsync: contactar, isPending: false }),
   useUpdateActividadComercial: () => ({ mutateAsync: actualizar, isPending: false }),
   useCreateActividadComercial: () => ({ mutateAsync: vi.fn(), isPending: false }),
@@ -40,20 +41,22 @@ vi.mock("../comercial.hooks", () => ({
   useCotizaciones: () => ({ data: { results: [] } }),
 }));
 vi.mock("@/app/store/auth.store", () => ({
-  useAuthStore: (selector: (estado: unknown) => unknown) => selector({ user: { id: 2, first_name: "Maria" } }),
+  useAuthStore: (selector: (estado: unknown) => unknown) => selector({ user: { id: 2, first_name: "Maria" }, hasPermission: () => true }),
 }));
 
+import ContadorAgenda from "../components/ContadorAgenda";
 import AgendaComercialPage from "./AgendaComercialPage";
 
 const abrir = () => render(<MemoryRouter><AgendaComercialPage /></MemoryRouter>);
 const boton = (nombre: string | RegExp) => screen.getByRole("button", { name: nombre });
 const tarjeta = (nombre: RegExp) => within(screen.getByRole("group", { name: "Filtrar actividades" })).getByRole("button", { name: nombre });
-const visibles = () => screen.queryAllByText(/^(Cliente \d+ · OF-\d+|Actividad \d+)$/).map((item) => item.textContent);
+const visibles = () => screen.queryAllByText(/^(OF-\d+|Actividad \d+)$/).map((item) => item.textContent);
 
-describe("Seguimiento", () => {
+describe("Mi agenda", () => {
   beforeEach(() => {
     contactar.mockReset().mockResolvedValue({ proximo: en(1) });
     actualizar.mockReset().mockResolvedValue({});
+    clientes = [cliente];
     ofertas = [
       oferta(1, -3, { movimientos: [
         mov("a", "envio", "ejecutiva", { version: 1, total: "3642.80", moneda: "BOB" }),
@@ -73,15 +76,17 @@ describe("Seguimiento", () => {
 
   it("reúne ofertas y actividades sin oferta, lo más atrasado primero", () => {
     abrir();
-    expect(visibles()).toEqual(["Actividad 8", "Cliente 1 · OF-1"]);
+    expect(visibles()).toEqual(["Actividad 8", "OF-1"]);
     expect(screen.getByText(/10 días de atraso/)).toBeTruthy();
-    expect(["Próximas", "Completadas", "Canceladas"].map((nombre) => tarjeta(new RegExp(`^${nombre}`)).textContent?.match(/\d+/)?.[0])).toEqual(["1", "2", "1"]);
+    expect(tarjeta(/^Para hoy/).textContent).toBe("Para hoy22 atrasadas");
+    expect(["Próximas", "Terminadas"].map((nombre) => tarjeta(new RegExp(`^${nombre}`)).textContent?.match(/\d+/)?.[0])).toEqual(["1", "3"]);
     expect(screen.queryByRole("button", { name: "Completar" })).toBeNull();
   });
 
   it("la conversación distingue el cambio del cliente de la corrección nuestra", () => {
     abrir();
-    fireEvent.click(boton(/Cliente 1/));
+    fireEvent.click(boton("Ver conversación de OF-1"));
+    expect(screen.getByRole("dialog", { name: "Cliente 1 · OF-1" })).toBeTruthy();
     expect(screen.getByText("El cliente pide un cambio")).toBeTruthy();
     expect(screen.getByText("Corrección nuestra")).toBeTruthy();
     expect(screen.getByText("Era 1 cm menos")).toBeTruthy();
@@ -121,8 +126,8 @@ describe("Seguimiento", () => {
 
   it("lo terminado muestra el pedido o el motivo, sin pedir nada más", () => {
     abrir();
-    fireEvent.click(tarjeta(/^Completadas/));
-    expect(visibles()).toEqual(["Cliente 3 · OF-3", "Cliente 4 · OF-4"]);
+    fireEvent.click(tarjeta(/^Terminadas/));
+    expect(visibles()).toEqual(["OF-3", "OF-4", "OF-5"]);
     expect(screen.getByRole("link", { name: "Ver pedido" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Registrar contacto" })).toBeNull();
     fireEvent.click(boton(/Rechazada/));
@@ -132,8 +137,80 @@ describe("Seguimiento", () => {
   it("las de otra ejecutiva se consultan sin registrar", () => {
     abrir();
     fireEvent.click(boton("Todos"));
-    expect(visibles()).toContain("Cliente 6 · OF-6");
+    expect(visibles()).toContain("OF-6");
     expect(screen.getAllByRole("button", { name: "Registrar contacto" })).toHaveLength(2);
+  });
+
+  it("busca en todos los grupos y dice en cuál está", () => {
+    abrir();
+    fireEvent.change(screen.getByLabelText("Buscar en toda la agenda"), { target: { value: "of-2" } });
+    expect(visibles()).toEqual(["OF-2"]);
+    expect(within(screen.getByRole("table")).getByText("Próxima")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Buscar en toda la agenda"), { target: { value: "bolsa" } });
+    // Lo pendiente primero y lo terminado al final.
+    expect(visibles()).toEqual(["OF-1", "OF-2", "OF-3", "OF-4", "OF-5"]);
+    fireEvent.click(tarjeta(/^Para hoy/));
+    expect(visibles()).toEqual(["Actividad 8", "OF-1"]);
+  });
+
+  it("junta lo atrasado con lo de hoy, lo atrasado primero, y el menú cuenta lo mismo", () => {
+    ofertas = [oferta(2, 0), oferta(1, -3), oferta(7, 4)];
+    actividades = [];
+    abrir();
+    expect(visibles()).toEqual(["OF-1", "OF-2"]);
+    cleanup();
+    render(<ContadorAgenda />);
+    expect(screen.getByLabelText("2 para hoy, 1 atrasada").textContent).toBe("2");
+  });
+
+  it("muestra a quién llamar, con WhatsApp solo si es celular", () => {
+    ofertas = [oferta(1, 0)];
+    actividades = [];
+    abrir();
+    expect(screen.getByText("Antoni Rojas")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "+591 70000000" }).getAttribute("href")).toBe("tel:+59170000000");
+    expect(screen.getByRole("link", { name: /^Escribir por WhatsApp/ }).getAttribute("href")).toBe("https://wa.me/59170000000");
+    cleanup();
+    clientes = [{ ...cliente, contacto_principal: null }];
+    abrir();
+    expect(screen.getByRole("link", { name: "+591 22281898" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /^Escribir por WhatsApp/ })).toBeNull();
+    cleanup();
+    clientes = [{ ...cliente, contacto_principal: null, telefono: "" }];
+    abrir();
+    expect(screen.getByRole("link", { name: "Agregar teléfono" }).getAttribute("href")).toBe("/clientes/1?seccion=contactos");
+  });
+
+  it("lo que revisa Producción no cuenta como atraso, salvo que ella haya agendado algo", () => {
+    ofertas = [oferta(1, -3, { situacion: "en_revision", turno: "ejecutiva" })];
+    actividades = [actividad(7, -3, { solicitud_comercial: 101, tipo: "seguimiento" })];
+    abrir();
+    expect(visibles()).toEqual([]);
+    fireEvent.click(tarjeta(/^Próximas/));
+    expect(screen.getByText("Depende de Producción")).toBeTruthy();
+    cleanup();
+    actividades = [...actividades, actividad(9, -1, { solicitud_comercial: 101, tipo: "visita" })];
+    abrir();
+    expect(visibles()).toEqual(["OF-1"]);
+    expect(screen.getByText("1 día de atraso")).toBeTruthy();
+  });
+
+  it("separa el próximo contacto del cierre automático", () => {
+    ofertas = [oferta(1, 3, { vence: en(0.01) })];
+    abrir();
+    expect(screen.getByText(/^Próximo contacto: .* a las/)).toBeTruthy();
+    expect(screen.getByText(/^Se cierra sola .* a las/)).toBeTruthy();
+  });
+
+  it("muestra que hay más actividades de la oferta y permite cambiarlas", async () => {
+    actividades = [actividad(7, -3, { solicitud_comercial: 101 }), actividad(9, 5, { solicitud_comercial: 101, descripcion: "Visitar la planta" })];
+    abrir();
+    fireEvent.click(boton("+1 actividad más"));
+    const ventana = within(screen.getByRole("dialog"));
+    expect(ventana.getByText("Por hacer (2)")).toBeTruthy();
+    fireEvent.click(ventana.getByRole("button", { name: "Más acciones para Visitar la planta" }));
+    fireEvent.click(ventana.getByRole("button", { name: /^Cancelar/ }));
+    await waitFor(() => expect(actualizar.mock.calls[0][0]).toMatchObject({ id: 9, data: { estado: "cancelada" } }));
   });
 
   it("cancelar una actividad se puede deshacer", async () => {
@@ -146,8 +223,7 @@ describe("Seguimiento", () => {
 });
 
 describe("Fechas de la agenda", () => {
-  it("saluda según la hora y nombra los días", () => {
-    expect([8, 15, 21].map((hora) => saludo(new Date(2026, 11, 24, hora)))).toEqual(["Buenos días", "Buenas tardes", "Buenas noches"]);
+  it("nombra los días", () => {
     expect(nombreDelDia(new Date(2026, 11, 25), new Date(2026, 11, 24, 23))).toMatch(/^Mañana, viernes/);
   });
 
