@@ -100,6 +100,32 @@ describe("Nuevo cliente", () => {
     expect(screen.getByText("Direcciones de entrega")).toBeTruthy();
   });
 
+  it("completa el departamento al escribir una ciudad conocida", () => {
+    irAPersonas();
+    pulsar(/Siguiente/);
+    pulsar("Agregar dirección");
+    escribir("Ciudad", "Montero");
+    expect(campo("Departamento *").value).toBe("SC");
+    escribir("Ciudad", "Comunidad nueva");
+    expect(campo("Departamento *").value).toBe("SC");
+  });
+
+  it("dice qué falta en la ubicación y guarda al completarlo", async () => {
+    irAPersonas();
+    pulsar(/Siguiente/);
+    pulsar("Agregar dirección");
+    escribir("Ciudad", "El Alto");
+    pulsar("Crear cuenta");
+    expect(screen.getByRole("alert").textContent).toBe("Ubicación 1: Falta completar el alias del lugar.");
+    expect(screen.getByText("Escribe cómo identificas este lugar.")).toBeTruthy();
+    expect(document.activeElement).toBe(campo("Alias del lugar *"));
+    expect(crear).not.toHaveBeenCalled();
+    escribir("Alias del lugar *", "Planta");
+    pulsar("Crear cuenta");
+    await waitFor(() => expect(crear).toHaveBeenCalledOnce());
+    expect(crear.mock.calls[0][0].ubicaciones[0]).toMatchObject({ alias: "Planta", ciudad: "El Alto", departamento: "LP" });
+  });
+
   it("guarda el teléfono con su código y deja los datos opcionales vacíos", async () => {
     irAPersonas();
     escribir("Teléfono", "70000000");

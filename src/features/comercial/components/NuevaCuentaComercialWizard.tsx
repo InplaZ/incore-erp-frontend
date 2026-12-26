@@ -2,7 +2,9 @@ import { useState } from "react";
 import { Building2, Plus, Trash2, X } from "lucide-react";
 import { useCreateCuentaCRM } from "../comercial.hooks";
 import { CampoComplemento, CampoCorreo, CampoDocumento, CampoTelefono } from "./CamposContacto";
-import { primerError } from "../utils/datosContacto";
+import SelectorUbicacion, { CampoCiudad } from "./MapaUbicacion";
+import { errorUbicacion, primerError } from "../utils/datosContacto";
+import { DEPARTAMENTOS } from "../utils/mapa";
 import type {
   CuentaComercialCreate,
   ContactoCRMInicial,
@@ -15,7 +17,6 @@ const inputClass = "w-full rounded-lg border border-border bg-background px-3 py
 const labelClass = "mb-1.5 block text-xs font-semibold text-muted-foreground";
 const emptyContact = (): ContactoCRMInicial => ({ nombres: "", apellido_paterno: "", apellido_materno: "", cargo: "", area: "", telefono: "", correo: "", direccion: "", es_principal: true });
 const emptyLocation = (): UbicacionCRMInicial => ({ alias: "", departamento: "" as DepartamentoBolivia, ciudad: "", direccion: "", latitud: null, longitud: null, principal: true });
-const departments: [DepartamentoBolivia, string][] = [["LP", "La Paz"], ["CB", "Cochabamba"], ["SC", "Santa Cruz"], ["OR", "Oruro"], ["PT", "Potosí"], ["CH", "Chuquisaca"], ["TJ", "Tarija"], ["BN", "Beni"], ["PD", "Pando"]];
 
 function errorPersonas(personas: ContactoCRMInicial[]): string {
   if (personas.some(persona => !persona.nombres.trim())) return "Completa el nombre de cada persona agregada.";
@@ -33,6 +34,7 @@ export default function NuevaCuentaComercialWizard({ open, onClose, onSuccess }:
   const [cuenta, setCuenta] = useState<CuentaComercialCreate>({ tipo_persona: "juridica", documento_identidad: "nit", numero_documento: "", complemento_documento: "", nombres: "", apellido_paterno: "", apellido_materno: "", razon_social: "", nombre_comercial: "", alias: "", etapa_crm: "contacto", estado: "prospecto", tipo_relacion: "cliente", fecha_alta: new Date().toISOString(), telefono: "", correo: "", direccion: "" });
   const [contactos, setContactos] = useState<ContactoCRMInicial[]>([]);
   const [apellidosTexto, setApellidosTexto] = useState<string[]>([]);
+  const [revisarUbicaciones, setRevisarUbicaciones] = useState(false);
   const [ubicaciones, setUbicaciones] = useState<UbicacionCRMInicial[]>([]);
   if (!open) return null;
   const updateCuenta = <K extends keyof CuentaComercialCreate>(key: K, value: CuentaComercialCreate[K]) => { setError(""); setCuenta(current => ({ ...current, [key]: value })); };
@@ -40,7 +42,14 @@ export default function NuevaCuentaComercialWizard({ open, onClose, onSuccess }:
     setError("");
     const errorPersona = errorPersonas(contactos);
     if (errorPersona) { setError(errorPersona); setStep(2); return; }
-    if (ubicaciones.some(site => !site.alias.trim() || !site.departamento)) { setError("Completa el nombre y departamento de cada ubicación o elimínala."); setStep(3); return; }
+    const incompleta = ubicaciones.findIndex(site => errorUbicacion(site));
+    if (incompleta >= 0) {
+      setError(`Ubicación ${incompleta + 1}: ${errorUbicacion(ubicaciones[incompleta])}`);
+      setRevisarUbicaciones(true);
+      setStep(3);
+      document.getElementById(`${ubicaciones[incompleta].alias.trim() ? "departamento" : "alias"}-ubicacion-${incompleta}`)?.focus();
+      return;
+    }
     try {
       const contactosPayload = contactos.map((persona, index) => {
         const textoApellidos =
@@ -78,7 +87,7 @@ export default function NuevaCuentaComercialWizard({ open, onClose, onSuccess }:
         <div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary"><Building2 className="h-5 w-5" /></span><div><h2 className="mt-1 text-lg font-bold text-foreground">Nuevo cliente · {step}. {(["Información general", "Personas", "Direcciones"] as const)[step - 1]}</h2></div></div>
         <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-lg p-2 text-muted-foreground hover:bg-secondary"><X className="h-5 w-5" /></button>
       </header>
-      <nav aria-label="Pasos de creación" className="flex gap-2 px-5 pt-4 sm:px-6">{["Información general", "Personas", "Direcciones"].map((name, i) => <span key={name} className={`rounded-full px-3 py-2 text-[11px] font-bold ${step === i + 1 ? "bg-primary/10 text-primary" : step > i + 1 ? "bg-emerald-500/10 text-emerald-700" : "bg-secondary text-muted-foreground"}`}>{i + 1}. {name}</span>)}</nav>
+      <nav aria-label="Pasos de creación" className="flex gap-2 px-5 pb-3 pt-4 sm:px-6">{["Información general", "Personas", "Direcciones"].map((name, i) => <span key={name} className={`rounded-full px-3 py-2 text-[11px] font-bold ${step === i + 1 ? "bg-primary/10 text-primary" : step > i + 1 ? "bg-emerald-500/10 text-emerald-700" : "bg-secondary text-muted-foreground"}`}>{i + 1}. {name}</span>)}</nav>
       {/* Fuera de la zona con desplazamiento: el aviso se ve siempre. */}
       {error && <p role="alert" className="mx-5 mt-4 rounded-lg border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm text-destructive sm:mx-6">{error}</p>}
       <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6">
@@ -146,11 +155,11 @@ export default function NuevaCuentaComercialWizard({ open, onClose, onSuccess }:
 
           setApellidosTexto(items => [...items, ""]);
         }} className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-semibold text-primary"><Plus className="h-4 w-4" />Agregar persona</button></div>}
-        {step === 3 && <div className="space-y-4"><div><h3 className="text-sm font-semibold text-foreground">Direcciones de entrega</h3><p className="mt-1 text-sm text-muted-foreground">Son opcionales; puedes agregarlas ahora o desde la ficha de la cuenta.</p></div>{ubicaciones.map((site, i) => <article key={i} className="rounded-xl border border-border p-4"><div className="mb-3 flex items-center justify-between"><span className="text-sm font-semibold">Ubicación {i + 1}</span><div className="flex items-center gap-3"><label className="flex items-center gap-2 text-xs text-muted-foreground"><input type="radio" checked={site.principal} onChange={() => changeLocation(i, { principal: true })} />Principal</label><button type="button" onClick={() => setUbicaciones(items => items.filter((_, index) => index !== i))} aria-label="Quitar ubicación" className="rounded p-1 text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></button></div></div><div className="grid gap-3 sm:grid-cols-2"><Field label="Alias del lugar *"><input className={inputClass} value={site.alias} onChange={e => changeLocation(i, { alias: e.target.value })} /></Field><Field label="Departamento *"><select className={inputClass} value={site.departamento} onChange={e => changeLocation(i, { departamento: e.target.value as DepartamentoBolivia })}><option value="">Seleccionar departamento</option>{departments.map(([code, title]) => <option key={code} value={code}>{title}</option>)}</select></Field><Field label="Ciudad"><input className={inputClass} value={site.ciudad} onChange={e => changeLocation(i, { ciudad: e.target.value })} /></Field><Field label="Dirección"><input className={inputClass} value={site.direccion} onChange={e => changeLocation(i, { direccion: e.target.value })} /></Field><Field label="Latitud (opcional)"><input className={inputClass} type="number" min="-90" max="90" step="0.000001" value={site.latitud ?? ""} onChange={e => changeLocation(i, { latitud: e.target.value || null })} /></Field><Field label="Longitud (opcional)"><input className={inputClass} type="number" min="-180" max="180" step="0.000001" value={site.longitud ?? ""} onChange={e => changeLocation(i, { longitud: e.target.value || null })} /></Field></div></article>)}<button type="button" onClick={() => setUbicaciones(items => [...items, { ...emptyLocation(), principal: items.length === 0 }])} className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-semibold text-primary"><Plus className="h-4 w-4" />Agregar dirección</button></div>}
+        {step === 3 && <div className="space-y-4"><div><h3 className="text-sm font-semibold text-foreground">Direcciones de entrega</h3><p className="mt-1 text-sm text-muted-foreground">Son opcionales; puedes agregarlas ahora o desde la ficha de la cuenta.</p></div>{ubicaciones.map((site, i) => <article key={i} className="rounded-xl border border-border p-4"><div className="mb-3 flex items-center justify-between"><span className="text-sm font-semibold">Ubicación {i + 1}</span><div className="flex items-center gap-3"><label className="flex items-center gap-2 text-xs text-muted-foreground"><input type="radio" checked={site.principal} onChange={() => changeLocation(i, { principal: true })} />Principal</label><button type="button" onClick={() => setUbicaciones(items => items.filter((_, index) => index !== i))} aria-label="Quitar ubicación" className="rounded p-1 text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></button></div></div><div className="mb-4"><SelectorUbicacion value={site} onChange={cambios => changeLocation(i, cambios)} /></div><div className="grid gap-3 sm:grid-cols-2"><Field label="Alias del lugar *" error={revisarUbicaciones && !site.alias.trim() ? "Escribe cómo identificas este lugar." : ""}><input id={`alias-ubicacion-${i}`} placeholder="Ej. Planta, Oficina, Almacén" className={inputClass} value={site.alias} onChange={e => changeLocation(i, { alias: e.target.value })} /></Field><Field label="Departamento *" error={revisarUbicaciones && !site.departamento ? "Selecciona el departamento." : ""}><select id={`departamento-ubicacion-${i}`} className={inputClass} value={site.departamento} onChange={e => changeLocation(i, { departamento: e.target.value as DepartamentoBolivia })}><option value="">Seleccionar departamento</option>{DEPARTAMENTOS.map(({ codigo, nombre }) => <option key={codigo} value={codigo}>{nombre}</option>)}</select></Field><Field label="Ciudad"><CampoCiudad className={inputClass} value={site} onChange={cambios => changeLocation(i, cambios)} /></Field><Field label="Dirección"><input className={inputClass} value={site.direccion} onChange={e => changeLocation(i, { direccion: e.target.value })} /></Field></div></article>)}<button type="button" onClick={() => setUbicaciones(items => [...items, { ...emptyLocation(), principal: items.length === 0 }])} className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-semibold text-primary"><Plus className="h-4 w-4" />Agregar dirección</button></div>}
       </div>
       <footer className="flex justify-end gap-2 border-t border-border px-5 py-4 sm:px-6"><button type="button" onClick={step === 1 ? onClose : () => { setError(""); setStep(s => s - 1); }} className="rounded-lg border border-border px-4 py-2.5 text-sm font-semibold text-foreground">{step === 1 ? "Cancelar" : "Atrás"}</button>{step < 3 ? <button type="button" onClick={() => { setError(""); if (step === 1 && !cuenta.nombre_comercial?.trim()) { setError("Ingresa el nombre comercial."); return; } const errorPaso = step === 1 ? primerError({ numero_documento: cuenta.numero_documento }) : errorPersonas(contactos); if (errorPaso) { setError(errorPaso); return; } setStep(s => s + 1); }} className="rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground">Siguiente →</button> : <button type="button" onClick={submit} disabled={create.isPending} className="rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-60">{create.isPending ? "Guardando…" : "Crear cuenta"}</button>}</footer>
     </section>
   </div>;
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) { return <label className="block min-w-0"><span className={labelClass}>{label}</span>{children}</label>; }
+function Field({ label, error, children }: { label: string; error?: string; children: React.ReactNode }) { return <div className="min-w-0"><label className="block"><span className={labelClass}>{label}</span>{children}</label>{error && <p className="mt-1 text-xs text-destructive">{error}</p>}</div>; }

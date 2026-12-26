@@ -96,6 +96,12 @@ export function errorCorreo(valor: string | null | undefined): string {
     : "El correo no es válido. Ejemplo: nombre@empresa.com";
 }
 
+/** Nombra solo lo que falta; el departamento y la ciudad pueden haber venido del mapa. */
+export function errorUbicacion({ alias, departamento }: { alias: string; departamento: string }): string {
+  const faltan = [!alias.trim() && "el alias del lugar", !departamento && "el departamento"].filter(Boolean);
+  return faltan.length ? `Falta completar ${faltan.join(" y ")}.` : "";
+}
+
 /** Al editar, un dato antiguo que no se tocó no impide guardar los demás. */
 export function primerError(
   datos: { numero_documento?: string | null; telefono?: string; correo?: string },
