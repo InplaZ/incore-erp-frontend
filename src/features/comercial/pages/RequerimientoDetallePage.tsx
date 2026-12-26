@@ -25,7 +25,7 @@ import NuevaVersionModal from "../components/negociacion/NuevaVersionModal";
 import { DetalleCierre } from "../components/ofertas/MotivoCierre";
 import NuevaActividadModal from "../components/actividades/NuevaActividadModal";
 import ProductoComercialWizardModal from "@/features/productos/ProductoComercialWizardModal";
-import type { ProductoComercialCreado } from "@/features/productos/productos.types";
+import type { ProductoBase, ProductoComercialCreado } from "@/features/productos/productos.types";
 import type { DatosNuevaVersion, MotivoVersion, ProductoBusquedaResultado, ProductType } from "../comercial.types";
 import { cotizacionesDetallesApi, cotizacionesVersionesApi } from "../comercial.api";
 import { api } from "@/api/api.config";
@@ -88,6 +88,7 @@ export default function RequerimientoDetallePage() {
     const versionSeleccionadaId = Number(searchParams.get("version") || searchParams.get("version_preparada") || 0) || null;
     const [mostrarCatalogo, setMostrarCatalogo] = useState(false);
     const [mostrarProductoWizard, setMostrarProductoWizard] = useState(false);
+    const [productoBase, setProductoBase] = useState<ProductoBase | null>(null);
     const [tipoProductoCatalogo, setTipoProductoCatalogo] = useState<ProductType>("bag");
     const [productoPendiente, setProductoPendiente] = useState<{ versionId: number; nombre: string; codigo: string; tipo: "bolsa" | "bobina" } | null>(null);
     const [cantidadPendiente, setCantidadPendiente] = useState("1");
@@ -1037,7 +1038,7 @@ export default function RequerimientoDetallePage() {
             {ventanaVersion}
             <NuevaActividadModal open={mostrarActividadOferta} onClose={() => setMostrarActividadOferta(false)} cuentaComercialInicial={solicitud.cuenta_comercial} solicitudInicial={solicitudId} cotizacionVersionInicial={versionSeleccionada.id} />
             {toast && <Toast open title={toast.title} description={toast.description} onClose={cerrarToast} />}
-            <CatalogoOfertaModal open={mostrarCatalogo} product={tipoProductoCatalogo} onProductType={setTipoProductoCatalogo} onClose={() => setMostrarCatalogo(false)} versionsInCart={lineasVersionSeleccionada.map((linea) => linea.productoVersion?.id ?? 0).filter(Boolean)} onCreate={() => { setMostrarCatalogo(false); setMostrarProductoWizard(true); }} onAdd={(producto: ProductoBusquedaResultado) => {
+            <CatalogoOfertaModal open={mostrarCatalogo} product={tipoProductoCatalogo} onProductType={setTipoProductoCatalogo} onClose={() => setMostrarCatalogo(false)} versionsInCart={lineasVersionSeleccionada.map((linea) => linea.productoVersion?.id ?? 0).filter(Boolean)} onCreate={() => { setProductoBase(null); setMostrarCatalogo(false); setMostrarProductoWizard(true); }} onUsarBase={(base) => { setProductoBase(base); setMostrarCatalogo(false); setMostrarProductoWizard(true); }} onAdd={(producto: ProductoBusquedaResultado) => {
                 if (lineasVersionSeleccionada.some((linea) => linea.productoVersion?.id === producto.version_id)) {
                     setErrorAgregarProducto(`${producto.producto_codigo} ya forma parte de esta versión.`);
                     return;
@@ -1046,7 +1047,7 @@ export default function RequerimientoDetallePage() {
                 setProductoPendiente({ versionId: producto.version_id, nombre: producto.producto_nombre, codigo: producto.producto_codigo, tipo });
                 setCantidadPendiente("1"); setPrecioPendiente(""); setDescuentoPendiente("0"); setUnidadPendiente(unidadDelPedido(producto.unidad_medida, tipo)); setErrorAgregarProducto("");
             }} />
-            <ProductoComercialWizardModal tipoInicial={tipoProductoCatalogo === "roll" ? "bobina" : "bolsa"} open={mostrarProductoWizard} onClose={() => setMostrarProductoWizard(false)} onSuccess={(producto: ProductoComercialCreado) => {
+            <ProductoComercialWizardModal plantilla={productoBase} tipoInicial={tipoProductoCatalogo === "roll" ? "bobina" : "bolsa"} open={mostrarProductoWizard} onClose={() => setMostrarProductoWizard(false)} onSuccess={(producto: ProductoComercialCreado) => {
                 const version = producto.versiones[0];
                 if (!version) { setErrorAgregarProducto("El producto se creó, pero el backend no devolvió una versión técnica para agregarlo."); return; }
                 const tipo = tipoProductoCatalogo === "bag" ? "bolsa" : "bobina";

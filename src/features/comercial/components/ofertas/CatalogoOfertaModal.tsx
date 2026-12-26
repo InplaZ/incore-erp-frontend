@@ -2,6 +2,7 @@
 import { Layers3, ShoppingBag, X } from "lucide-react";
 import RequerimientoStepBusquedaProducto from "../requerimientos/RequerimientoStepBusquedaProducto";
 import type { ProductoBusquedaResultado } from "../../comercial.types";
+import type { ProductoBase } from "@/features/productos/productos.types";
 import type { ProductType } from "../requerimientos/RequerimientoStepProducto";
 
 const TIPOS = [
@@ -16,6 +17,7 @@ export default function CatalogoOfertaModal({
   onClose,
   onAdd,
   onCreate,
+  onUsarBase,
   versionsInCart,
 }: {
   open: boolean;
@@ -24,6 +26,7 @@ export default function CatalogoOfertaModal({
   onClose: () => void;
   onAdd: (product: ProductoBusquedaResultado) => void;
   onCreate: () => void;
+  onUsarBase: (base: ProductoBase) => void;
   versionsInCart: number[];
 }) {
   if (!open) return null;
@@ -45,7 +48,7 @@ export default function CatalogoOfertaModal({
               Agregar producto
             </h2>
             <p className="mt-1 hidden text-xs text-slate-500 sm:block">
-              Busca productos homologados o crea un producto comercial.
+              Añade uno que ya existe, úsalo de base para cambiarle algo o crea uno desde cero.
             </p>
           </div>
 
@@ -81,6 +84,7 @@ export default function CatalogoOfertaModal({
             onAddToCart={(item) => { onAdd(item); onClose(); }}
             versionesEnCarrito={versionsInCart}
             onCreateNew={onCreate}
+            onUsarBase={({ producto_id, producto_codigo, producto_nombre, material_cotizador }) => onUsarBase({ id: producto_id, codigo: producto_codigo, nombre: producto_nombre, material_cotizador })}
           />
         </div>
       </section>

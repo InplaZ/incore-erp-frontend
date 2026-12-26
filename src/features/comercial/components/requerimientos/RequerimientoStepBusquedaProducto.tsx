@@ -1,12 +1,15 @@
-import { Eye, Package, Plus, Search, SlidersHorizontal, X } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { FileText, Package, Plus, Search, SlidersHorizontal, X } from "lucide-react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useBuscarProductosCatalogo } from "@/features/productos/productos.hooks";
-import { CAPAS, TROQUELES } from "@/features/productos/productos.model";
+import { CAPAS, TROQUELES, nombreMaterial } from "@/features/productos/productos.model";
 import SubirFotoButton from "@/features/productos/SubirFotoButton";
 import Pagination from "@/components/ui/Pagination";
 import type { ProductType } from "./RequerimientoStepProducto"; //Archivo donde se define si es boboina o bolsa
 import type { OpcionCatalogo, ProductoBusquedaResultado } from "@/features/comercial/comercial.types";
+
+// El generador de PDF es pesado: se descarga solo al pedir una ficha.
+const FichaTecnicaPDF = lazy(() => import("@/features/productos/FichaTecnicaPDF"));
 
 interface RequerimientoStepBusquedaProductoProps {
   product: ProductType;
@@ -14,6 +17,8 @@ interface RequerimientoStepBusquedaProductoProps {
   versionesEnCarrito?: number[];
   onAddToCart?: (producto: ProductoBusquedaResultado) => void;
   onCreateNew: () => void;
+  /** Crear otro producto a partir de este, cambiando algún dato. */
+  onUsarBase?: (producto: ProductoBusquedaResultado) => void;
 }
 
 const SIN_FILTROS = {
@@ -26,7 +31,6 @@ type Clave = Exclude<keyof Filtros, "parecidas">;
 /** Cuánto puede variar cada lado al incluir medidas parecidas. */
 const MARGEN_CM = 5;
 
-const MATERIALES: Record<string, string> = { PEBD: "Baja (PEBD)", PEAD: "Alta (PEAD)", OTRO: "Otro" };
 const MUESTRAS: Record<string, string> = {
   NEGRO: "#1f2937", BLANCO: "#ffffff", CRISTAL: "#eef6fb", TRANSPARENTE: "#eef6fb", NATURAL: "#f5f1e6", AMARILLO: "#facc15",
   AZUL: "#1d4ed8", CELESTE: "#7dd3fc", ROJO: "#dc2626", NARANJA: "#f97316", ROSADO: "#f472b6", VERDE: "#16a34a", LILA: "#c4b5fd",
@@ -39,13 +43,12 @@ function muestra(color: string | null | undefined): string | undefined {
   const clave = sinTildes(color ?? "").trim().toUpperCase();
   return MUESTRAS[clave] ?? MUESTRAS[clave.split(" ")[0]];
 }
-const nombreMaterial = (valor: string) => MATERIALES[valor.toUpperCase()] ?? valor;
 const siNo = (valor: string) => (valor === "" ? undefined : valor === "true");
 const cm = (valor: string | number | null | undefined) => (valor == null || valor === "" ? "—" : String(Number(valor)));
 
 function formatLabel(value: string | null | undefined) {
   if (!value) return "";
-  const texto = value.replaceAll("_", " ").toLowerCase();
+  const texto = value.replaceAll("_", " ").toLowerCase().replace("pestana", "pestaña");
   return texto.charAt(0).toUpperCase() + texto.slice(1);
 }
 
@@ -99,6 +102,7 @@ function FotoProducto({ producto, className }: { producto: ProductoBusquedaResul
   );
 }
 
+const claseBoton = "inline-flex flex-1 items-center justify-center whitespace-nowrap rounded-lg border border-border px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary";
 const claseCampo = "h-9 w-full min-w-0 rounded-lg border border-border bg-background px-2.5 text-sm text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/15";
 
 /** Una línea del formulario: el nombre a la izquierda y el campo a la derecha. */
@@ -243,6 +247,7 @@ export default function RequerimientoStepBusquedaProducto({
   versionesEnCarrito = [],
   onAddToCart,
   onCreateNew,
+  onUsarBase,
 }: RequerimientoStepBusquedaProductoProps) {
   const [filtros, setFiltros] = useState<Filtros>(SIN_FILTROS);
   // Lo que se escribe se busca al hacer una pausa, no en cada letra.
@@ -250,6 +255,7 @@ export default function RequerimientoStepBusquedaProducto({
   const [pagina, setPagina] = useState(1);
   const [mostrarFiltros, setMostrarFiltros] = useState(false);
   const [productoDetalle, setProductoDetalle] = useState<ProductoBusquedaResultado | null>(null);
+  const [fichaPDF, setFichaPDF] = useState<ProductoBusquedaResultado | null>(null);
   const resultados = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -489,11 +495,10 @@ export default function RequerimientoStepBusquedaProducto({
                         {fuellesProducto(producto) && <p className="truncate text-xs text-muted-foreground" title={fuellesProducto(producto)}>{fuellesProducto(producto)}</p>}
                       </div>
                     </div>
-                    <div className="mt-auto flex gap-2 pt-3">
-                      <button type="button" onClick={() => verDetalle(producto)} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs font-semibold text-foreground hover:bg-secondary">
-                        <Eye className="h-4 w-4" /> Ver detalles
-                      </button>
-                      <button type="button" disabled={enCarrito} onClick={() => onAddToCart?.(producto)} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90 disabled:cursor-default disabled:opacity-60">
+                    <div className="mt-auto flex flex-wrap gap-2 pt-3">
+                      <button type="button" onClick={() => verDetalle(producto)} className={claseBoton}>Detalles</button>
+                      {onUsarBase && <button type="button" onClick={() => onUsarBase(producto)} title="Copia este producto para cambiarle la medida, el color u otro dato" className={claseBoton}>Usar de base</button>}
+                      <button type="button" disabled={enCarrito} onClick={() => onAddToCart?.(producto)} className="inline-flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-primary px-2.5 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90 disabled:cursor-default disabled:opacity-60">
                         {enCarrito ? "En la oferta" : <><Plus className="h-4 w-4" /> Añadir</>}
                       </button>
                     </div>
@@ -520,7 +525,12 @@ export default function RequerimientoStepBusquedaProducto({
             </div>
             {detalleActual && <div className="flex shrink-0 items-center gap-4 border-b border-border bg-secondary/20 p-4">
               <FotoProducto producto={detalleActual} className="h-44 min-w-0 flex-1" />
-              <SubirFotoButton productoId={detalleActual.producto_id} tieneFoto={Boolean(detalleActual.imagen)} />
+              <div className="flex shrink-0 flex-col gap-2">
+                <button type="button" onClick={() => setFichaPDF(detalleActual)} className="inline-flex items-center gap-2 rounded-lg border border-border px-4 py-2 text-sm font-semibold text-foreground hover:bg-secondary">
+                  <FileText className="h-4 w-4" /> Ficha PDF
+                </button>
+                <SubirFotoButton productoId={detalleActual.producto_id} tieneFoto={Boolean(detalleActual.imagen)} />
+              </div>
             </div>}
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
               {productoDetalle.producto_descripcion && <p className="text-sm text-muted-foreground">{productoDetalle.producto_descripcion}</p>}
@@ -528,7 +538,7 @@ export default function RequerimientoStepBusquedaProducto({
                 <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Características generales</h3>
                 <div className="grid grid-cols-2 gap-2">
                   <Detail label="Categoría" value={productoDetalle.categoria} /><Detail label="Subcategoría" value={productoDetalle.subcategoria} />
-                  <Detail label="Material" value={productoDetalle.material} /><Detail label="Micraje" value={productoDetalle.micraje == null ? null : `${productoDetalle.micraje} µm`} />
+                  <Detail label="Material" value={productoDetalle.material} /><Detail label="Micraje" value={productoDetalle.micraje == null ? null : `${Number(productoDetalle.micraje)} µm`} />
                   <Detail label="Capas" value={formatLabel(productoDetalle.capas)} /><Detail label="Impresión" value={productoDetalle.impresion ? formatLabel(productoDetalle.tipo_impresion) || "Sí" : "Sin impresión"} />
                 </div>
               </section>
@@ -538,7 +548,7 @@ export default function RequerimientoStepBusquedaProducto({
                   <Detail label="Ancho doblado" value={productoDetalle.especificacion_bolsa.ancho_doblado} unit="cm" /><Detail label="Ancho desdoblado" value={productoDetalle.especificacion_bolsa.ancho_desdoblado} unit="cm" />
                   <Detail label="Largo doblado" value={productoDetalle.especificacion_bolsa.largo_doblado} unit="cm" /><Detail label="Largo desdoblado" value={productoDetalle.especificacion_bolsa.largo_desdoblado} unit="cm" />
                   <Detail label="Tipo de sello" value={formatLabel(productoDetalle.especificacion_bolsa.tipo_sello)} /><Detail label="Tipo de troquel" value={formatLabel(productoDetalle.especificacion_bolsa.tipo_troquel)} />
-                  <Detail label="Fuelle" value={productoDetalle.especificacion_bolsa.fuelle ? [productoDetalle.especificacion_bolsa.fuelle_izquierdo, productoDetalle.especificacion_bolsa.fuelle_derecho, productoDetalle.especificacion_bolsa.fuelle_inferior, productoDetalle.especificacion_bolsa.fuelle_superior].filter(Boolean).join(" / ") || "Sí" : "No"} unit="cm" />
+                  <Detail label="Fuelle" value={fuellesProducto(productoDetalle) || "No"} />
                   <Detail label="Pestaña" value={formatLabel(productoDetalle.especificacion_bolsa.pestana)} />
                   <Detail label="Acabado especial" value={productoDetalle.especificacion_bolsa.acabado_especial} />
                   <Detail label="Otras características" value={productoDetalle.especificacion_bolsa.otras_caracteristicas} />
@@ -556,10 +566,20 @@ export default function RequerimientoStepBusquedaProducto({
             </div>
             <div className="flex shrink-0 gap-2 border-t border-border bg-card p-3">
               <button type="button" onClick={() => setProductoDetalle(null)} className="flex-1 rounded-lg border border-border px-3 py-2.5 text-sm font-medium hover:bg-secondary focus:outline-none focus:ring-2 focus:ring-primary">Seguir explorando</button>
+              {onUsarBase && <button type="button" onClick={() => { onUsarBase(productoDetalle); setProductoDetalle(null); }} className="flex-1 rounded-lg border border-border px-3 py-2.5 text-sm font-medium hover:bg-secondary focus:outline-none focus:ring-2 focus:ring-primary">Usar de base</button>}
               <button type="button" disabled={versionesEnCarrito.includes(productoDetalle.version_id)} onClick={() => { onAddToCart?.(productoDetalle); setProductoDetalle(null); }} className="flex-1 rounded-lg bg-primary px-3 py-2.5 text-sm font-semibold text-primary-foreground transition hover:opacity-90 disabled:cursor-default disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2">{versionesEnCarrito.includes(productoDetalle.version_id) ? "Ya está en el carrito" : "Añadir al carrito"}</button>
             </div>
           </aside>
         </div>
+      )}
+      {fichaPDF && (
+        <Suspense fallback={null}>
+          <FichaTecnicaPDF
+            producto={{ id: fichaPDF.producto_id, codigo: fichaPDF.producto_codigo, nombre: fichaPDF.producto_nombre }}
+            categoria={fichaPDF.categoria ?? ""}
+            onClose={() => setFichaPDF(null)}
+          />
+        </Suspense>
       )}
     </div>
   );

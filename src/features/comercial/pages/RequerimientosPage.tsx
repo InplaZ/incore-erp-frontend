@@ -54,6 +54,8 @@ import {
 } from "@/features/cotizador/cotizador.hooks";
 import type { MaterialCotizador, TarifaImpresion } from "@/features/cotizador/cotizador.types";
 import type { DatosNuevaVersion, MotivoVersion, ProductType } from "@/features/comercial/comercial.types";
+import type { ProductoBase } from "@/features/productos/productos.types";
+import { resolverMaterialCotizador } from "@/features/productos/productos.model";
 import { dinero, esPorKg, kilosDeLinea, nombreUnidades, numero, opcionesPedido, unidadDelPedido, unidadesASalir, ventaPorSegunUnidad } from "@/features/comercial/utils/peso";
 import NuevaVersionModal from "../components/negociacion/NuevaVersionModal";
 import RequerimientoStepBusquedaProducto from "../components/requerimientos/RequerimientoStepBusquedaProducto";
@@ -177,38 +179,6 @@ function extraerMaterialesCotizador(data: unknown): MaterialCotizador[] {
     return data.results as MaterialCotizador[];
   }
   return [];
-}
-
-function normalizarClaveCotizador(valor: unknown): string {
-  return String(valor ?? "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .trim()
-    .toLocaleLowerCase("es");
-}
-
-function resolverMaterialCotizador(
-  especificacion: Record<string, unknown> | undefined,
-  materiales: MaterialCotizador[],
-): MaterialCotizador | undefined {
-  const materialId = Number(especificacion?.material_cotizador ?? 0);
-  const vinculado = materiales.find((item) => item.id === materialId && item.activo);
-  if (vinculado) return vinculado;
-
-  // Algunas versiones históricas no tienen material_cotizador_id. En ese caso
-  // se usa el material de color solo si color y tipo de polímero coinciden de
-  // forma exacta y el resultado es único; nunca se elige una tarifa ambigua.
-  const color = normalizarClaveCotizador(especificacion?.color_bolsa);
-  const tipoMaterial = normalizarClaveCotizador(especificacion?.material);
-  if (!color) return undefined;
-
-  const coincidencias = materiales.filter((item) =>
-    item.activo &&
-    item.categoria === "COLOR" &&
-    normalizarClaveCotizador(item.nombre) === color &&
-    (!tipoMaterial || normalizarClaveCotizador(item.tipo_material) === tipoMaterial),
-  );
-  return coincidencias.length === 1 ? coincidencias[0] : undefined;
 }
 
 interface PesosProductoResponse {
@@ -441,6 +411,8 @@ export default function RequerimientosPage() {
   /*CREAR PRODUCTO NUEVO
   */
   const [mostrarNuevoProducto, setMostrarNuevoProducto] = useState(false);
+  /** Producto del que parte el nuevo; null si se crea desde cero. */
+  const [productoBase, setProductoBase] = useState<ProductoBase | null>(null);
   /*
    * Características generales
    */
@@ -1018,7 +990,8 @@ export default function RequerimientosPage() {
     setProductoSeleccionado(null);
   };
 
-  const handleCrearProductoNuevo = () => {
+  const handleCrearProductoNuevo = (base: ProductoBase | null = null) => {
+    setProductoBase(base);
     setMostrarCatalogo(false);
     setMostrarNuevoProducto(true);
   };
@@ -1821,7 +1794,7 @@ export default function RequerimientosPage() {
         solicitudInicial={solicitudEnEdicion.solicitud.id}
         cotizacionVersionInicial={idVersionConsultada}
       />}
-      <CatalogoOfertaModal open={mostrarCatalogo && vistaOferta === "detalle_oferta"} product={product} onProductType={setProduct} onClose={() => setMostrarCatalogo(false)} onAdd={(producto) => { agregarProductoAlCarrito(producto); setDatosCotizacion((actual) => actual ?? { cantidad: "", moneda: "BOB", precioLista: "", descuentoPorcentaje: "0", precioUnitario: "0.00", precioTotal: "0.00", fechaVencimiento: "", observaciones: "", prioridad, fechaEntrega, lugarEntrega, tipoLugarEntrega, departamentoEntrega: departamentoEntrega || "CB", empresaTransporte, sucursalEntrega: sucursalEntrega || "montes", observacionesSolicitud: observaciones }); }} onCreate={handleCrearProductoNuevo} versionsInCart={lineasCotizacion.map((linea) => linea.producto_version_id).filter((id): id is number => id !== undefined)} />
+      <CatalogoOfertaModal open={mostrarCatalogo && vistaOferta === "detalle_oferta"} product={product} onProductType={setProduct} onClose={() => setMostrarCatalogo(false)} onAdd={(producto) => { agregarProductoAlCarrito(producto); setDatosCotizacion((actual) => actual ?? { cantidad: "", moneda: "BOB", precioLista: "", descuentoPorcentaje: "0", precioUnitario: "0.00", precioTotal: "0.00", fechaVencimiento: "", observaciones: "", prioridad, fechaEntrega, lugarEntrega, tipoLugarEntrega, departamentoEntrega: departamentoEntrega || "CB", empresaTransporte, sucursalEntrega: sucursalEntrega || "montes", observacionesSolicitud: observaciones }); }} onCreate={() => handleCrearProductoNuevo()} onUsarBase={handleCrearProductoNuevo} versionsInCart={lineasCotizacion.map((linea) => linea.producto_version_id).filter((id): id is number => id !== undefined)} />
       {false && <>
         {/* Encabezado */}
         <div>
@@ -2039,7 +2012,7 @@ export default function RequerimientosPage() {
                   onProductSelect={handleProductoSelect}
                   onAddToCart={agregarProductoAlCarrito}
                   versionesEnCarrito={lineasCotizacion.map((linea) => linea.producto_version_id).filter((id): id is number => id !== undefined)}
-                  onCreateNew={handleCrearProductoNuevo}
+                  onCreateNew={() => handleCrearProductoNuevo()}
                 />
               )}
 
@@ -2343,6 +2316,7 @@ export default function RequerimientosPage() {
         open={mostrarNuevoProducto}
         modo="solicitud_comercial"
         tipoInicial={product === "roll" ? "bobina" : "bolsa"}
+        plantilla={productoBase}
         onClose={() => setMostrarNuevoProducto(false)}
         onSolicitudCreada={(request, datosCantidad, evaluacionViabilidad) => {
           const tipoProducto = request.especificacion_bolsa
@@ -2396,7 +2370,7 @@ export default function RequerimientosPage() {
                 : null,
 
             nombre: request.producto.nombre,
-            codigo: "Pendiente de confirmación",
+            codigo: productoBase ? `Basado en ${productoBase.nombre}` : "Pendiente de confirmación",
             resultado_viabilidad: (() => {
               const estado = evaluacionViabilidad?.estado_global
                 ?.trim()

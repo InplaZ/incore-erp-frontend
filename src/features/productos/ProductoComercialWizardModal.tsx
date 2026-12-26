@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { AlertCircle, Check, ChevronLeft, ChevronRight, LoaderCircle, Plus, Search, X } from "lucide-react";
 import { useProducto, useProductos, useProductosCategorias, useCreateProductoComercial, useUpdateProductoComercial } from "@/features/productos/productos.hooks";
-import type { ProductoComercialCreado, Producto, ProductoComercialDetalle } from "@/features/productos/productos.types";
+import type { ProductoBase, ProductoComercialCreado, Producto, ProductoComercialDetalle } from "@/features/productos/productos.types";
 import { viabilidadApi } from "@/features/viabilidad/viabilidad.api";
 import type { EvaluarViabilidadPayload, EvaluarViabilidadResponse } from "@/features/viabilidad/viabilidad.types";
 import ViabilidadPreviaPanel from "@/features/viabilidad/requerimientos/ViabilidadPreviaPanel";
@@ -11,7 +11,7 @@ import { api } from "@/api/api.config";
 import { useMaterialesCotizador } from "@/features/cotizador/cotizador.hooks";
 import type { MaterialCotizador } from "@/features/cotizador/cotizador.types";
 import ColorProductoField from "./ColorProductoField";
-import { CAPAS, TROQUELES } from "./productos.model";
+import { CAPAS, TROQUELES, nombreMaterial, resolverMaterialCotizador } from "./productos.model";
 import MaterialCotizadorModal from "@/features/cotizador/components/MaterialCotizadorModal";
 import "./productos-oscuro.css";
 const steps = [
@@ -164,6 +164,46 @@ function medidaFuelleSuperiorInferior(
     ? form.commonLengthSideMeasure
     : form.sideMeasures[lado];
   return medida?.trim() ? medida.trim() : null;
+}
+
+/** Nombre con el que se registra: «BLS PEBD ROJO 50X45X60». */
+function nombreProducto(form: Wizard): string {
+  const esBolsa = form.productType === "bolsa";
+  const medidas = (esBolsa ? [form.widthFlat, form.micraje, form.foldLength] : [form.width, form.meters, form.micraje])
+    .map(dimensionComoTexto)
+    .filter(Boolean)
+    .join("X");
+  return [esBolsa ? "BLS" : "BOB", form.material.trim().toUpperCase(), form.color.trim().toUpperCase(), medidas].filter(Boolean).join(" ");
+}
+
+/** Características del producto en palabras, para tenerlas a la vista en todos los pasos. */
+function caracteristicas(form: Wizard): { nombre: string; valor: string }[] {
+  const esBolsa = form.productType === "bolsa";
+  const suma = (medidas: (string | null | undefined)[]) => medidas.filter((medida) => Number(medida) > 0).map((medida) => Number(medida)).join(" + ");
+  const cm = (medida: string) => dimensionComoTexto(medida) || "?";
+  const laterales = suma(esBolsa
+    ? [medidaFuelleLateral(form, "Izquierda"), medidaFuelleLateral(form, "Derecha")]
+    : form.bobinaSides.map((lado) => form.bobinaSideSymmetry === "simetrico" ? form.bobinaCommonSideMeasure : form.bobinaSideMeasures[lado]));
+  const fondo = esBolsa ? suma([medidaFuelleSuperiorInferior(form, "Abajo"), medidaFuelleSuperiorInferior(form, "Arriba")]) : "";
+  const color = form.color.trim().toLowerCase();
+  const colores = form.printFace === "dos_caras" ? suma([form.colorsFaceA, form.colorsFaceB]) : suma([form.colorsFaceA]);
+  const [ancho, largo] = esBolsa ? [form.widthFlat, form.foldLength] : [form.width, form.meters];
+
+  const lista: [string, string | false][] = [["Tipo", esBolsa ? "Bolsa" : "Bobina"]];
+  // El formulario nuevo trae valores de inicio: no se muestran como elegidos hasta que se llena algo.
+  if (color || ancho || largo || form.micraje) {
+    lista.push(
+      ["Material", Boolean(color) && nombreMaterial(form.material)],
+      ["Color", Boolean(color) && color.charAt(0).toUpperCase() + color.slice(1)],
+      ["Medida", Boolean(ancho || largo) && (esBolsa ? `${cm(ancho)} × ${cm(largo)} cm` : `${cm(ancho)} cm × ${cm(largo)} m`)],
+      ["Espesor", Number(form.micraje) > 0 && `${Number(form.micraje)} micras`],
+      ["Capas", CAPAS.find(({ value }) => value === form.layers)?.label ?? false],
+      ["Fuelle", [laterales && `${laterales} cm`, fondo && `Fondo ${fondo} cm`].filter(Boolean).join(" · ") || "No"],
+      ["Troquel", esBolsa && (TROQUELES.find(({ value }) => value === form.troquel)?.label ?? form.troquel)],
+      ["Impresión", form.impression ? (colores ? `${colores} ${colores === "1" ? "color" : "colores"}` : "Sí") : "No"],
+    );
+  }
+  return lista.filter((item): item is [string, string] => Boolean(item[1])).map(([nombre, valor]) => ({ nombre, valor }));
 }
 
 function configuracionFuellePar(
@@ -588,7 +628,7 @@ type ProductoComercialWizardModalProps = {
   tipoInicial?: Wizard["productType"];
   producto?: Producto | null;
   /** Producto del que parte uno nuevo: copia sus datos para cambiar la medida u otra característica. */
-  plantilla?: Producto | null;
+  plantilla?: ProductoBase | null;
 };
 
 /** Lo que hace de una copia otro producto. Si nada de esto cambia, solo se duplicaría. */
@@ -597,6 +637,8 @@ const CAMPOS_FISICOS = [
   "sideMeasures", "commonSideMeasure", "commonLengthSideMeasure", "bobinaSideMeasures", "bobinaCommonSideMeasure",
   "troquel", "sello", "pestana", "filmConfig", "diameter", "coreDiameter", "coreType", "finishes", "otherFinish", "impression",
 ] as const satisfies ReadonlyArray<keyof Wizard>;
+
+const CAMPOS_IMPRESION = ["printFace", "colorsFaceA", "colorsFaceB", "printType", "printTreatment"] as const satisfies ReadonlyArray<keyof Wizard>;
 
 export default function ProductoComercialWizardModal({
   open,
@@ -933,11 +975,23 @@ export default function ProductoComercialWizardModal({
     const timer = window.setTimeout(() => {
       setForm(formPrecargado);
       setCopiado(formPrecargado);
-      setStep(0);
+      // En una oferta se parte de otro para cambiarle algo: se abre donde están esos datos.
+      setStep(tipoInicial ? 1 : 0);
+      setPorKilos(false);
       setError("");
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [open, base, productoDetalle, categories]);
+  }, [open, base, productoDetalle, categories, tipoInicial]);
+
+  // La oferta calcula el precio con la fila del Cotizador: la copia debe llevar la de su producto.
+  useEffect(() => {
+    if (!open || !plantilla || !copiado || modo !== "solicitud_comercial") return;
+    const fila = resolverMaterialCotizador(
+      { material_cotizador: plantilla.material_cotizador, material: copiado.material, color_bolsa: copiado.color },
+      materialesDisponibles,
+    );
+    if (fila) setForm((actual) => actual.materialCotizadorId ? actual : { ...actual, materialCotizadorId: String(fila.id) });
+  }, [open, plantilla, copiado, modo, materialesDisponibles]);
 
   // Reiniciar estados cuando se abre el modal para crear un producto nuevo.
   useEffect(() => {
@@ -1159,35 +1213,16 @@ export default function ProductoComercialWizardModal({
     }, 450);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [open, payload, payloadKey, isReadyForFeasibility]);
-  const nombreGenerado = useMemo(() => {
-    const dimensiones = form.productType === "bolsa"
-      ? [form.widthFlat, form.micraje, form.foldLength]
-      : [form.width, form.meters, form.micraje];
-
-    const medidas = dimensiones
-      .map(dimensionComoTexto)
-      .filter(Boolean)
-      .join("X");
-
-    return [
-      form.productType === "bolsa" ? "BLS" : "BOB",
-      form.material.trim().toUpperCase(),
-      form.color.trim().toUpperCase(),
-      medidas,
-    ].filter(Boolean).join(" ");
-  }, [
-    form.productType,
-    form.material,
-    form.color,
-    form.widthFlat,
-    form.width,
-    form.micraje,
-    form.foldLength,
-    form.meters,
-  ]);
+  const nombreGenerado = nombreProducto(form);
+  const nombreCopiado = copiado && nombreProducto(copiado);
 
   if (!open) return null;
   const set = <K extends keyof Wizard>(key: K, value: Wizard[K]) => setForm(current => ({ ...current, [key]: value }));
+  const rasgos = caracteristicas(form);
+  // Lo que ya no coincide con el producto del que se partió, con su valor anterior.
+  const cambiados = base && copiado
+    ? caracteristicas(copiado).filter(({ nombre, valor }) => rasgos.some((rasgo) => rasgo.nombre === nombre && rasgo.valor !== valor))
+    : [];
   const activeCategories = categories.filter(c => c.activo);
   const categoryOptions = base && !activeCategories.some(c => c.id === base.categoria)
     ? [...activeCategories, ...categories.filter(c => c.id === base.categoria)]
@@ -1291,8 +1326,12 @@ export default function ProductoComercialWizardModal({
   const save = async () => {
     setError("");
     if (base && (cargandoDetalle || !productoDetalle)) { setError("Espera a que termine de cargar la ficha del producto."); return; }
-    if (plantilla && copiado && CAMPOS_FISICOS.every(campo => JSON.stringify(form[campo]) === JSON.stringify(copiado[campo]))) {
-      setError(`Todavía es igual a ${plantilla.codigo}: cambia la medida, el material, el espesor, el fuelle o el troquel.`);
+    // En una oferta, otra impresión también es otro pedido: cambia el precio.
+    const comparados = modo === "solicitud_comercial" ? [...CAMPOS_FISICOS, ...CAMPOS_IMPRESION] : CAMPOS_FISICOS;
+    if (plantilla && copiado && comparados.every(campo => JSON.stringify(form[campo]) === JSON.stringify(copiado[campo]))) {
+      setError(modo === "solicitud_comercial"
+        ? `Todavía es igual a ${plantilla.nombre}. Cambia algún dato o, si el cliente quiere el mismo, añádelo desde el catálogo.`
+        : `Todavía es igual a ${plantilla.codigo}: cambia la medida, el material, el espesor, el fuelle o el troquel.`);
       setStep(1);
       return;
     }
@@ -1585,7 +1624,7 @@ export default function ProductoComercialWizardModal({
       {field("Uso específico", "use", { placeholder: "Ej. Empaque general" })}
       {field("¿Qué contendrá?", "content")}
 
-      {!plantilla && <div className="sm:col-span-2 rounded-lg border border-blue-100 bg-blue-50/70 p-3"><label className={labelClass}>Usar producto homologado como referencia (no lo homologa)</label><div className="flex flex-col gap-2 sm:flex-row"><select className={inputClass} value={referenceId} onChange={e => setReferenceId(e.target.value)}><option value="">Empezar desde cero</option>{commercialProducts.map(p => <option key={p.id} value={p.id}>{p.codigo} · {p.nombre}</option>)}</select><button type="button" onClick={loadReference} disabled={!referenceId} className="shrink-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium disabled:opacity-50">Cargar referencia</button></div></div>}
+      {!plantilla && !tipoInicial && <div className="sm:col-span-2 rounded-lg border border-blue-100 bg-blue-50/70 p-3"><label className={labelClass}>Usar producto homologado como referencia (no lo homologa)</label><div className="flex flex-col gap-2 sm:flex-row"><select className={inputClass} value={referenceId} onChange={e => setReferenceId(e.target.value)}><option value="">Empezar desde cero</option>{commercialProducts.map(p => <option key={p.id} value={p.id}>{p.codigo} · {p.nombre}</option>)}</select><button type="button" onClick={loadReference} disabled={!referenceId} className="shrink-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium disabled:opacity-50">Cargar referencia</button></div></div>}
     </div>;
 
     if (step === 1) return <div className="space-y-5">{sectionTitle("Material y dimensiones", "Especificación asociada a la primera versión del producto")}
@@ -2719,7 +2758,31 @@ export default function ProductoComercialWizardModal({
   // Estructura compartida del modal: encabezado, navegación, panel de viabilidad y acciones.
   return <div className="tema-productos fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/55 p-2 sm:p-4">
     <div className="flex max-h-[96vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
-      <header className="flex items-center justify-between border-b border-slate-200 px-5 py-4"><h2 className="text-base font-bold text-slate-800 sm:text-lg">{producto ? `Editar producto · ${producto.codigo}` : plantilla ? `Producto nuevo a partir de ${plantilla.codigo}` : "Producto comercial nuevo"} · {steps[step]}</h2><button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X className="h-5 w-5" /></button></header>
+      <header className="border-b border-slate-200 px-5 py-3">
+        <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-base font-bold text-slate-800 sm:text-lg">{producto ? `Editar ${producto.nombre}` : plantilla ? `Producto a partir de ${plantilla.nombre}` : rasgos.length > 1 ? `Producto nuevo: ${nombreGenerado}` : "Producto nuevo"}</h2>
+          {base && <p className="text-xs text-slate-500">Código {base.codigo}{!producto && copiado && nombreGenerado !== nombreCopiado && <> · Quedará como <b className="font-semibold text-slate-700">{nombreGenerado}</b></>}</p>}
+        </div>
+        <button type="button" onClick={onClose} aria-label="Cerrar" className="shrink-0 rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X className="h-5 w-5" /></button>
+        </div>
+        {!base && rasgos.length === 1
+          ? <p className="mt-1 text-xs text-slate-500">Aquí verás el material, la medida y lo demás a medida que lo completes.</p>
+          : (
+            <dl aria-label="Características del producto" className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(6.25rem,1fr))] gap-2">
+              {rasgos.map(({ nombre, valor }) => {
+                const antes = cambiados.find((rasgo) => rasgo.nombre === nombre)?.valor;
+                return (
+                  <div key={nombre} className={`min-w-0 rounded-lg border px-3 py-1.5 ${antes ? "border-amber-400 bg-amber-50" : "border-slate-200 bg-slate-50"}`}>
+                    <dt className={`text-[11px] ${antes ? "text-amber-800" : "text-slate-500"}`}>{nombre}</dt>
+                    <dd className={`text-sm font-semibold leading-5 ${antes ? "text-amber-950" : "text-slate-800"}`}>{valor}</dd>
+                    {antes && <dd className="text-[11px] leading-4 text-amber-800">Antes: {antes}</dd>}
+                  </div>
+                );
+              })}
+            </dl>
+          )}
+      </header>
       <div className="flex-1 overflow-y-auto p-4 sm:p-5">
         {base && cargandoDetalle && <div className="mb-4 rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm text-blue-800" role="status">Cargando datos y relaciones actuales del producto…</div>}
         {error && (

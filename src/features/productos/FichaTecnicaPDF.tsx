@@ -10,7 +10,7 @@ import type { Producto } from "./productos.types";
 import "./productos-oscuro.css";
 
 interface FichaTecnicaPDFProps {
-  producto: Producto;
+  producto: Pick<Producto, "id" | "codigo" | "nombre">;
   categoria: string;
   onClose: () => void;
 }

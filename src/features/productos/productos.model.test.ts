@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { MaterialCotizador } from "@/features/cotizador/cotizador.types";
 
-import { opcionesColor, precioDeMargen } from "./productos.model";
+import { opcionesColor, precioDeMargen, resolverMaterialCotizador } from "./productos.model";
 import type { PrecioProducto } from "./productos.types";
 
 const fila = (nombre: string, extra: Partial<MaterialCotizador> = {}) =>
@@ -30,5 +30,14 @@ describe("precioDeMargen", () => {
     expect(precioDeMargen(precio, "Mayorista")?.margen).toBe("Mayorista");
     expect(precioDeMargen(precio, "")?.margen).toBe("Cliente final");
     expect(precioDeMargen({ ...precio, precios: [] }, "")).toBeUndefined();
+  });
+});
+
+describe("resolverMaterialCotizador", () => {
+  const conId = filas.map((item, indice) => ({ ...item, id: indice + 1 }));
+  it("usa la fila vinculada y, si falta, la única de ese color y material", () => {
+    expect(resolverMaterialCotizador({ material_cotizador: 4 }, conId)?.nombre).toBe("PP");
+    expect(resolverMaterialCotizador({ material: "PEBD", color_bolsa: "CAFE" }, conId)?.nombre).toBe("Café");
+    expect(resolverMaterialCotizador({ material: "PEAD", color_bolsa: "Rojo" }, conId)).toBeUndefined();
   });
 });

@@ -58,7 +58,7 @@ it("si no hay la medida exacta, ofrece las parecidas", async () => {
 it("muestra la foto; si falta o no carga, un dibujo, y deja subirla en el detalle", () => {
   abrir();
   expect(screen.getByRole("img", { name: /Sin foto/ })).toBeTruthy();
-  tocar(/Ver detalles/);
+  tocar(/^Detalles$/);
   expect(screen.getByRole("button", { name: "Subir foto" })).toBeTruthy();
   cleanup();
   buscar.mockReturnValue(respuesta({ productos: [{ ...producto, imagen: "/media/a.jpg" }] }));

@@ -189,6 +189,16 @@ export interface Producto {
 }
 
 /** Respuesta real de crear-comercial: ficha de producto con sus versiones técnicas. */
+/** Producto existente del que se copia la ficha para crear otro. */
+export interface ProductoBase {
+  id: number;
+  codigo: string;
+  nombre: string;
+  categoria?: number;
+  subcategoria?: Producto["subcategoria"];
+  material_cotizador?: number | null;
+}
+
 export interface ProductoComercialCreado extends Producto {
   versiones: Array<{ id: number; numero_version: number }>;
 }

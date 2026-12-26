@@ -23,6 +23,10 @@ export const CAPAS = [
   { value: "tricapa", label: "Tricapa" },
 ];
 
+const MATERIALES: Record<string, string> = { PEBD: "Baja (PEBD)", PEAD: "Alta (PEAD)", OTRO: "Otro" };
+/** Como lo nombra el vendedor. */
+export const nombreMaterial = (valor: string) => MATERIALES[valor.toUpperCase()] ?? valor;
+
 const clave = (texto: string) => texto.normalize("NFD").replace(/\p{M}/gu, "").trim().toLowerCase();
 
 /**
@@ -97,4 +101,29 @@ export async function fotoComoJpeg(url: string): Promise<string> {
   contexto.fillRect(0, 0, lienzo.width, lienzo.height);
   contexto.drawImage(imagen, 0, 0);
   return lienzo.toDataURL("image/jpeg", 0.9);
+}
+
+/** Fila del Cotizador con la que se calcula el precio de un producto. */
+export function resolverMaterialCotizador(
+  especificacion: Record<string, unknown> | undefined,
+  materiales: MaterialCotizador[],
+): MaterialCotizador | undefined {
+  const materialId = Number(especificacion?.material_cotizador ?? 0);
+  const vinculado = materiales.find((item) => item.id === materialId && item.activo);
+  if (vinculado) return vinculado;
+
+  // Algunas versiones históricas no tienen material_cotizador_id. En ese caso
+  // se usa el material de color solo si color y tipo de polímero coinciden de
+  // forma exacta y el resultado es único; nunca se elige una tarifa ambigua.
+  const color = clave(String(especificacion?.color_bolsa ?? ""));
+  const tipoMaterial = clave(String(especificacion?.material ?? ""));
+  if (!color) return undefined;
+
+  const coincidencias = materiales.filter((item) =>
+    item.activo &&
+    item.categoria === "COLOR" &&
+    clave(item.nombre) === color &&
+    (!tipoMaterial || clave(item.tipo_material ?? "") === tipoMaterial),
+  );
+  return coincidencias.length === 1 ? coincidencias[0] : undefined;
 }
