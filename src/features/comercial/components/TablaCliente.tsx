@@ -8,6 +8,8 @@ interface Props<T> {
   items: T[];
   /** Las celdas `<td>` de cada fila. */
   fila: (item: T) => ReactNode;
+  /** Tocar cualquier parte de la fila, salvo sus botones y enlaces. */
+  onFila?: (item: T) => void;
   /** Texto en el que busca la tabla cuando ya tiene toda la lista. */
   textoBusqueda?: (item: T) => string;
   placeholder: string;
@@ -26,7 +28,7 @@ interface Props<T> {
 const normalizar = (texto: string) => texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 /** Tabla con buscador y páginas: listas de la ficha del cliente y Mi agenda. */
-export default function TablaCliente<T extends { id: number | string }>({ columnas, items, fila, textoBusqueda, placeholder, porPagina = 10, cargando = false, vacio, filtros, grupo, sinResultados = "No hay resultados para esta búsqueda.", servidor }: Props<T>) {
+export default function TablaCliente<T extends { id: number | string }>({ columnas, items, fila, onFila, textoBusqueda, placeholder, porPagina = 10, cargando = false, vacio, filtros, grupo, sinResultados = "No hay resultados para esta búsqueda.", servidor }: Props<T>) {
   const [busquedaLocal, setBusquedaLocal] = useState("");
   const [paginaLocal, setPaginaLocal] = useState(1);
   const [grupoVisto, setGrupoVisto] = useState(grupo);
@@ -60,7 +62,7 @@ export default function TablaCliente<T extends { id: number | string }>({ column
           {filtros}
         </div>
       )}
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className="w-full text-left text-sm text-foreground">
           <thead className="bg-muted/50 text-xs text-muted-foreground">
             <tr>{columnas.map((columna) => <th key={columna} scope="col" className="whitespace-nowrap px-4 py-2.5 font-medium">{columna || <span className="sr-only">Acciones</span>}</th>)}</tr>
@@ -68,7 +70,15 @@ export default function TablaCliente<T extends { id: number | string }>({ column
           <tbody className="divide-y divide-border">
             {cargando || visibles.length === 0
               ? <tr><td colSpan={columnas.length} className="px-4 py-10 text-center text-muted-foreground">{cargando ? "Cargando…" : sinResultados}</td></tr>
-              : visibles.map((item) => <tr key={item.id} className="transition-colors hover:bg-secondary/40">{fila(item)}</tr>)}
+              : visibles.map((item) => (
+                <tr
+                  key={item.id}
+                  onClick={onFila && ((event) => { if (event.currentTarget.contains(event.target as Node) && !(event.target as HTMLElement).closest("button, a, [role=dialog]")) onFila(item); })}
+                  className={`transition-colors hover:bg-secondary/40 ${onFila ? "cursor-pointer" : ""}`}
+                >
+                  {fila(item)}
+                </tr>
+              ))}
           </tbody>
         </table>
       </div>
