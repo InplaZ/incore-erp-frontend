@@ -132,6 +132,8 @@ export interface CuentaComercial {
   codigo_cliente: number | null;
   documento_identidad: DocumentoIdentidad | null;
   numero_documento: string;
+  /** Solo para CI; puede estar vacío. */
+  complemento_documento?: string;
 
   telefono: string;
   correo: string;
@@ -173,6 +175,7 @@ export interface CuentaComercialCreate {
 
   documento_identidad?: DocumentoIdentidad | null;
   numero_documento?: string | null;
+  complemento_documento?: string;
 
   telefono?: string;
   correo?: string;

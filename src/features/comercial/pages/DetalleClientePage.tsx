@@ -56,6 +56,8 @@ import {
   getPedidoEstadoLabel,
   getSolicitudEstadoLabel,
 } from "../utils/comercial.formatters";
+import { CampoCorreo, CampoTelefono } from "@/features/comercial/components/CamposContacto";
+import { primerError, textoDocumento } from "../utils/datosContacto";
 import FichaGeneralEditable from "@/features/comercial/components/FichaGeneralEditable";
 import UbicacionesComercialesSection from "@/features/comercial/components/UbicacionesComercialesSection";
 import DocumentacionCuentaSection from "@/features/comercial/components/DocumentacionCuentaSection";
@@ -334,7 +336,7 @@ function DetallesCliente() {
               <p className="mt-1 text-sm text-muted-foreground">
                 {[
                   cliente.razon_social !== nombre && cliente.razon_social,
-                  cliente.numero_documento && `${cliente.documento_identidad?.toUpperCase() ?? ""} ${cliente.numero_documento}`.trim(),
+                  textoDocumento(cliente),
                   cliente.codigo_cliente && `Código ${cliente.codigo_cliente}`,
                 ].filter(Boolean).join(" · ") || "Sin documento registrado"}
               </p>
@@ -645,6 +647,7 @@ function ContactosComercialesSection({
     campo: keyof ContactoFormState,
     valor: string | boolean,
   ) => {
+    setErrorFormulario("");
     setFormulario((actual) => ({ ...actual, [campo]: valor }));
   };
 
@@ -654,6 +657,15 @@ function ContactosComercialesSection({
 
     if (!formulario.nombres.trim()) {
       setErrorFormulario("Ingresa el nombre del contacto.");
+      return;
+    }
+
+    const errorDatos = primerError(
+      { telefono: formulario.telefono, correo: formulario.correo },
+      contactoEditar ?? undefined,
+    );
+    if (errorDatos) {
+      setErrorFormulario(errorDatos);
       return;
     }
 
@@ -689,7 +701,9 @@ function ContactosComercialesSection({
     } catch (err) {
       console.error("Error al guardar el contacto comercial:", err);
       setErrorFormulario(
-        "No se pudo guardar el contacto. Verifica los datos e inténtalo nuevamente.",
+        err instanceof Error && err.message
+          ? err.message
+          : "No se pudo guardar el contacto. Verifica los datos e inténtalo nuevamente.",
       );
     }
   };
@@ -857,6 +871,14 @@ function ContactosComercialesSection({
             </div>
 
             <form onSubmit={guardarContacto} className="space-y-5 p-6">
+              {errorFormulario && (
+                <div className="sticky top-0 z-10 -mx-6 bg-card px-6 py-2">
+                  <p role="alert" className="rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+                    {errorFormulario}
+                  </p>
+                </div>
+              )}
+
               <div className="rounded-xl border border-border bg-secondary/20 p-4">
                 <p className="mb-4 text-sm font-semibold text-foreground">Información de la persona</p>
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -886,17 +908,21 @@ function ContactosComercialesSection({
                     value={formulario.area}
                     onChange={(value) => cambiarCampo("area", value)}
                   />
-                  <CampoContacto
-                    label="Teléfono"
+                  <CampoTelefono
+                    etiqueta="Teléfono"
+                    original={contactoEditar?.telefono}
                     value={formulario.telefono}
                     onChange={(value) => cambiarCampo("telefono", value)}
-                    inputType="tel"
+                    claseEtiqueta={etiquetaContacto}
+                    claseControl={controlContacto}
                   />
-                  <CampoContacto
-                    label="Correo electrónico"
+                  <CampoCorreo
+                    etiqueta="Correo electrónico"
+                    original={contactoEditar?.correo}
                     value={formulario.correo}
                     onChange={(value) => cambiarCampo("correo", value)}
-                    inputType="email"
+                    claseEtiqueta={etiquetaContacto}
+                    claseControl={controlContacto}
                   />
                   <CampoContacto
                     label="Dirección"
@@ -923,12 +949,6 @@ function ContactosComercialesSection({
                   Persona activa
                 </label>
               </div>
-
-              {errorFormulario && (
-                <p role="alert" className="rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2 text-sm text-destructive">
-                  {errorFormulario}
-                </p>
-              )}
 
               <div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:justify-end">
                 <button
@@ -993,30 +1013,31 @@ function ContactosComercialesSection({
   );
 }
 
+const etiquetaContacto = "mb-1.5 block text-sm font-medium text-foreground";
+const controlContacto = "w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20";
+
 function CampoContacto({
   label,
   value,
   onChange,
   required = false,
-  inputType = "text",
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   required?: boolean;
-  inputType?: string;
 }) {
   return (
     <label className="block min-w-0">
-      <span className="mb-1.5 block text-sm font-medium text-foreground">
+      <span className={etiquetaContacto}>
         {label}
       </span>
       <input
-        type={inputType}
+        type="text"
         value={value}
         onChange={(event) => onChange(event.target.value)}
         required={required}
-        className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
+        className={controlContacto}
       />
     </label>
   );

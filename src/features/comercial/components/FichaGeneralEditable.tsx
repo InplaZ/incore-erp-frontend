@@ -3,6 +3,8 @@ import { Building2, CalendarDays, Check, LoaderCircle, Save } from "lucide-react
 import { useUpdateCuentaComercial } from "../comercial.hooks";
 import { useEjecutivosComerciales } from "../comercial.hooks";
 import type { CuentaComercial, CuentaComercialUpdate } from "../comercial.types";
+import { CampoComplemento, CampoCorreo, CampoDocumento, CampoTelefono } from "./CamposContacto";
+import { primerError } from "../utils/datosContacto";
 import Toast from "@/components/ui/Toast";
 import { getClientName } from "../utils/comercial.formatters";
 const control = "mt-1.5 w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15";
@@ -12,6 +14,7 @@ function datosIniciales(cuenta: CuentaComercial): CuentaComercialUpdate {
   return {
     documento_identidad: cuenta.documento_identidad,
     numero_documento: cuenta.numero_documento,
+    complemento_documento: cuenta.complemento_documento ?? "",
     nombre_comercial: cuenta.nombre_comercial,
     razon_social: cuenta.razon_social,
     alias: cuenta.alias,
@@ -56,6 +59,12 @@ export default function FichaGeneralEditable({ cuenta }: { cuenta: CuentaComerci
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
+    const errorDatos = primerError(form, cuenta);
+    if (errorDatos) {
+      setError(errorDatos);
+      return;
+    }
+
     try {
       await update.mutateAsync({ id: cuenta.id, data: form });
 
@@ -93,8 +102,14 @@ export default function FichaGeneralEditable({ cuenta }: { cuenta: CuentaComerci
       <form onSubmit={submit}>
         <fieldset disabled={!cuenta.puede_editar} className="grid gap-x-4 gap-y-4 p-5 disabled:opacity-80 sm:grid-cols-2 lg:grid-cols-3 sm:p-6">
           <label className={label}>Tipo de persona<input className={`${control} cursor-not-allowed`} value={cuenta.tipo_persona === "juridica" ? "Persona jurídica" : "Persona natural"} readOnly /></label>
-          <label className={label}>Tipo de documento<select className={control} value={form.documento_identidad ?? ""} onChange={e => set("documento_identidad", (e.target.value || null) as CuentaComercialUpdate["documento_identidad"])}><option value="">Sin documento</option><option value="nit">NIT</option><option value="ci">CI</option></select></label>
-          <label className={label}>Número de documento<input className={control} maxLength={10} value={form.numero_documento ?? ""} onChange={e => set("numero_documento", e.target.value)} /></label>
+          <label className={label}>Tipo de documento<select className={control} value={form.documento_identidad ?? ""} onChange={e => {
+            set("documento_identidad", (e.target.value || null) as CuentaComercialUpdate["documento_identidad"]);
+            if (e.target.value !== "ci") set("complemento_documento", "");
+          }}><option value="">Sin documento</option><option value="nit">NIT</option><option value="ci">CI</option><option value="ruce">RUCE</option><option value="otro">OTRO</option></select></label>
+          <div className="flex items-start gap-3">
+            <div className="min-w-0 flex-1"><CampoDocumento etiqueta="Número de documento" original={cuenta.numero_documento} value={form.numero_documento ?? ""} onChange={valor => set("numero_documento", valor)} claseEtiqueta={label} claseControl={control} /></div>
+            {form.documento_identidad === "ci" && <div className="w-28 shrink-0"><CampoComplemento value={form.complemento_documento ?? ""} onChange={valor => set("complemento_documento", valor)} claseEtiqueta={label} claseControl={control} /></div>}
+          </div>
           {cuenta.tipo_persona === "natural" && <>
             <label className={label}>Nombres<input required className={control} maxLength={150} value={form.nombres ?? ""} onChange={e => set("nombres", e.target.value)} /></label>
             <label className={label}>Apellido paterno<input className={control} maxLength={100} value={form.apellido_paterno ?? ""} onChange={e => set("apellido_paterno", e.target.value)} /></label>
@@ -141,8 +156,8 @@ export default function FichaGeneralEditable({ cuenta }: { cuenta: CuentaComerci
               Clasificación comercial de la cuenta.
             </span>
           </label>
-          <label className={label}>Teléfono general<input className={control} maxLength={30} type="tel" value={form.telefono ?? ""} onChange={e => set("telefono", e.target.value)} /></label>
-          <label className={label}>Correo general<input className={control} type="email" value={form.correo ?? ""} onChange={e => set("correo", e.target.value)} /></label>
+          <CampoTelefono etiqueta="Teléfono general" original={cuenta.telefono} value={form.telefono ?? ""} onChange={valor => set("telefono", valor)} claseEtiqueta={label} claseControl={control} />
+          <CampoCorreo etiqueta="Correo general" original={cuenta.correo} value={form.correo ?? ""} onChange={valor => set("correo", valor)} claseEtiqueta={label} claseControl={control} />
           <label className={`${label} lg:col-span-2`}>Dirección general<input className={control} maxLength={300} value={form.direccion ?? ""} onChange={e => set("direccion", e.target.value)} /></label>
           <label className={label}>
             Ejecutivo comercial

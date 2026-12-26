@@ -35,6 +35,7 @@ import RegistrarEnvioComercialModal, { type MedioEnvioComercial } from "../compo
 import PdfPreviewModal from "@/features/productos/PDFPreViewModal";
 import Toast from "@/components/ui/Toast";
 import { useRevisionTecnicaCotizacion } from "@/features/produccion/revision-tecnica.hooks";
+import { textoDocumento } from "../utils/datosContacto";
 
 function obtenerNumeroOfertaVisible(numero: string) {
     const coincidencia = numero.match(/^COT-\d{8}-(\d+)(-\d+)?$/i);
@@ -1320,7 +1321,7 @@ export default function RequerimientoDetallePage() {
                         <InfoItem
                             label="Documento"
                             value={
-                                cuentaComercial?.numero_documento ||
+                                textoDocumento(cuentaComercial, false) ||
                                 cuentaComercial?.documento_identidad
                             }
                         />

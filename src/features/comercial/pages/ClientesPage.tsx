@@ -35,6 +35,7 @@ import {
 import type { CuentaComercial, EtapaCRM } from "../comercial.types";
 import NuevaCuentaComercialWizard from "../components/NuevaCuentaComercialWizard";
 import { getClientName, getInitials } from "../utils/comercial.formatters";
+import { textoDocumento } from "../utils/datosContacto";
 
 const POR_PAGINA = 50;
 const NOMBRE_VISTA: Record<VistaClientes, string> = {
@@ -324,9 +325,7 @@ function FilaCliente({ cliente, esMio, filtros, onCambiarEstado }: {
   onCambiarEstado: () => void;
 }) {
   const nombre = getClientName(cliente);
-  const documento = cliente.numero_documento
-    ? `${cliente.documento_identidad?.toUpperCase() ?? ""} ${cliente.numero_documento}`.trim()
-    : "";
+  const documento = textoDocumento(cliente);
   const alias = cliente.alias && cliente.alias.toLowerCase() !== nombre.toLowerCase() ? cliente.alias : "";
   const persona = cliente.contacto_principal;
   const nombrePersona = persona ? [persona.nombres, persona.apellido_paterno].filter(Boolean).join(" ") : "";

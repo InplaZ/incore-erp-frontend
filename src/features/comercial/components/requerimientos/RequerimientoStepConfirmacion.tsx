@@ -16,6 +16,7 @@ import {
 
 import type { CuentaComercial } from "../../comercial.types";
 import type { ProductType } from "./RequerimientoStepProducto";
+import { textoDocumento } from "../../utils/datosContacto";
 
 interface RequerimientoStepConfirmacionProps {
   cuentaSeleccionada?: CuentaComercial;
@@ -291,7 +292,7 @@ export default function RequerimientoStepConfirmacion({
 
             <InfoItem
               label="Documento"
-              value={cuentaSeleccionada?.numero_documento}
+              value={textoDocumento(cuentaSeleccionada, false)}
             />
 
             <InfoItem
