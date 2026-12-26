@@ -57,6 +57,7 @@ export function SidebarNavigationLink({
       )}
 
       {!context.collapsed && <span className="truncate">{item.label}</span>}
+      {!context.collapsed && item.badge && <span className="ml-auto shrink-0">{item.badge}</span>}
     </NavLink>
   );
 }

@@ -20,6 +20,7 @@ import type {
 type AccionCotizacion = "ninguna" | "negociar" | "enviar" | "aceptar" | "rechazar" | "cerrar";
 
 import { diasCreditoDeFormaPago } from "../utils/entrega";
+import { textoDocumento } from "../utils/datosContacto";
 
 interface RegistrarComunicacionModalProps {
   open: boolean;
@@ -94,7 +95,7 @@ export default function RegistrarComunicacionModal({
 
   const [contenido, setContenido] = useState("");
   const [motivoRechazo, setMotivoRechazo] =
-    useState<MotivoRechazoCotizacion>("precio");
+    useState<MotivoRechazoCotizacion | "">("");
   const [observacionRechazo, setObservacionRechazo] = useState("");
   const [archivoEvidencia, setArchivoEvidencia] = useState<File | null>(null);
   const [errorEnvio, setErrorEnvio] = useState("");
@@ -112,7 +113,7 @@ export default function RegistrarComunicacionModal({
   const [observacionesAceptacion, setObservacionesAceptacion] = useState("");
   const [confirmarAceptacion, setConfirmarAceptacion] = useState(false);
 
-  // Cuando el modal se abre desde "Cerrar oportunidad", la acción
+  // Cuando el modal se abre desde la oferta, la acción
   // ya viene definida y no es necesario mostrar el selector de acciones.
   const esPanelCierreInicial = accionInicial === "cerrar" || accionInicial === "rechazar";
   const esCierre = accionCotizacion === "cerrar";
@@ -137,7 +138,7 @@ export default function RegistrarComunicacionModal({
     setAccionCotizacion(accionInicial);
     setArchivoEvidencia(null);
     setErrorEnvio("");
-    setMotivoRechazo("precio");
+    setMotivoRechazo("");
     setObservacionRechazo("");
     setConfirmarAceptacion(false);
     setDetalleAceptacion("");
@@ -205,7 +206,7 @@ export default function RegistrarComunicacionModal({
         asunto: asunto.trim() || null,
         contenido: contenidoRegistro,
         cotizacion_version_id: cotizacionVersionInicial ?? null,
-        ...(esRechazo ? { motivo_rechazo: motivoRechazo } : {}),
+        ...(esRechazo && motivoRechazo ? { motivo_rechazo: motivoRechazo } : {}),
         actividad_comercial_id: actividadComercialInicial ?? null,
         evidencia: archivoEvidencia,
         ...(esAceptacion ? {
@@ -235,7 +236,7 @@ export default function RegistrarComunicacionModal({
       setDireccion("saliente");
       setAsunto("");
       setContenido("");
-      setMotivoRechazo("precio");
+      setMotivoRechazo("");
       setObservacionRechazo("");
       setAccionCotizacion("ninguna");
       setArchivoEvidencia(null);
@@ -277,9 +278,9 @@ export default function RegistrarComunicacionModal({
               {accionCotizacion === "aceptar"
                 ? "Aceptación respaldada → Generar pedido"
                 : esRechazo
-                  ? "Cerrar cotización"
+                  ? "Registrar rechazo del cliente"
                   : esCierre
-                    ? "Cerrar oportunidad"
+                    ? "Cerrar oferta"
                     : "Registrar comunicación"}
             </h2>
 
@@ -289,7 +290,7 @@ export default function RegistrarComunicacionModal({
                 : esRechazo
                   ? "Registra el motivo por el que el cliente no acepta la cotización."
                   : esCierre
-                    ? "Registra el motivo por el que se cierra la oportunidad."
+                    ? "Úsalo cuando la oferta ya no continúa, pero el cliente no la rechazó."
                     : "Registra una interacción con el cliente."}
             </p>
           </div>
@@ -531,8 +532,8 @@ export default function RegistrarComunicacionModal({
                 <option value="aceptar">
                   Registrar aceptación del cliente
                 </option>
-                <option value="rechazar">Rechazar oferta</option>
-                <option value="cerrar">Cerrar oportunidad</option>
+                <option value="rechazar">Registrar rechazo del cliente</option>
+                <option value="cerrar">Cerrar oferta</option>
               </select>
 
               <p className="text-xs text-muted-foreground">
@@ -554,6 +555,7 @@ export default function RegistrarComunicacionModal({
                   className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-1 focus:ring-primary/20"
                   required
                 >
+                  <option value="" disabled>Selecciona un motivo</option>
                   <option value="precio">Precio</option>
                   <option value="competencia">Competencia</option>
                   <option value="plazo">Plazo</option>
@@ -594,7 +596,7 @@ export default function RegistrarComunicacionModal({
                   placeholder="Sin documento registrado"
                   className="w-full rounded-lg border border-slate-200 bg-slate-100 px-3 py-2.5 text-sm font-normal text-slate-500 cursor-default outline-none"
                 />
-                <label className="space-y-1 text-xs font-semibold text-muted-foreground">N.º documento cliente<input readOnly value={cuentaCliente?.numero_documento ?? ""} placeholder="Sin documento registrado en la cuenta" className="w-full rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-sm font-normal text-foreground" /></label>
+                <label className="space-y-1 text-xs font-semibold text-muted-foreground">N.º documento cliente<input readOnly value={textoDocumento(cuentaCliente, false)} placeholder="Sin documento registrado en la cuenta" className="w-full rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-sm font-normal text-foreground" /></label>
                 <label className="space-y-1 text-xs font-semibold text-muted-foreground">Código ERP (obligatorio)<input required value={codigoErp} onChange={e => setCodigoErp(e.target.value)} className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-normal text-foreground" /></label>
                 <label className="space-y-1 text-xs font-semibold text-muted-foreground">Evidencia de aceptación<select value={tipoEvidencia} onChange={e => setTipoEvidencia(e.target.value as TipoEvidenciaAceptacion)} className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-normal text-foreground">{[["deposito", "Depósito"], ["contrato", "Contrato"], ["licitacion", "Licitación"], ["orden_compra", "Orden de compra"], ["email", "Correo"], ["whatsapp", "WhatsApp"], ["otro", "Otro"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
                 <label className="space-y-1 text-xs font-semibold text-muted-foreground">Anticipo recibido ({monedaCotizacion})<input type="number" min="0" step="0.01" value={anticipo} onChange={e => setAnticipo(e.target.value)} className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-normal text-foreground" /></label>
@@ -701,7 +703,7 @@ export default function RegistrarComunicacionModal({
                   : esRechazo
                     ? "Registrar rechazo"
                     : esCierre
-                      ? "Cerrar oportunidad"
+                      ? "Cerrar oferta"
                       : esNegociacion
                         ? "Registrar respuesta de negociación"
                         : "Registrar comunicación"}

@@ -1,15 +1,20 @@
 import {
   CalendarClock,
-  CalendarDays,
-  CheckCircle2,
   FileText,
+  Mail,
+  MapPin,
+  MessageCircle,
   Phone,
+  ShoppingCart,
+  UserRound,
+  Users,
   type LucideIcon,
 } from "lucide-react";
 
 import type {
   ActividadComercial,
   CuentaComercial,
+  EventoLineaTiempo,
   Pedido,
   SolicitudComercial,
 } from "../comercial.types";
@@ -116,17 +121,20 @@ export function getActividadIcon(
     case "llamada":
       return Phone;
 
-    case "reunion":
-      return CalendarDays;
+    case "whatsapp":
+      return MessageCircle;
 
-    case "cotizacion":
-      return FileText;
+    case "correo":
+      return Mail;
+
+    case "reunion":
+      return Users;
+
+    case "visita":
+      return MapPin;
 
     case "seguimiento":
       return CalendarClock;
-
-    case "confirmacion":
-      return CheckCircle2;
 
     default:
       return CalendarClock;
@@ -140,17 +148,20 @@ export function getActividadTipoLabel(
     case "llamada":
       return "Llamada";
 
+    case "whatsapp":
+      return "WhatsApp";
+
+    case "correo":
+      return "Correo";
+
     case "reunion":
       return "Reunión";
 
-    case "cotizacion":
-      return "Cotización";
+    case "visita":
+      return "Visita";
 
     case "seguimiento":
       return "Seguimiento";
-
-    case "confirmacion":
-      return "Confirmación";
 
     default:
       return tipo;
@@ -327,3 +338,11 @@ export function formatNumber(
     maximumFractionDigits: 2,
   }).format(number);
 }
+
+/** Cómo se muestra cada tipo de hecho del historial. */
+export const CATEGORIAS: Record<EventoLineaTiempo["categoria"], { nombre: string; icono: LucideIcon; color: string }> = {
+  actividad: { nombre: "Actividades", icono: CalendarClock, color: "bg-primary/15 text-primary" },
+  oferta: { nombre: "Ofertas", icono: FileText, color: "bg-sky-500/15 text-sky-600" },
+  pedido: { nombre: "Pedidos", icono: ShoppingCart, color: "bg-emerald-500/15 text-emerald-600" },
+  ficha: { nombre: "Datos del cliente", icono: UserRound, color: "bg-amber-500/15 text-amber-600" },
+};

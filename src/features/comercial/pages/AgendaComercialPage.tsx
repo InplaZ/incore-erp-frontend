@@ -1,601 +1,381 @@
-import {
-  ArrowRight,
-  BoxesIcon,
-  CalendarDays,
-  CircleAlert,
-  ClipboardList,
-  MoreHorizontal,
-  NotepadText,
-  Phone,
-  Sparkles,
-  Truck,
-  UsersRound,
-} from "lucide-react";
+/**
+ * Mi agenda: una fila por oferta, con la conversación con el cliente.
+ *
+ * Lo que se registra en la oferta (envíos, cambios, aceptación, rechazo) llega
+ * solo; aquí únicamente se anotan los contactos. Lo que aún no tiene oferta
+ * aparece como actividad. Los filtros quedan en la dirección de la página para
+ * no perderlos al volver de una oferta.
+ */
 
-import { useMemo, useState } from "react";
-import NuevaActividadModal from "@/features/comercial/components/actividades/NuevaActividadModal";
-import {
-  useActividadesComerciales,
-  useCuentasComerciales,
-  useDeleteActividadComercial,
-  useSolicitudComercial,
-} from "@/features/comercial/comercial.hooks";
+import { useMemo, useState, type ReactNode } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { CalendarClock, MessageCircle, MessagesSquare, Phone, PhoneCall, Plus } from "lucide-react";
 
-import ConfirmDialog from "../../../components/feedback/ConfirmDialog";
+import Toast from "@/components/ui/Toast";
 
-import type {
-  TipoActividad,
-  EstadoActividad,
-  ActividadComercial,
-} from "@/features/comercial/comercial.types";
+import { useAgenda, type ItemAgenda } from "../agenda.hooks";
+import { diaCorto, diasEntre, horaDe, nombreDelDia, ordenarPorFecha, type GrupoAgenda } from "../agenda.model";
+import { contactoParaLlamar } from "../clientes.model";
+import type { ActividadComercial, CuentaComercial, OfertaNegociacion } from "../comercial.types";
+import ActividadMenu from "../components/actividades/ActividadMenu";
+import AvisoCancelada from "../components/actividades/AvisoCancelada";
+import NuevaActividadModal from "../components/actividades/NuevaActividadModal";
+import ContactoModal from "../components/negociacion/ContactoModal";
+import DetalleSeguimientoModal from "../components/negociacion/DetalleSeguimientoModal";
+import MotivoCierre from "../components/ofertas/MotivoCierre";
+import TablaCliente from "../components/TablaCliente";
+import { dinero, resumenDe, tareaDe, urgente } from "../negociacion.model";
+import { getActividadIcon, getActividadTipoLabel, getClientName } from "../utils/comercial.formatters";
+import { enlaceWhatsApp } from "../utils/datosContacto";
 
-import ActividadMenu from "@/features/comercial/components/actividades/ActividadMenu";
-import RegistrarComunicacionModal from "@/features/comercial/components/RegistrarComunicacionModal";
+const POR_PAGINA = 10;
+const VISTAS: { valor: "hoy" | "proximas" | "terminadas"; nombre: string; ayuda: string; vacio: string; grupos: GrupoAgenda[] }[] = [
+  { valor: "hoy", nombre: "Para hoy", ayuda: "Lo atrasado y lo de hoy", vacio: "No tienes nada para hoy. ¡Buen trabajo!", grupos: ["atrasadas", "hoy"] },
+  { valor: "proximas", nombre: "Próximas", ayuda: "Desde mañana, y lo que revisa Producción", vacio: "No hay contactos próximos.", grupos: ["proximas"] },
+  { valor: "terminadas", nombre: "Terminadas", ayuda: "Aceptadas, rechazadas, cerradas y canceladas", vacio: "Todavía no hay nada terminado.", grupos: ["completadas", "canceladas"] },
+];
+const TERMINADAS = new Set<GrupoAgenda>(["completadas", "canceladas"]);
 
-import { useNavigate } from "react-router-dom";
-import { useAuthStore } from "@/app/store/auth.store";
-import { getClientName } from "../utils/comercial.formatters";
-
-
-//FUNCINES
-function getActivityEstadoLabel(estado: EstadoActividad) {
-  const labels: Record<EstadoActividad, string> = {
-    pendiente: "Pendiente",
-    en_proceso: "En proceso",
-    completada: "Completada",
-    cancelada: "Cancelada",
-  };
-
-  return labels[estado];
-}
-
-function getActivityIcon(tipo: TipoActividad) {
-  const icons: Partial<Record<TipoActividad, typeof Phone>> = {
-    llamada: Phone,
-    whatsapp: Phone,
-    correo: Phone,
-    reunion: UsersRound,
-    visita: Truck,
-  };
-
-  return icons[tipo] ?? Phone;
-}
-
-function formatActivityTime(date: string) {
-  return new Date(date).toLocaleTimeString("es-BO", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
-}
-function formatCurrentDate() {
-  return new Intl.DateTimeFormat("es-BO", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  }).format(new Date());
-}
-
-function formatAgendaDate() {
-  return new Intl.DateTimeFormat("es-BO", {
-    day: "numeric",
-    month: "long",
-  }).format(new Date());
-}
-
-type AgendaTab = "hoy" | "proximos" | "vencidas" | "completadas";
+type Ventana = { tipo: "contacto"; item: ItemAgenda } | { tipo: "editar" | "cancelada"; actividad: ActividadComercial };
 
 export default function AgendaComercialPage() {
+  const [params, setParams] = useSearchParams();
+  const [creando, setCreando] = useState(false);
+  const [ventana, setVentana] = useState<Ventana | null>(null);
+  const [aviso, setAviso] = useState<{ title: string; description?: string } | null>(null);
+  const [pagina, setPagina] = useState(1);
 
-  const navigate = useNavigate();
-  const user = useAuthStore((state) => state.user);
-  //Contenido
-  const [showNuevaActividad, setShowNuevaActividad] = useState(false);
-  //EDITAR
-  const [actividadEditar, setActividadEditar] = useState<ActividadComercial | null>(null);
+  const { items: todas, ahora, pendientesDe, cargando, error, recargar } = useAgenda();
+  const busqueda = params.get("buscar") ?? "";
+  const abierta = params.get("abierta");
 
-  //Eliminar
-  const [actividadEliminar, setActividadEliminar] = useState<ActividadComercial | null>(null);
-  const [activeTab, setActiveTab] = useState<AgendaTab>("hoy");
-  const {
-    data: actividades = [],
-    isLoading: loadingActividades,
-    isError: errorActividades,
-  } = useActividadesComerciales();
+  const tieneMias = todas.some((item) => item.mia);
+  const soloMias = tieneMias && params.get("vista") !== "todas";
+  const visibles = useMemo(() => (soloMias ? todas.filter((item) => item.mia) : todas), [todas, soloMias]);
+  // «Para hoy» es donde se trabaja: siempre se abre ahí. Acepta los nombres anteriores de los grupos.
+  const elegida = params.get("ver");
+  const vista = VISTAS.find((item) => item.valor === elegida || item.grupos.some((grupo) => grupo === elegida)) ?? VISTAS[0];
+  const total = (grupos: GrupoAgenda[]) => visibles.filter((item) => grupos.includes(item.grupo)).length;
+  const atrasadas = cargando ? 0 : total(["atrasadas"]);
 
-  const {
-    data: clientes = [],
-    isLoading: loadingClientes,
-  } = useCuentasComerciales();
+  const buscando = busqueda.trim() !== "";
+  // Al buscar se mira en todos los grupos: no hace falta saber en cuál está.
+  const filtradas = useMemo(() => {
+    const normalizar = (texto: string) => texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const palabras = normalizar(busqueda).split(/\s+/).filter(Boolean);
+    return ordenarPorFecha(visibles.filter((item) => {
+      if (palabras.length === 0) return vista.grupos.includes(item.grupo);
+      const texto = normalizar(item.texto);
+      return palabras.every((palabra) => texto.includes(palabra));
+    }));
+  }, [visibles, vista, busqueda]);
+  const terminadas = !buscando && vista.valor === "terminadas";
+  const verEjecutivo = !soloMias;
 
-  //Eliminar
-  const deleteActividad = useDeleteActividadComercial();
+  const itemAbierto = todas.find((item) => item.oferta && String(item.oferta.id) === abierta);
 
-  const actividadesConCliente = useMemo(() => {
-    return actividades.map((actividad) => {
-      const cliente = clientes.find(
-        (item) => item.id === actividad.cuenta_comercial,
-      );
-
-      return {
-        ...actividad,
-        clienteNombre: cliente
-          ? getClientName(cliente)
-          : "Cliente no encontrado",
-      };
-    });
-  }, [actividades, clientes]);
-
-  const ahora = new Date();
-
-  const actividadesHoy = useMemo(() => {
-    return actividadesConCliente.filter((actividad) => {
-      const fecha = new Date(actividad.fecha_programada);
-
-      return (
-        fecha.getFullYear() === ahora.getFullYear() &&
-        fecha.getMonth() === ahora.getMonth() &&
-        fecha.getDate() === ahora.getDate() &&
-        actividad.estado !== "completada" &&
-        actividad.estado !== "cancelada"
-      );
-    });
-  }, [actividadesConCliente]);
-
-  const actividadesProximas = useMemo(() => {
-    const hoy = new Date();
-
-    hoy.setHours(0, 0, 0, 0);
-
-    return actividadesConCliente.filter((actividad) => {
-      const fecha = new Date(actividad.fecha_programada);
-
-      fecha.setHours(0, 0, 0, 0);
-
-      return (
-        fecha > hoy &&
-        actividad.estado !== "completada"
-      );
-    });
-  }, [actividadesConCliente]);
-
-  const actividadesCompletadas = useMemo(() => {
-    return actividadesConCliente.filter(
-      (actividad) => actividad.estado === "completada",
-    );
-  }, [actividadesConCliente]);
-
-  /**
- * ACTIVIDADES VENCIDAS
- */
-  const actividadesVencidas = useMemo(() => {
-    const hoy = new Date();
-
-    hoy.setHours(0, 0, 0, 0);
-
-    return actividadesConCliente.filter((actividad) => {
-      const fecha = new Date(actividad.fecha_programada);
-
-      fecha.setHours(0, 0, 0, 0);
-
-      return (
-        fecha < hoy &&
-        actividad.estado !== "completada" &&
-        actividad.estado !== "cancelada"
-      );
-    });
-  }, [actividadesConCliente]);
-
-  /**
-   * Actividades mostradas según la pestaña activa
-   */
-  const actividadesMostradas =
-    activeTab === "hoy"
-      ? actividadesHoy
-      : activeTab === "proximos"
-        ? actividadesProximas
-        : activeTab === "vencidas"
-          ? actividadesVencidas
-          : actividadesCompletadas;
-
-  const [showRegistrarComunicacion, setShowRegistrarComunicacion] = useState(false)
-  const [actividadComunicacion, setActividadComunicacion] =
-    useState<ActividadComercial | null>(null);
-
-  const { data: solicitudDetalle }
-    = useSolicitudComercial(
-      actividadComunicacion?.solicitud_comercial ?? 0
-    )
-  const cotizacionVersionComunicacion =
-    [...(solicitudDetalle?.productosCotizados ?? [])]
-      .sort((a, b) => b.cotizacionVersion.version - a.cotizacionVersion.version)[0]
-      ?.cotizacionVersion.id ?? null;
-
-  const handleEliminarActividad = async () => {
-    if (!actividadEliminar) return;
-
-    try {
-      await deleteActividad.mutateAsync(actividadEliminar.id);
-      setActividadEliminar(null);
-    } catch (error) {
-      console.error("Error al eliminar actividad:", error);
-    }
+  const cambiarFiltro = (cambios: Record<string, string>) => {
+    setPagina(1);
+    setParams((actuales) => {
+      const nuevos = new URLSearchParams(actuales);
+      Object.entries(cambios).forEach(([clave, valor]) => (valor ? nuevos.set(clave, valor) : nuevos.delete(clave)));
+      return nuevos;
+    }, { replace: true });
   };
-  return (
-    <div className="space-y-6">
-      {/* Encabezado */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-primary">
-            {formatCurrentDate()}
-          </p>
 
-          <h1 className="mt-1 text-2xl font-semibold text-foreground">
-            Buenos días, {user?.first_name || user?.username || "Usuario"}
-          </h1>
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="text-2xl font-bold text-foreground">Mi agenda</h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">A quién contactar y qué oferta falta enviar. {nombreDelDia(ahora, ahora)}.</p>
+        </div>
+        <div className="flex gap-2">
+          <button type="button" onClick={() => setCreando(true)} className="inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-md border border-border px-4 py-2.5 text-sm font-medium text-foreground hover:bg-secondary">
+            <CalendarClock className="shrink-0 h-4 w-4" />Agendar llamada o visita
+          </button>
+          <Link to="/requerimientos" className="inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90">
+            <Plus className="shrink-0 h-4 w-4" />Nueva oferta
+          </Link>
+        </div>
+      </div>
+
+      <section className="rounded-xl border border-border bg-card">
+        <div role="group" aria-label="Filtrar actividades" className="flex overflow-x-auto border-b border-border px-2">
+          {VISTAS.map(({ valor, nombre, ayuda, grupos }) => {
+            const activo = !buscando && vista.valor === valor;
+            return (
+              <button
+                key={valor}
+                type="button"
+                title={ayuda}
+                aria-pressed={activo}
+                onClick={() => cambiarFiltro({ ver: valor, buscar: "", abierta: "" })}
+                className={`flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-3 text-sm font-medium ${activo ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+              >
+                {nombre}
+                <span className="rounded-full bg-secondary px-2 py-0.5 text-xs">{cargando ? "–" : total(grupos)}</span>
+                {valor === "hoy" && atrasadas > 0 && <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-semibold text-destructive">{atrasadas} {atrasadas === 1 ? "atrasada" : "atrasadas"}</span>}
+              </button>
+            );
+          })}
         </div>
 
-        <button
-          onClick={() => navigate("/requerimientos")}
-          className="inline-flex items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90">
-          <ClipboardList className="h-4 w-4" />
-          Nueva oferta
-        </button>
-      </div>
-
-      {/* Métricas */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard
-          icon={CalendarDays}
-          label="Actividades hoy"
-          value={actividadesHoy.length.toString()}
-          detail="Programadas para hoy"
-        />
-
-        <MetricCard
-          icon={NotepadText}
-          label="Proximos"
-          value={actividadesProximas.length.toString()}
-          detail="Fechas futuras"
-        />
-
-        <MetricCard
-          icon={CircleAlert}
-          label="Atrasados"
-          value={actividadesVencidas.length.toString()}
-          detail="Requieren atención"
-          negative
-        />
-
-        <MetricCard
-          icon={BoxesIcon}
-          label="Total"
-          value={actividades.length.toString()}
-          detail="Todas las actividades"
-        />
-      </div>
-
-      {/* Agenda + acciones rápidas */}
-      <div className="grid gap-6 xl:grid-cols-[1.5fr_1fr]">
-        {/* Agenda */}
-        <section className="rounded-lg border border-border bg-card">
-          <div className="flex items-start justify-between gap-4 border-b border-border p-5">
-            <div>
-              <h2 className="font-semibold text-foreground">
-                Agenda de hoy
-              </h2>
-
-              <p className="mt-1 text-sm text-muted-foreground">
-                {formatAgendaDate()}
-              </p>
-            </div>
-
-            <button className="hidden items-center gap-1 text-sm font-medium text-primary sm:flex">
-              Ver calendario
-              <ArrowRight className="h-4 w-4" />
-            </button>
+        {error ? (
+          <div className="flex flex-col items-center gap-3 px-5 py-12 text-center text-sm">
+            <span role="alert" className="text-destructive">No se pudo cargar la agenda.</span>
+            <Boton onClick={recargar}>Reintentar</Boton>
           </div>
-
-          {/* Tabs */}
-          <div className="flex gap-6 border-b border-border px-5">
-            <button
-              type="button"
-              onClick={() => setActiveTab("hoy")}
-              className={
-                activeTab === "hoy"
-                  ? "border-b-2 border-primary py-3 text-sm font-medium text-primary"
-                  : "border-b-2 border-transparent py-3 text-sm text-muted-foreground hover:text-foreground"
-              }
-            >
-              Hoy{" "}
-              <span className="ml-1">
-                {actividadesHoy.length}
+        ) : (
+          <TablaCliente
+            columnas={["Cuándo", "Cliente y oferta", "Con quién hablar", terminadas ? "Resultado" : "Qué toca hacer", ""]}
+            items={filtradas.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA)}
+            cargando={cargando}
+            porPagina={POR_PAGINA}
+            placeholder="Buscar en toda la agenda"
+            servidor={{ total: filtradas.length, pagina, onPagina: setPagina, busqueda, onBusqueda: (texto) => cambiarFiltro({ buscar: texto, ver: vista.valor }), filtrado: true }}
+            vacio={null}
+            sinResultados={buscando ? `No hay resultados para «${busqueda.trim()}».` : (
+              <span className="flex flex-col items-center gap-3">
+                {vista.vacio}
+                {!terminadas && <Boton onClick={() => setCreando(true)}>Agendar llamada o visita</Boton>}
               </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("proximos")}
-              className={
-                activeTab === "proximos"
-                  ? "border-b-2 border-primary py-3 text-sm font-medium text-primary"
-                  : "border-b-2 border-transparent py-3 text-sm text-muted-foreground hover:text-foreground"
-              }
-            >
-              Próximos{" "}
-              <span className="ml-1">
-                {actividadesProximas.length}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("completadas")}
-              className={
-                activeTab === "completadas"
-                  ? "border-b-2 border-primary py-3 text-sm font-medium text-primary"
-                  : "border-b-2 border-transparent py-3 text-sm text-muted-foreground hover:text-foreground"
-              }
-            >
-              Completadas{" "}
-              <span className="ml-1">
-                {actividadesCompletadas.length}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("vencidas")}
-              className={
-                activeTab === "vencidas"
-                  ? "border-b-2 border-primary py-3 text-sm font-medium text-primary"
-                  : "border-b-2 border-transparent py-3 text-sm text-muted-foreground hover:text-foreground"
-              }
-            >
-              Vencidas{" "}
-              <span className="ml-1">
-                {actividadesVencidas.length}
-              </span>
-            </button>
-          </div>
-
-          {/* Actividades */}
-          <div className="divide-y divide-border">
-            {loadingActividades || loadingClientes ? (
-              <div className="px-5 py-8 text-center text-sm text-muted-foreground">
-                Cargando actividades...
-              </div>
-            ) : errorActividades ? (
-              <div className="px-5 py-8 text-center text-sm text-destructive">
-                No se pudieron cargar las actividades.
-              </div>
-            ) : actividadesMostradas.length === 0 ? (
-              <div className="px-5 py-8 text-center text-sm text-muted-foreground">
-                {activeTab === "hoy"
-                  ? "No tienes actividades programadas para hoy."
-                  : activeTab === "proximos"
-                    ? "No tienes actividades próximas."
-                    : activeTab === "vencidas"
-                      ? "No tienes actividades vencidas"
-                      : "No tienes actividades completadas."}
-              </div>
-            ) : (
-              actividadesMostradas.map((activity) => {
-                const Icon = getActivityIcon(activity.tipo);
-
-                return (
-                  <div
-                    key={activity.id}
-                    className="flex items-center gap-3 px-5 py-4"
-                  >
-                    <div className="w-12 shrink-0 text-xs font-medium text-muted-foreground">
-                      {formatActivityTime(
-                        activity.fecha_programada,
-                      )}
-                    </div>
-
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                      <Icon className="h-4 w-4" />
-                    </div>
-
-                    <div className="min-w-0 flex-1">
-                      {activity.solicitud_comercial ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            navigate(`/requerimientos/${activity.solicitud_comercial}`)
-                          }
-                          className="block w-full truncate text-left text-sm font-medium text-foreground hover:text-primary hover:underline"
-                          title="Abrir detalle de la oferta"
-                        >
-                          {activity.descripcion}
-                        </button>
-                      ) : (
-                        <p className="truncate text-sm font-medium text-foreground">
-                          {activity.descripcion}
-                        </p>
-                      )}
-
-                      <p className="truncate text-xs text-muted-foreground">
-                        {activity.clienteNombre}
-                      </p>
-                    </div>
-
-                    <span className="hidden rounded-full bg-secondary px-2.5 py-1 text-xs font-medium text-muted-foreground md:block">
-                      {getActivityEstadoLabel(activity.estado)}
-                    </span>
-
-                    <ActividadMenu
-                      actividad={activity}
-                      onEdit={() => setActividadEditar(activity)}
-                      onDelete={() => setActividadEliminar(activity)}
-                      onRegistrarComunicacion={() => {
-                        setActividadComunicacion(activity);
-                        setShowRegistrarComunicacion(true)
-                      }}
-                    />
-                  </div>
-                );
-              })
             )}
-          </div>
+            filtros={tieneMias && (
+              <div role="group" aria-label="Ver los clientes de" className="flex rounded-lg border border-border p-0.5">
+                {[{ mias: true, nombre: "Mis clientes" }, { mias: false, nombre: "Todos" }].map((item) => (
+                  <button
+                    key={item.nombre}
+                    type="button"
+                    aria-pressed={soloMias === item.mias}
+                    onClick={() => cambiarFiltro({ vista: item.mias ? "" : "todas" })}
+                    className={`whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium ${soloMias === item.mias ? "bg-primary text-primary-foreground" : "text-foreground hover:bg-secondary"}`}
+                  >
+                    {item.nombre}
+                  </button>
+                ))}
+              </div>
+            )}
+            fila={(item) => (
+              <>
+                <Cuando item={item} ahora={ahora} buscando={buscando} />
+                {item.oferta ? (
+                  <CeldasOferta
+                    item={item} ahora={ahora} verEjecutivo={verEjecutivo} pendientes={pendientesDe(item.oferta)}
+                    onAbrir={() => cambiarFiltro({ abierta: String(item.oferta.id), ver: vista.valor })}
+                    onContacto={() => setVentana({ tipo: "contacto", item })}
+                  />
+                ) : (
+                  <CeldasActividad
+                    item={item} verEjecutivo={verEjecutivo}
+                    onContacto={() => setVentana({ tipo: "contacto", item })}
+                    onEditar={() => setVentana({ tipo: "editar", actividad: item.actividad })}
+                    onCancelada={() => setVentana({ tipo: "cancelada", actividad: item.actividad })}
+                  />
+                )}
+              </>
+            )}
+          />
+        )}
+      </section>
 
-          <button className="flex w-full items-center justify-center gap-2 border-t border-border px-5 py-3 text-sm font-medium text-primary hover:bg-secondary">
-            Ver todas las actividades
-            <ArrowRight className="h-4 w-4" />
-          </button>
-        </section>
-
-        {/* Acciones rápidas */}
-        <section className="rounded-lg border border-border bg-card">
-          <div className="flex items-center justify-between border-b border-border p-5">
-            <div>
-              <h2 className="font-semibold text-foreground">
-                Acciones rápidas
-              </h2>
-
-              <p className="mt-1 text-sm text-muted-foreground">
-                Lo que necesitas, a un clic
-              </p>
-            </div>
-
-            <Sparkles className="h-5 w-5 text-primary" />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 p-5">
-            <QuickAction
-              icon={ClipboardList}
-              label="Nueva oferta"
-              onClick={() => navigate("/requerimientos")}
-            />
-            <QuickAction
-              icon={Truck}
-              label="Revisar envíos"
-            />
-          </div>
-
-          <div className="mx-5 mb-5 flex gap-3 rounded-lg bg-primary/5 p-4">
-            <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-
-            <p className="text-xs text-muted-foreground">
-              <strong className="text-foreground">Tip comercial</strong>
-              <br />
-              Los seguimientos de esta semana tienen un 24% más de respuesta.
-            </p>
-          </div>
-        </section>
-      </div>
-
+      {itemAbierto?.oferta && (
+        <DetalleSeguimientoModal
+          oferta={itemAbierto.oferta}
+          pendientes={pendientesDe(itemAbierto.oferta)}
+          ahora={ahora}
+          onClose={() => cambiarFiltro({ abierta: "" })}
+          onEditar={(actividad) => setVentana({ tipo: "editar", actividad })}
+          onCancelada={(actividad) => setVentana({ tipo: "cancelada", actividad })}
+          acciones={<>
+            <Link to={enlaceOferta(itemAbierto.oferta)} className={SECUNDARIO}>Ver oferta</Link>
+            {puedeContactar(itemAbierto.oferta) && <button type="button" onClick={() => setVentana({ tipo: "contacto", item: itemAbierto })} className={PRIMARIO}><PhoneCall className="h-3.5 w-3.5 shrink-0" />Registrar contacto</button>}
+          </>}
+        />
+      )}
       <NuevaActividadModal
-        open={showNuevaActividad}
-        onClose={() => setShowNuevaActividad(false)}
+        open={creando || ventana?.tipo === "editar"}
+        actividad={ventana?.tipo === "editar" ? ventana.actividad : undefined}
+        onClose={() => { setCreando(false); setVentana(null); }}
+        onSuccess={(realizada) => setAviso({
+          title: ventana?.tipo === "editar" ? "Cambios guardados" : realizada ? "Quedó registrada" : "Quedó agendada",
+        })}
       />
-      <NuevaActividadModal
-        open={actividadEditar !== null}
-        actividad={actividadEditar ?? undefined}
-        onClose={() => setActividadEditar(null)}
-      />
-      <ConfirmDialog
-        open={actividadEliminar !== null}
-        title="Eliminar actividad"
-        description={
-          actividadEliminar
-            ? `¿Estás seguro de eliminar la actividad "${actividadEliminar.descripcion}"? Esta acción no se puede deshacer.`
-            : ""
-        }
-        confirmText="Eliminar"
-        cancelText="Cancelar"
-        loading={deleteActividad.isPending}
-        onConfirm={handleEliminarActividad}
-        onCancel={() => setActividadEliminar(null)}
-      />
-
-      <RegistrarComunicacionModal
-        open={showRegistrarComunicacion}
-        solicitudInicial={
-          actividadComunicacion?.solicitud_comercial ?? undefined
-        }
-        cotizacionVersionInicial={cotizacionVersionComunicacion}
-        actividadComercialInicial={actividadComunicacion?.id ?? null}
-        onClose={() => {
-          setShowRegistrarComunicacion(false);
-          setActividadComunicacion(null);
-        }}
-      />
+      {ventana?.tipo === "contacto" && (
+        <ContactoModal
+          titulo={ventana.item.oferta ? `${ventana.item.oferta.cliente} · ${ventana.item.oferta.numero}` : ventana.item.actividad.descripcion}
+          solicitud={ventana.item.oferta?.solicitud} actividad={ventana.item.actividad?.id}
+          onClose={() => setVentana(null)}
+          onGuardado={(proximo) => setAviso({
+            title: "Contacto registrado",
+            description: proximo ? `Próximo contacto: ${nombreDelDia(proximo, new Date()).toLowerCase()}, ${horaDe(proximo)}` : undefined,
+          })}
+        />
+      )}
+      {ventana?.tipo === "cancelada" && <AvisoCancelada actividad={ventana.actividad} onClose={() => setVentana(null)} />}
+      {aviso && <Toast open {...aviso} onClose={() => setAviso(null)} />}
     </div>
   );
 }
 
-function MetricCard({
-  icon: Icon,
-  label,
-  value,
-  detail,
-  negative = false,
-}: {
-  icon: typeof CalendarDays;
-  label: string;
-  value: string;
-  detail: string;
-  negative?: boolean;
-}) {
-  return (
-    <div className="flex items-start gap-4 rounded-lg border border-border bg-card p-5">
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-        <Icon className="h-5 w-5" />
-      </div>
+const textoAtraso = (dias: number) => `${dias} ${dias === 1 ? "día" : "días"} de atraso`;
+const enlaceOferta = ({ solicitud, version }: OfertaNegociacion) => `/requerimientos/${solicitud}${version ? `?version=${version.id}` : ""}`;
+const puedeContactar = (oferta: OfertaNegociacion) => oferta.turno !== "terminada" && oferta.gestiona;
 
-      <div className="min-w-0 flex-1">
-        <span className="block text-xs text-muted-foreground">
-          {label}
+const CELDA = "px-4 py-3 align-middle";
+const PRIMARIO = "inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground hover:bg-primary/90";
+const SECUNDARIO = "inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-md border border-border px-3 text-xs font-medium text-foreground hover:bg-secondary";
+const ICONO = "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground";
+
+/** Al buscar se mezcla todo, y en lo terminado una actividad no tiene otra señal de cómo acabó. */
+function etiquetaDe({ grupo, actividad }: ItemAgenda, buscando: boolean): string {
+  if (TERMINADAS.has(grupo)) return actividad ? (grupo === "completadas" ? "Completada" : "Cancelada") : buscando ? "Terminada" : "";
+  return buscando && grupo === "proximas" ? "Próxima" : "";
+}
+
+function Cuando({ item, ahora, buscando }: { item: ItemAgenda; ahora: Date; buscando: boolean }) {
+  const { fecha } = item;
+  if (item.enEspera) return (
+    <td className={`${CELDA} whitespace-nowrap`}>
+      <span className="block font-medium">Sin fecha</span>
+      <span className="text-xs text-muted-foreground">Depende de Producción</span>
+    </td>
+  );
+  const atraso = item.grupo === "atrasadas" ? diasEntre(fecha, ahora) : 0;
+  const etiqueta = etiquetaDe(item, buscando);
+  return (
+    <td className={`${CELDA} whitespace-nowrap`}>
+      <span className="block font-medium">{diaCorto(fecha, ahora)}, {horaDe(fecha)}</span>
+      {atraso > 0 ? <span className="text-xs font-medium text-destructive">{textoAtraso(atraso)}</span>
+        : item.grupo === "hoy" && fecha < ahora ? <span className="text-xs font-medium text-amber-600">Ya pasó la hora</span>
+          : etiqueta && <span className="text-xs text-muted-foreground">{etiqueta}</span>}
+    </td>
+  );
+}
+
+/** El teléfono a la vista: se puede llamar o escribir sin abrir la ficha. */
+function Contacto({ cliente }: { cliente?: CuentaComercial }) {
+  if (!cliente) return <td className={CELDA}>—</td>;
+  const { nombre, telefono } = contactoParaLlamar(cliente);
+  const whatsapp = enlaceWhatsApp(telefono);
+  return (
+    <td className={CELDA}>
+      <span className="block break-words">{nombre || (telefono ? "Empresa" : "Sin contacto")}</span>
+      {telefono ? (
+        <span className="mt-0.5 flex items-center gap-1 whitespace-nowrap">
+          <a href={`tel:${telefono.replace(/\s/g, "")}`} title="Llamar" className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"><Phone className="h-3.5 w-3.5 shrink-0" />{telefono}</a>
+          {whatsapp && <a href={whatsapp} target="_blank" rel="noopener noreferrer" title="Escribir por WhatsApp" aria-label={`Escribir por WhatsApp a ${nombre || getClientName(cliente)}`} className="rounded-md p-1.5 text-emerald-600 hover:bg-secondary"><MessageCircle className="h-4 w-4" /></a>}
         </span>
-
-        <strong className="mt-1 block text-2xl font-semibold text-foreground">
-          {value}
-        </strong>
-
-        <small
-          className={
-            negative
-              ? "text-xs text-destructive"
-              : "text-xs text-muted-foreground"
-          }
-        >
-          {detail}
-        </small>
-      </div>
-
-      <MoreHorizontal className="h-4 w-4 text-muted-foreground" />
-    </div>
+      ) : cliente.puede_editar && <Link to={`/clientes/${cliente.id}?seccion=contactos`} className="text-xs font-medium text-primary hover:underline">Agregar teléfono</Link>}
+    </td>
   );
 }
 
-function QuickAction({
-  icon: Icon,
-  label,
-  onClick,
-}: {
-  icon: typeof ClipboardList;
-  label: string;
-  onClick?: () => void;
+const Etiqueta = ({ color, children }: { color: string; children: ReactNode }) => (
+  <span className={`mb-1 inline-block rounded-xl px-2.5 py-0.5 text-xs font-medium ${color}`}>{children}</span>
+);
+
+function CeldasOferta({ item, ahora, pendientes, verEjecutivo, onAbrir, onContacto }: {
+  item: ItemAgenda & { oferta: OfertaNegociacion };
+  ahora: Date;
+  pendientes: ActividadComercial[];
+  verEjecutivo: boolean;
+  onAbrir: () => void;
+  onContacto: () => void;
 }) {
+  const { oferta, cliente } = item;
+  const { version, cierre, pedido, proximo } = oferta;
+  const activa = oferta.turno !== "terminada";
+  const color = oferta.situacion === "aceptada" ? "bg-emerald-500/20" : oferta.turno === "cliente" ? "bg-sky-500/15" : "bg-amber-500/20";
+  // En borrador se corrige en la misma oferta; si ya se envió, allí se prepara otra versión.
+  const porEnviar = oferta.situacion === "por_enviar" || oferta.situacion === "cambio_pedido" || oferta.situacion === "reabierta";
+  const cuando = (fecha: string) => `${diaCorto(new Date(fecha), ahora).toLowerCase()} a las ${horaDe(new Date(fecha))}`;
+  // Mientras espera a Producción, contactar al cliente es opcional.
+  const contactoSecundario = porEnviar || oferta.situacion === "en_revision";
+  const otras = proximo ? pendientes.length - 1 : pendientes.length;
+
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="group flex items-center gap-3 rounded-lg border border-border p-3 text-left transition-colors hover:bg-secondary"
-    >
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-        <Icon className="h-4 w-4" />
-      </div>
+    <>
+      <td className={CELDA}>
+        <Link to={`/clientes/${oferta.cuenta_comercial}`} className="break-words font-medium hover:text-primary hover:underline">{oferta.cliente}</Link>
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          <Link to={enlaceOferta(oferta)} className="font-medium text-primary hover:underline">{oferta.numero}</Link>
+          {version && ` · V${version.numero} · ${dinero(version.moneda, version.total)}`}
+          {verEjecutivo && ` · ${oferta.ejecutivo || "Sin asignar"}`}
+        </p>
+        <p className="mt-0.5 line-clamp-1 max-w-72 text-xs text-muted-foreground" title={oferta.descripcion}>{oferta.descripcion}</p>
+      </td>
+      <Contacto cliente={cliente} />
+      <td className={CELDA}>
+        {cierre ? <div className="mb-1"><MotivoCierre cierre={cierre} oferta={oferta.numero} /></div>
+          : <Etiqueta color={color}>{resumenDe(oferta, ahora)}</Etiqueta>}
+        {activa ? <>
+          <p>{contactoSecundario ? tareaDe(oferta) : proximo?.descripcion || tareaDe(oferta)}</p>
+          {/* Solo si «Cuándo» muestra otra fecha: la del cierre automático. */}
+          {proximo && !item.enEspera && new Date(proximo.fecha).getTime() !== item.fecha.getTime() && <p className="mt-0.5 text-xs text-muted-foreground">Próximo contacto: {cuando(proximo.fecha)}</p>}
+          {oferta.vence && <p className={`mt-0.5 text-xs ${urgente(oferta, ahora) ? "font-medium text-destructive" : "text-muted-foreground"}`}>
+            {new Date(oferta.vence) <= ahora ? "Se cierra sola en cualquier momento" : `Se cierra sola ${cuando(oferta.vence)}`}
+          </p>}
+          {otras > 0 && <button type="button" onClick={onAbrir} className="mt-0.5 text-xs font-medium text-primary hover:underline">+{otras} {otras === 1 ? "actividad más" : "actividades más"}</button>}
+        </> : pedido ? <Link to={`/pedido?pedido=${pedido.id}`} className="block w-fit font-medium text-primary hover:underline">Ver pedido</Link>
+          : <p>{cierre?.motivo}</p>}
+      </td>
+      <td className={`${CELDA} text-right`}>
+        <div className="flex items-center justify-end gap-1">
+          {puedeContactar(oferta) && (contactoSecundario ? <>
+            {porEnviar && <Link to={enlaceOferta(oferta)} className={PRIMARIO}>Preparar y enviar</Link>}
+            <button type="button" onClick={onContacto} title="Registrar contacto" aria-label="Registrar contacto" className={ICONO}><PhoneCall className="h-4 w-4" /></button>
+          </> : <button type="button" onClick={onContacto} className={PRIMARIO}><PhoneCall className="h-3.5 w-3.5 shrink-0" />Registrar contacto</button>)}
+          <button type="button" onClick={onAbrir} title="Ver conversación" aria-label={`Ver conversación de ${oferta.numero}`} className={ICONO}><MessagesSquare className="h-4 w-4" /></button>
+        </div>
+      </td>
+    </>
+  );
+}
 
-      <span className="flex-1 text-xs font-medium text-foreground">
-        {label}
-      </span>
+function CeldasActividad({ item, verEjecutivo, onContacto, onEditar, onCancelada }: {
+  item: ItemAgenda & { actividad: ActividadComercial };
+  verEjecutivo: boolean;
+  onContacto: () => void;
+  onEditar: () => void;
+  onCancelada: () => void;
+}) {
+  const { actividad, cliente, grupo } = item;
+  const Icono = getActividadIcon(actividad.tipo);
+  const pendiente = !TERMINADAS.has(grupo);
 
-      <ArrowRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-1" />
+  return (
+    <>
+      <td className={CELDA}>
+        <Link to={`/clientes/${actividad.cuenta_comercial}`} className="break-words font-medium hover:text-primary hover:underline">{cliente ? getClientName(cliente) : "Cliente"}</Link>
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          Sin oferta
+          {pendiente && cliente?.puede_editar && <> · <Link to={`/requerimientos/?cliente=${actividad.cuenta_comercial}`} className="font-medium text-primary hover:underline">Crear oferta</Link></>}
+          {verEjecutivo && ` · ${cliente?.ejecutivo_nombre || "Sin asignar"}`}
+        </p>
+      </td>
+      <Contacto cliente={cliente} />
+      <td className={CELDA}>
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Icono className="h-3.5 w-3.5 shrink-0" />{getActividadTipoLabel(actividad.tipo)}</p>
+        <p className="mt-0.5 break-words">{actividad.descripcion}</p>
+        {!pendiente && actividad.resultado && <p className="mt-0.5 break-words text-xs text-muted-foreground">Resultado: {actividad.resultado}</p>}
+      </td>
+      <td className={`${CELDA} text-right`}>
+        {cliente?.puede_editar && (
+          <div className="flex items-center justify-end gap-1">
+            {pendiente && <button type="button" onClick={onContacto} className={PRIMARIO}><PhoneCall className="h-3.5 w-3.5 shrink-0" />Registrar contacto</button>}
+            <ActividadMenu actividad={actividad} sinAccionesPrincipales onEdit={onEditar} onCancelada={onCancelada} />
+          </div>
+        )}
+      </td>
+    </>
+  );
+}
+
+function Boton({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="rounded-md border border-border bg-card px-3 py-2 text-sm font-medium text-foreground hover:bg-secondary">
+      {children}
     </button>
   );
 }
-
-

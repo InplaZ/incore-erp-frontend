@@ -21,10 +21,12 @@ import EditarRequerimientoModal from "@/features/comercial/components/EditarRequ
 import OfertaComercialDetalle from "../components/ofertas/OfertaComercialDetalle";
 import OfertaSeguimientoTimeline from "../components/ofertas/OfertaSeguimientoTimeline";
 import CatalogoOfertaModal from "../components/ofertas/CatalogoOfertaModal";
+import NuevaVersionModal from "../components/negociacion/NuevaVersionModal";
+import { DetalleCierre } from "../components/ofertas/MotivoCierre";
 import NuevaActividadModal from "../components/actividades/NuevaActividadModal";
 import ProductoComercialWizardModal from "@/features/productos/ProductoComercialWizardModal";
 import type { ProductoComercialCreado } from "@/features/productos/productos.types";
-import type { ProductoBusquedaResultado, ProductType } from "../comercial.types";
+import type { DatosNuevaVersion, MotivoVersion, ProductoBusquedaResultado, ProductType } from "../comercial.types";
 import { cotizacionesDetallesApi, cotizacionesVersionesApi } from "../comercial.api";
 import { api } from "@/api/api.config";
 import RegistrarComunicacionModal from "@/features/comercial/components/RegistrarComunicacionModal";
@@ -33,6 +35,7 @@ import RegistrarEnvioComercialModal, { type MedioEnvioComercial } from "../compo
 import PdfPreviewModal from "@/features/productos/PDFPreViewModal";
 import Toast from "@/components/ui/Toast";
 import { useRevisionTecnicaCotizacion } from "@/features/produccion/revision-tecnica.hooks";
+import { textoDocumento } from "../utils/datosContacto";
 
 function obtenerNumeroOfertaVisible(numero: string) {
     const coincidencia = numero.match(/^COT-\d{8}-(\d+)(-\d+)?$/i);
@@ -96,7 +99,7 @@ export default function RequerimientoDetallePage() {
     const [toast, setToast] = useState<{ title: string; description: string } | null>(() =>
         // Aviso que deja la creación de la oferta al traer aquí al usuario.
         (location.state as { clienteAsignado?: boolean } | null)?.clienteAsignado
-            ? { title: "Este cliente quedó asignado a ti", description: "No tenía ejecutiva responsable. Puedes cambiarlo en su ficha de Contactos/CRM." }
+            ? { title: "Este cliente quedó asignado a ti", description: "No tenía ejecutiva responsable. Puedes cambiarlo en su ficha de cliente." }
             : null,
     );
     const cerrarToast = () => {
@@ -113,6 +116,7 @@ export default function RequerimientoDetallePage() {
     const [horaRecordatorioOferta, setHoraRecordatorioOferta] = useState("09:00");
     const [mostrarActividadOferta, setMostrarActividadOferta] = useState(false);
     const crearVersionCotizacion = useCrearCotizacionVersion();
+    const [motivoVersion, setMotivoVersion] = useState<MotivoVersion | null>(null);
     const reabrirCotizacion = useReabrirCotizacion();
     const [mostrarReapertura, setMostrarReapertura] = useState(false);
     const [motivoReapertura, setMotivoReapertura] = useState("");
@@ -581,7 +585,7 @@ export default function RequerimientoDetallePage() {
         }
     };
 
-    const prepararNuevaVersionOferta = async () => {
+    const prepararNuevaVersionOferta = async (motivo: MotivoVersion, datos?: DatosNuevaVersion) => {
         if (!cotizacionDeSolicitud) {
             setErrorAccionOferta("No se pudo identificar la cotización para preparar una versión.");
             return;
@@ -595,18 +599,34 @@ export default function RequerimientoDetallePage() {
             if (ultimaVersion) seleccionarVersion(ultimaVersion.id);
             return;
         }
+        // Una enviada no se modifica: primero se indica por qué cambia.
+        if (!continuarBorrador && !datos) {
+            setMotivoVersion(motivo);
+            return;
+        }
 
         try {
             const resultado = await crearVersionCotizacion.mutateAsync({
+                ...datos,
                 cotizacionId: cotizacionDeSolicitud.id,
                 moneda: continuarBorrador ? ultimaVersion!.moneda : versionSeleccionada!.moneda,
             });
+            setMotivoVersion(null);
             await abrirVersionParaEditar(resultado.cotizacion_version);
         } catch (error) {
             const response = (error as { response?: { data?: { mensaje?: string; detail?: string } } })?.response?.data;
             setErrorAccionOferta(response?.mensaje || response?.detail || "No se pudo crear una nueva versión.");
         }
     };
+
+    const ventanaVersion = motivoVersion && <NuevaVersionModal
+        motivoInicial={motivoVersion}
+        oferta={`${cotizacionDeSolicitud?.numero ?? "Oferta"} · V${versionesCotizacion[0]?.version ?? ""}`}
+        guardando={crearVersionCotizacion.isPending}
+        error={errorAccionOferta}
+        onClose={() => { setMotivoVersion(null); setErrorAccionOferta(""); }}
+        onConfirmar={(datos) => void prepararNuevaVersionOferta(datos.motivo, datos)}
+    />;
 
     const confirmarReapertura = async () => {
         if (!cotizacionDeSolicitud) return;
@@ -707,6 +727,7 @@ export default function RequerimientoDetallePage() {
         const puedeReabrir = gestiona && cotizacionDeSolicitud.estado === "cerrada" && ["cerrada_sin_respuesta", "rechazada"].includes(solicitud.estado);
         const totalProductos = Number(totalVersionSeleccionada || 0).toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         const acciones = <div className="space-y-2">
+            {solicitud.cierre && <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3"><DetalleCierre cierre={solicitud.cierre} /></div>}
             {errorAccionOferta && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{errorAccionOferta}</p>}
             {!gestiona && <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">Solo consulta. {cuentaComercial?.ejecutivo_asignado ? `Las ofertas de este cliente las gestiona ${cuentaComercial.ejecutivo_nombre || "otro ejecutivo"}.` : "Las ofertas las gestiona un ejecutivo comercial."}</p>}
             <button type="button" onClick={() => void descargarPdfVersion()} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-700">Ver PDF V{versionSeleccionada.version}</button>
@@ -716,7 +737,8 @@ export default function RequerimientoDetallePage() {
             {esBorrador && productosSinAprobacionTecnica.length > 0 && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">El envío está bloqueado hasta que Producción apruebe: {productosSinAprobacionTecnica.map((linea) => linea.producto?.nombre || `Producto nuevo (${linea.cotizacionDetalle.id})`).join(", ")}.</p>}
             {esEnviada && <>
                 <button type="button" onClick={() => { setErrorAccionOferta(""); setAccionOferta("aceptar"); }} className="w-full rounded-lg bg-emerald-700 px-3 py-2.5 text-xs font-semibold text-white">✓ Registrar aceptación del cliente</button>
-                <button type="button" onClick={() => { setErrorAccionOferta(""); setAccionOferta("rechazar"); }} className="w-full rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-semibold text-rose-700">Cerrar oportunidad</button>
+                <button type="button" onClick={() => { setErrorAccionOferta(""); setAccionOferta("rechazar"); }} className="w-full rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-semibold text-rose-700">Registrar rechazo del cliente</button>
+                <button type="button" onClick={() => { setErrorAccionOferta(""); setAccionOferta("cerrar"); }} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-700">Cerrar oferta</button>
             </>}
             {puedeReabrir && !mostrarReapertura && <button type="button" onClick={() => { setErrorAccionOferta(""); setMostrarReapertura(true); }} className="w-full rounded-lg bg-blue-700 px-3 py-2.5 text-xs font-semibold text-white">↻ Reabrir oferta</button>}
             {puedeReabrir && mostrarReapertura && <div className="space-y-2 rounded-lg border border-blue-200 bg-blue-50 p-3">
@@ -728,7 +750,8 @@ export default function RequerimientoDetallePage() {
                     <button type="button" onClick={() => setMostrarReapertura(false)} disabled={reabrirCotizacion.isPending} className="flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700">Cancelar</button>
                 </div>
             </div>}
-            {puedeCrearVersion && <button type="button" onClick={() => void prepararNuevaVersionOferta()} disabled={crearVersionCotizacion.isPending} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-700 disabled:opacity-50">{crearVersionCotizacion.isPending ? "Creando versión…" : "+ Nueva versión para negociar"}</button>}
+            {puedeCrearVersion && ([["cambio_cliente", "← El cliente pide un cambio"], ["correccion", "✎ Corregir un error nuestro"]] as const).map(([motivo, texto]) =>
+                <button key={motivo} type="button" onClick={() => void prepararNuevaVersionOferta(motivo)} disabled={crearVersionCotizacion.isPending} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-700 disabled:opacity-50">{texto}</button>)}
             {!['activa', 'cerrada', 'anulada'].includes(cotizacionDeSolicitud.estado) && !["aceptada", "anulada"].includes(versionSeleccionada.estado)}
             <button type="button" onClick={() => setMostrarActividadOferta(true)} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-700">◉ Registrar seguimiento</button>
         </div>;
@@ -989,7 +1012,7 @@ export default function RequerimientoDetallePage() {
                     const mensajes: Record<string, [string, string]> = {
                         aceptar: ["Aceptación registrada", "Se registró la aceptación del cliente y se generó el pedido."],
                         rechazar: ["Rechazo registrado", "Se guardó el motivo de rechazo de la cotización."],
-                        cerrar: ["Oportunidad cerrada", "Se actualizó el estado de la oportunidad."],
+                        cerrar: ["Oferta cerrada", "Quedó registrado quién la cerró y por qué."],
                         negociar: ["Negociación registrada", "Se guardó la comunicación de negociación."],
                         ninguna: ["Comunicación registrada", "La comunicación comercial se guardó correctamente."],
                         enviar: ["Cotización enviada", "Se registró el envío al cliente."],
@@ -1001,6 +1024,7 @@ export default function RequerimientoDetallePage() {
                 cotizacionVersionInicial={versionSeleccionada.id}
                 accionInicial={accionOferta}
             />}
+            {ventanaVersion}
             <NuevaActividadModal open={mostrarActividadOferta} onClose={() => setMostrarActividadOferta(false)} cuentaComercialInicial={solicitud.cuenta_comercial} solicitudInicial={solicitudId} cotizacionVersionInicial={versionSeleccionada.id} />
             {toast && <Toast open title={toast.title} description={toast.description} onClose={cerrarToast} />}
             <CatalogoOfertaModal open={mostrarCatalogo} product={tipoProductoCatalogo} onProductType={setTipoProductoCatalogo} onClose={() => setMostrarCatalogo(false)} versionsInCart={lineasVersionSeleccionada.map((linea) => linea.productoVersion?.id ?? 0).filter(Boolean)} onCreate={() => { setMostrarCatalogo(false); setMostrarProductoWizard(true); }} onAdd={(producto: ProductoBusquedaResultado) => {
@@ -1091,6 +1115,7 @@ export default function RequerimientoDetallePage() {
                 GRID PRINCIPAL
                ============================================================ */}
 
+            {ventanaVersion}
             {versionesCotizacion.length > 0 && (
                 <section className="mb-8 rounded-2xl border border-border bg-card p-5">
                     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -1101,10 +1126,10 @@ export default function RequerimientoDetallePage() {
                         {(borradorPendiente || (solicitud.estado !== "aprobada" && solicitud.estado !== "confirmada" && solicitud.estado !== "convertida" && !["aceptada", "borrador"].includes(versionesCotizacion[0].estado))) && (
                             <button type="button" onClick={async () => {
                                 if (borradorPendiente) {
-                                    void prepararNuevaVersionOferta();
+                                    void prepararNuevaVersionOferta("cambio_cliente");
                                     return;
                                 }
-                                void prepararNuevaVersionOferta();
+                                void prepararNuevaVersionOferta("cambio_cliente");
                             }} disabled={crearVersionCotizacion.isPending} className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50">
                                 {crearVersionCotizacion.isPending ? "Preparando…" : borradorPendiente ? `Continuar versión V${String(borradorPendiente.version).padStart(2, "0")} en preparación` : "Preparar nueva versión para editar"}
                             </button>
@@ -1296,7 +1321,7 @@ export default function RequerimientoDetallePage() {
                         <InfoItem
                             label="Documento"
                             value={
-                                cuentaComercial?.numero_documento ||
+                                textoDocumento(cuentaComercial, false) ||
                                 cuentaComercial?.documento_identidad
                             }
                         />

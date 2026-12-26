@@ -66,10 +66,10 @@ describe("Lista de clientes", () => {
 
   it("elegir una etapa filtra sin cambiar los totales", () => {
     abrir();
-    fireEvent.click(etapa(/^Lead/));
+    fireEvent.click(etapa(/^Interesado/));
     expect(nombres()).toEqual(["El Ceibo"]);
-    expect(within(etapa(/^Cliente/)).getByText("1")).toBeTruthy();
-    fireEvent.click(etapa(/^Lead/));
+    expect(within(etapa(/^Ya compró/)).getByText("1")).toBeTruthy();
+    fireEvent.click(etapa(/^Interesado/));
     expect(nombres()).toHaveLength(2);
   });
 

@@ -5,6 +5,7 @@ import { useCuentasComerciales } from "../../comercial.hooks";
 import type { CuentaComercial } from "../../comercial.types";
 
 import NuevoClienteModal from "@/features/comercial/components/NuevoClienteModal";
+import { textoDocumento } from "../../utils/datosContacto";
 
 interface RequerimientoStepClienteProps {
   cuentaComercialId: number | null;
@@ -126,7 +127,7 @@ export default function RequerimientoStepCliente({
         {/* Seleccionar cuenta */}
         <div>
           <label className="mb-2 block text-sm font-medium text-foreground">
-            Cuenta comercial
+            Cliente
           </label>
 
           <select
@@ -203,7 +204,7 @@ export default function RequerimientoStepCliente({
               {cuentaSeleccionada.numero_documento && (
                 <p className="mt-1 text-xs text-muted-foreground">
                   {cuentaSeleccionada.documento_identidad?.toUpperCase() || "Documento"}{" "}
-                  {cuentaSeleccionada.numero_documento}
+                  {textoDocumento(cuentaSeleccionada, false)}
                 </p>
               )}
             </div>

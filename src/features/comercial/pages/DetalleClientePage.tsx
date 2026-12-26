@@ -1,9 +1,8 @@
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { useState, type ReactNode, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import {
   ArrowLeft,
-  CalendarDays,
   CalendarClock,
   CheckCircle2,
   ClipboardList,
@@ -13,7 +12,6 @@ import {
   Pencil,
   Phone,
   ShoppingCart,
-  User,
   MessageCircle,
   UserPlus,
   ContactRound,
@@ -29,7 +27,6 @@ import {
   useActividadesComerciales,
   useSolicitudesComerciales,
   usePedidos,
-  useDeleteActividadComercial,
   useContactosComerciales,
   useCreateContactoComercial,
   useUpdateContactoComercial,
@@ -50,27 +47,43 @@ import {
   formatDate,
   formatDateTime,
   formatNumber,
+  getActividadIcon,
   getActividadTipoLabel,
   getClientName,
   getInitials,
   getPedidoEstadoLabel,
   getSolicitudEstadoLabel,
 } from "../utils/comercial.formatters";
+import { CampoCorreo, CampoTelefono } from "@/features/comercial/components/CamposContacto";
+import { primerError, textoDocumento } from "../utils/datosContacto";
+import Toast from "@/components/ui/Toast";
 import FichaGeneralEditable from "@/features/comercial/components/FichaGeneralEditable";
 import UbicacionesComercialesSection from "@/features/comercial/components/UbicacionesComercialesSection";
+import TablaCliente from "@/features/comercial/components/TablaCliente";
 import DocumentacionCuentaSection from "@/features/comercial/components/DocumentacionCuentaSection";
 import ComunicacionesModal from "@/features/comercial/components/ComunicacionModal";
-const SECCIONES = ["resumen", "ofertas", "pedidos", "actividades", "datos", "documentos"] as const;
+const SECCIONES = ["resumen", "ofertas", "pedidos", "contactos", "actividades", "documentos"] as const;
 type DetailTab = (typeof SECCIONES)[number];
+const ACTIVIDADES_A_LA_VISTA = 5;
+const PEDIDOS_EN_RESUMEN = 3;
+const PEDIDOS_POR_PAGINA = 10;
+const CELDA = "px-4 py-3 align-middle";
+
+const filtroPedidos = (cuenta: number, pagina = 1, busqueda = "", estado = "") => ({
+  cuenta_comercial: cuenta, page: pagina, page_size: PEDIDOS_POR_PAGINA,
+  ...(busqueda && { search: busqueda }), ...(estado && { estado }),
+});
 
 const OFERTA_TERMINADA = new Set<SolicitudComercial["estado"]>([
   "confirmada", "convertida", "rechazada", "cerrada_sin_respuesta", "vencida", "cancelada",
 ]);
 
+import MotivoCierre, { ETIQUETA_CIERRE } from "@/features/comercial/components/ofertas/MotivoCierre";
 import NuevaActividadModal from "@/features/comercial/components/actividades/NuevaActividadModal";
+import AvisoCancelada from "@/features/comercial/components/actividades/AvisoCancelada";
+import HistorialCliente from "@/features/comercial/components/HistorialCliente";
 import ActividadMenu from "@/features/comercial/components/actividades/ActividadMenu";
 import RegistrarComunicacionModal from "@/features/comercial/components/RegistrarComunicacionModal";
-import ConfirmDialog from "../../../components/feedback/ConfirmDialog";
 
 function DetallesCliente() {
   const { id } = useParams<{ id: string }>();
@@ -133,21 +146,13 @@ function DetallesCliente() {
     cuenta_comercial: clienteId,
   });
 
-  const {
-    data: pedidosResponse,
-    isLoading: isLoadingPedidos,
-  } = usePedidos({
-    cuenta_comercial: clienteId,
-  });
-
-  /*
-   * pedidosApi devuelve una respuesta paginada.
-   *
-   * Extraemos solamente los resultados para trabajar
-   * con ellos dentro de esta vista.
-   */
-  const pedidos: Pedido[] = pedidosResponse?.results ?? [];
-  const totalPedidos = pedidosResponse?.count ?? pedidos.length;
+  // Los pedidos llegan por páginas: lo que está en curso se pide aparte para que
+  // un pedido antiguo sin terminar no quede fuera del resumen.
+  const { data: primerosPedidos } = usePedidos(filtroPedidos(clienteId));
+  const totalPedidos = primerosPedidos?.count ?? 0;
+  const porProducir = usePedidos({ cuenta_comercial: clienteId, estado: "comercial", page_size: PEDIDOS_EN_RESUMEN });
+  const enProduccion = usePedidos({ cuenta_comercial: clienteId, estado: "en_produccion", page_size: PEDIDOS_EN_RESUMEN });
+  const isLoadingPedidos = porProducir.isLoading || enProduccion.isLoading;
 
   /*
    * Estado del modal de edición.
@@ -158,8 +163,16 @@ function DetallesCliente() {
   // La sección queda en la dirección: al volver de una oferta se abre la misma.
   const [params, setParams] = useSearchParams();
   const activeTab: DetailTab = SECCIONES.find((item) => item === params.get("seccion")) ?? "resumen";
-  const cambiarSeccion = (seccion: DetailTab) =>
+  /** Al venir de «falta una dirección», la sección abre directamente el formulario. */
+  const [crearAlAbrir, setCrearAlAbrir] = useState<"contacto" | "direccion" | null>(null);
+  const [verDatos, setVerDatos] = useState(false);
+  const [datosGuardados, setDatosGuardados] = useState(false);
+  const [verTerminadas, setVerTerminadas] = useState(false);
+  const [todasLasActividades, setTodasLasActividades] = useState(false);
+  const cambiarSeccion = (seccion: DetailTab, crear: "contacto" | "direccion" | null = null) => {
+    setCrearAlAbrir(crear);
     setParams(seccion === "resumen" ? {} : { seccion }, { replace: true, state: location.state });
+  };
 
   /**
    * ESTADOS PARA ACCIONES DE LA ACTIVIDAD
@@ -167,17 +180,23 @@ function DetallesCliente() {
   const [actividadEditar, setActividadEditar] =
     useState<ActividadComercial | null>(null);
 
-  const [actividadEliminar, setActividadEliminar] =
+  const [actividadCancelada, setActividadCancelada] =
     useState<ActividadComercial | null>(null);
 
   const [comunicacionDe, setComunicacionDe] =
     useState<ActividadComercial | null>(null);
   const [nuevaActividad, setNuevaActividad] = useState(false);
 
-  /**
-   * HOOK PARA ELIMINAR
-   */
-  const deleteActividad = useDeleteActividadComercial();
+  // «Asignar ahora»: lleva al campo cuando la ventana ya está abierta.
+  const irAEjecutiva = useRef(false);
+  useEffect(() => {
+    if (!verDatos || !irAEjecutiva.current) return;
+    irAEjecutiva.current = false;
+    const campo = document.getElementById("ejecutivo-asignado");
+    campo?.scrollIntoView?.({ block: "center" });
+    campo?.focus();
+  }, [verDatos]);
+
   /**
    * Pestaña para ver historial comunicaciones
    */
@@ -295,19 +314,29 @@ function DetallesCliente() {
    */
 
   const ofertas = [...solicitudes].sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime());
-  const pedidosRecientes = [...pedidos].sort((a, b) => new Date(b.fecha_pedido).getTime() - new Date(a.fecha_pedido).getTime());
   const ofertasEnCurso = ofertas.filter((oferta) => !OFERTA_TERMINADA.has(oferta.estado));
-  const pedidosEnCurso = pedidos.filter((pedido) => pedido.estado !== "finalizado" && pedido.estado !== "cancelado");
+  const totalPedidosEnCurso = (porProducir.data?.count ?? 0) + (enProduccion.data?.count ?? 0);
+  const pedidosEnCurso = [...(porProducir.data?.results ?? []), ...(enProduccion.data?.results ?? [])]
+    .sort((a, b) => new Date(b.fecha_pedido).getTime() - new Date(a.fecha_pedido).getTime())
+    .slice(0, PEDIDOS_EN_RESUMEN);
+  const estaPendiente = (actividad: ActividadComercial) => actividad.estado !== "completada" && actividad.estado !== "cancelada";
+  const porFecha = (a: ActividadComercial, b: ActividadComercial) => new Date(a.fecha_programada).getTime() - new Date(b.fecha_programada).getTime();
+  // Lo pendiente, de lo más próximo a lo más lejano; lo terminado, de lo más reciente a lo más antiguo.
+  const pendientes = actividades.filter(estaPendiente).sort(porFecha);
+  const terminadas = actividades.filter((actividad) => !estaPendiente(actividad))
+    .sort((a, b) => new Date(b.fecha_completada ?? b.fecha_programada).getTime() - new Date(a.fecha_completada ?? a.fecha_programada).getTime());
+  const actividadesElegidas = verTerminadas ? terminadas : pendientes;
+  const actividadesVisibles = todasLasActividades ? actividadesElegidas : actividadesElegidas.slice(0, ACTIVIDADES_A_LA_VISTA);
   const inactivo = cliente.estado === "inactivo";
   const nombre = getClientName(cliente);
   const persona = cliente.contacto_principal;
   const telefono = persona?.telefono || cliente.telefono;
   const correo = persona?.correo || cliente.correo;
   const faltantes = [
-    !cliente.numero_documento && "número de documento",
-    cliente.contactos_count === 0 && "una persona de contacto",
-    cliente.ubicaciones_count === 0 && "un lugar de entrega",
-  ].filter(Boolean) as string[];
+    !cliente.numero_documento && { nombre: "Número de documento", crear: null },
+    cliente.contactos_count === 0 && { nombre: "Contacto", crear: "contacto" as const },
+    cliente.ubicaciones_count === 0 && { nombre: "Dirección de entrega", crear: "direccion" as const },
+  ].filter((item) => item !== false);
 
   return (
     <div className="space-y-5">
@@ -336,7 +365,7 @@ function DetallesCliente() {
               <p className="mt-1 text-sm text-muted-foreground">
                 {[
                   cliente.razon_social !== nombre && cliente.razon_social,
-                  cliente.numero_documento && `${cliente.documento_identidad?.toUpperCase() ?? ""} ${cliente.numero_documento}`.trim(),
+                  textoDocumento(cliente),
                   cliente.codigo_cliente && `Código ${cliente.codigo_cliente}`,
                 ].filter(Boolean).join(" · ") || "Sin documento registrado"}
               </p>
@@ -346,23 +375,24 @@ function DetallesCliente() {
               </p>
             </div>
           </div>
+          {!cliente.puede_editar && (
+            <button type="button" onClick={() => setVerDatos(true)} className="whitespace-nowrap rounded-lg border border-border px-3 py-2.5 text-sm font-medium text-foreground hover:bg-secondary">Ver datos</button>
+          )}
           {cliente.puede_editar && (
             <div className="flex flex-wrap gap-2">
-              {activeTab !== "datos" && (
-                <button
-                  type="button"
-                  onClick={() => cambiarSeccion("datos")}
-                  className="inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-border px-3 py-2.5 text-sm font-medium text-foreground hover:bg-secondary sm:flex-none"
-                >
-                  <Pencil className="h-4 w-4 shrink-0" />Editar datos
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => setVerDatos(true)}
+                className="inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-border px-3 py-2.5 text-sm font-medium text-foreground hover:bg-secondary sm:flex-none"
+              >
+                <Pencil className="h-4 w-4 shrink-0" />Editar datos
+              </button>
               <button
                 type="button"
                 onClick={() => setNuevaActividad(true)}
                 className="inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-border px-3 py-2.5 text-sm font-medium text-foreground hover:bg-secondary sm:flex-none"
               >
-                <CalendarClock className="h-4 w-4 shrink-0" />Nueva actividad
+                <CalendarClock className="h-4 w-4 shrink-0" />Agendar llamada o visita
               </button>
               {!inactivo && (
                 <Link
@@ -377,45 +407,77 @@ function DetallesCliente() {
         </div>
       </header>
 
+      {!inactivo && cliente.ejecutivo_asignado === null && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-5 py-3 text-sm text-foreground">
+          <span><strong>Sin ejecutiva asignada.</strong> Quedará a cargo de la ejecutiva que le prepare la primera oferta.</span>
+          {cliente.puede_editar && (
+            <button
+              type="button"
+              onClick={() => {
+                irAEjecutiva.current = true;
+                setVerDatos(true);
+              }}
+              className="font-semibold underline underline-offset-2"
+            >
+              Asignar ahora
+            </button>
+          )}
+        </div>
+      )}
+
       <nav aria-label="Secciones del cliente" className="overflow-x-auto border-b border-border">
         <div className="flex min-w-max">
           <TabButton active={activeTab === "resumen"} onClick={() => cambiarSeccion("resumen")}>Resumen</TabButton>
           <TabButton active={activeTab === "ofertas"} onClick={() => cambiarSeccion("ofertas")} count={solicitudes.length}>Ofertas</TabButton>
           <TabButton active={activeTab === "pedidos"} onClick={() => cambiarSeccion("pedidos")} count={totalPedidos}>Pedidos</TabButton>
-          <TabButton active={activeTab === "actividades"} onClick={() => cambiarSeccion("actividades")} count={actividades.length}>Actividades</TabButton>
-          <TabButton active={activeTab === "datos"} onClick={() => cambiarSeccion("datos")}>Datos y personas</TabButton>
-          <TabButton active={activeTab === "documentos"} onClick={() => cambiarSeccion("documentos")}>Documentos e historial</TabButton>
+          <TabButton active={activeTab === "contactos"} onClick={() => cambiarSeccion("contactos")}>Contactos y direcciones</TabButton>
+          <TabButton active={activeTab === "actividades"} onClick={() => cambiarSeccion("actividades")}>Actividades e historial</TabButton>
+          <TabButton active={activeTab === "documentos"} onClick={() => cambiarSeccion("documentos")}>Documentos</TabButton>
         </div>
       </nav>
 
       {activeTab === "resumen" && (
         <div className="space-y-5">
           {cliente.puede_editar && faltantes.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-5 py-3 text-sm text-foreground">
-              <span>Para completar la ficha falta: {faltantes.join(", ")}.</span>
-              <button type="button" onClick={() => cambiarSeccion("datos")} className="font-semibold underline underline-offset-2">Completar datos</button>
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-5 py-3 text-sm text-foreground">
+              <span>Para completar la ficha falta:</span>
+              {faltantes.map(({ nombre: dato, crear }) => (
+                <button key={dato} type="button" onClick={() => (crear ? cambiarSeccion("contactos", crear) : setVerDatos(true))} className="rounded-full border border-amber-500/50 bg-card px-3 py-1 text-xs font-semibold hover:bg-secondary">+ {dato}</button>
+              ))}
             </div>
           )}
           <div className="grid gap-5 lg:grid-cols-2">
-            <Panel titulo="Persona de contacto" enlace="Ver todas" onEnlace={() => cambiarSeccion("datos")}>
-              {persona || telefono || correo ? (
-                <div className="space-y-2 p-5 text-sm">
-                  <p className="font-medium text-foreground">
-                    {persona ? nombreContacto(persona) : "Contacto general"}
-                    {persona?.cargo && <span className="font-normal text-muted-foreground"> · {persona.cargo}</span>}
+            {/* Sin un contacto se muestran los datos principales del cliente. */}
+            <Panel
+              titulo={persona ? "Contacto principal" : cliente.tipo_persona === "natural" ? "Datos del cliente" : "Datos de la empresa"}
+              enlace={persona || !cliente.puede_editar ? "Ver contactos" : "Agregar contacto"}
+              onEnlace={() => cambiarSeccion("contactos", persona ? null : "contacto")}
+            >
+              <div className="space-y-2 p-5 text-sm">
+                <p className="font-medium text-foreground">
+                  {persona ? nombreContacto(persona) : nombre}
+                  {persona?.cargo && <span className="font-normal text-muted-foreground"> · {persona.cargo}</span>}
+                </p>
+                {!persona && (
+                  <p className="text-muted-foreground">
+                    {[cliente.razon_social !== nombre && cliente.razon_social, textoDocumento(cliente) || "Sin documento"].filter(Boolean).join(" · ")}
                   </p>
-                  {telefono && <a href={`tel:${telefono}`} className="flex w-fit items-center gap-2 text-primary hover:underline"><Phone className="h-4 w-4" />{telefono}</a>}
-                  {correo && <a href={`mailto:${correo}`} className="flex w-fit items-center gap-2 break-all text-primary hover:underline"><Mail className="h-4 w-4 shrink-0" />{correo}</a>}
-                  {cliente.ubicacion_principal && (
-                    <p className="flex items-center gap-2 text-muted-foreground">
-                      <MapPin className="h-4 w-4 shrink-0" />
-                      {[cliente.ubicacion_principal.alias, cliente.ubicacion_principal.ciudad, cliente.ubicacion_principal.direccion].filter(Boolean).join(" · ")}
-                    </p>
-                  )}
-                </div>
-              ) : <Vacio>Todavía no hay una persona de contacto.</Vacio>}
+                )}
+                {telefono
+                  ? <a href={`tel:${telefono}`} className="flex w-fit items-center gap-2 text-primary hover:underline"><Phone className="h-4 w-4" />{telefono}</a>
+                  : <p className="flex items-center gap-2 text-muted-foreground"><Phone className="h-4 w-4" />Sin teléfono</p>}
+                {correo
+                  ? <a href={`mailto:${correo}`} className="flex w-fit items-center gap-2 break-all text-primary hover:underline"><Mail className="h-4 w-4 shrink-0" />{correo}</a>
+                  : <p className="flex items-center gap-2 text-muted-foreground"><Mail className="h-4 w-4" />Sin correo</p>}
+                <p className="flex items-center gap-2 text-muted-foreground">
+                  <MapPin className="h-4 w-4 shrink-0" />
+                  {(cliente.ubicacion_principal
+                    ? [cliente.ubicacion_principal.alias, cliente.ubicacion_principal.ciudad, cliente.ubicacion_principal.direccion].filter(Boolean).join(" · ")
+                    : cliente.direccion) || "Sin dirección"}
+                </p>
+              </div>
             </Panel>
-            <Panel titulo="Próxima actividad" enlace="Ver agenda" onEnlace={() => cambiarSeccion("actividades")}>
+            <Panel titulo="Próxima actividad" enlace="Ver todas" onEnlace={() => cambiarSeccion("actividades")}>
               {isLoadingActividades ? <LoadingMessage /> : proximaActividad
                 ? <div className="p-5"><NextActivityCard actividad={proximaActividad} /></div>
                 : <Vacio>No hay actividades pendientes.</Vacio>}
@@ -427,9 +489,9 @@ function DetallesCliente() {
                 ))
                 : <Vacio>No hay ofertas en curso.</Vacio>}
             </Panel>
-            <Panel titulo={`Pedidos en curso (${pedidosEnCurso.length})`} enlace="Ver todos" onEnlace={() => cambiarSeccion("pedidos")}>
+            <Panel titulo={`Pedidos en curso (${totalPedidosEnCurso})`} enlace="Ver todos" onEnlace={() => cambiarSeccion("pedidos")}>
               {isLoadingPedidos ? <LoadingMessage /> : pedidosEnCurso.length
-                ? pedidosEnCurso.slice(0, 3).map((pedido, index, lista) => (
+                ? pedidosEnCurso.map((pedido, index, lista) => (
                   <PedidoRow key={pedido.id} pedido={pedido} last={index === lista.length - 1} />
                 ))
                 : <Vacio>No hay pedidos en curso.</Vacio>}
@@ -440,59 +502,90 @@ function DetallesCliente() {
 
       {activeTab === "ofertas" && (
         <section className="rounded-xl border border-border bg-card">
-          {isLoadingSolicitudes ? <LoadingMessage /> : ofertas.length > 0
-            ? ofertas.map((oferta, index) => (
-              <SolicitudRow
-                key={oferta.id}
-                solicitud={oferta}
-                last={index === ofertas.length - 1}
-                onViewComunicaciones={(item) => setSolicitudComunicacionId(item.id)}
-              />
-            ))
-            : <EmptyState title="Todavía no hay ofertas" description="Usa «Nueva oferta» para preparar la primera." />}
+          <TablaCliente
+            columnas={["Oferta", "Fecha", "Descripción", "Cantidad", "Entrega", "Estado", ""]}
+            items={ofertas}
+            cargando={isLoadingSolicitudes}
+            placeholder="Buscar oferta"
+            textoBusqueda={(oferta) => [`#${oferta.id}`, oferta.descripcion, formatDate(oferta.fecha), getSolicitudEstadoLabel(oferta.estado), oferta.cierre && ETIQUETA_CIERRE[oferta.cierre.tipo]].filter(Boolean).join(" ")}
+            vacio={<EmptyState title="Todavía no hay ofertas" description="Usa «Nueva oferta» para preparar la primera." />}
+            fila={(oferta) => (
+              <>
+                <td className={`${CELDA} whitespace-nowrap`}><Link to={`/requerimientos/${oferta.id}`} className="font-medium text-primary hover:underline">Oferta #{oferta.id}</Link></td>
+                <td className={`${CELDA} whitespace-nowrap text-muted-foreground`}>{formatDate(oferta.fecha)}</td>
+                <td className={CELDA}><p className="line-clamp-2 min-w-40 max-w-md">{oferta.descripcion || "Sin descripción"}</p></td>
+                <td className={`${CELDA} whitespace-nowrap`}>
+                  {[oferta.cantidad_unidades && `${formatNumber(oferta.cantidad_unidades)} unidades`, oferta.cantidad_kg && `${formatNumber(oferta.cantidad_kg)} kg`].filter(Boolean).join(" · ") || "—"}
+                </td>
+                <td className={`${CELDA} whitespace-nowrap text-muted-foreground`}>{oferta.fecha_entrega ? formatDate(oferta.fecha_entrega) : "—"}</td>
+                <td className={CELDA}>
+                  {oferta.cierre
+                    ? <MotivoCierre cierre={oferta.cierre} oferta={`Oferta #${oferta.id}`} solicitudId={oferta.id} />
+                    : <EstadoSolicitudBadge estado={oferta.estado} />}
+                </td>
+                <td className={`${CELDA} text-right`}>
+                  <BotonFila titulo="Ver comunicaciones" onClick={() => setSolicitudComunicacionId(oferta.id)}><MessageCircle className="h-4 w-4" /></BotonFila>
+                </td>
+              </>
+            )}
+          />
         </section>
       )}
 
-      {activeTab === "pedidos" && (
-        <section className="rounded-xl border border-border bg-card">
-          {isLoadingPedidos ? <LoadingMessage /> : pedidosRecientes.length > 0
-            ? pedidosRecientes.map((pedido, index) => (
-              <PedidoRow key={pedido.id} pedido={pedido} last={index === pedidosRecientes.length - 1} />
-            ))
-            : <EmptyState title="Todavía no hay pedidos" description="Los pedidos aparecen aquí cuando el cliente acepta una oferta." />}
-          {totalPedidos > pedidos.length && (
-            <p className="border-t border-border px-6 py-3 text-center text-xs text-muted-foreground">
-              Se muestran los {pedidos.length} más recientes de {totalPedidos}. <Link to="/pedido" className="font-medium text-primary hover:underline">Ver todos en Pedidos comerciales</Link>
-            </p>
-          )}
-        </section>
+      {activeTab === "pedidos" && <PedidosCliente clienteId={clienteId} />}
+
+      {activeTab === "contactos" && (
+        <div className="grid items-start gap-5 xl:grid-cols-2">
+          <ContactosComercialesSection cuentaComercialId={clienteId} puedeEditar={cliente.puede_editar} crearAlAbrir={crearAlAbrir === "contacto" && cliente.puede_editar} />
+          <UbicacionesComercialesSection cuentaComercialId={clienteId} puedeEditar={cliente.puede_editar} crearAlAbrir={crearAlAbrir === "direccion" && cliente.puede_editar} />
+        </div>
       )}
 
       {activeTab === "actividades" && (
-        <section className="rounded-xl border border-border bg-card">
-          {isLoadingActividades ? <LoadingMessage /> : actividades.length > 0
-            ? [...actividades]
-              .sort((a, b) => new Date(b.fecha_programada).getTime() - new Date(a.fecha_programada).getTime())
-              .map((actividad, index, lista) => (
+        <div className="grid items-start gap-5 xl:grid-cols-[20rem_minmax(0,1fr)]">
+          <section className="rounded-xl border border-border bg-card">
+            <header className="border-b border-border px-5 py-4">
+              <h2 className="text-base font-semibold text-foreground">Actividades</h2>
+              <div role="group" aria-label="Actividades a mostrar" className="mt-3 grid grid-cols-2 gap-1 rounded-lg bg-secondary p-1 text-sm font-medium">
+                {[{ nombre: "Por hacer", total: pendientes.length, valor: false }, { nombre: "Terminadas", total: terminadas.length, valor: true }].map(({ nombre: opcion, total, valor }) => (
+                  <button key={opcion} type="button" aria-pressed={verTerminadas === valor} onClick={() => { setVerTerminadas(valor); setTodasLasActividades(false); }} className={`rounded-md px-2 py-1.5 ${verTerminadas === valor ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+                    {opcion} ({total})
+                  </button>
+                ))}
+              </div>
+            </header>
+            {isLoadingActividades ? <LoadingMessage /> : actividadesVisibles.length > 0
+              ? actividadesVisibles.map((actividad, index) => (
                 <ActivityRow
                   key={actividad.id}
                   actividad={actividad}
-                  last={index === lista.length - 1}
+                  last={index === actividadesVisibles.length - 1}
+                  puedeGestionar={cliente.puede_editar}
                   onEdit={() => setActividadEditar(actividad)}
-                  onDelete={() => setActividadEliminar(actividad)}
+                  onCancelada={setActividadCancelada}
                   onRegistrarComunicacion={() => setComunicacionDe(actividad)}
                 />
               ))
-            : <EmptyState title="Todavía no hay actividades" description="Agenda una llamada, visita o reunión con «Nueva actividad»." />}
-        </section>
+              : (
+                <div className="px-5 py-6 text-center text-sm text-muted-foreground">
+                  <p>{verTerminadas ? "Todavía no hay actividades terminadas." : "No hay nada pendiente con este cliente."}</p>
+                  {!verTerminadas && cliente.puede_editar && <button type="button" onClick={() => setNuevaActividad(true)} className="mt-2 font-medium text-primary hover:underline">Agendar llamada o visita</button>}
+                </div>
+              )}
+            {actividadesElegidas.length > ACTIVIDADES_A_LA_VISTA && (
+              <button type="button" onClick={() => setTodasLasActividades((actual) => !actual)} className="w-full border-t border-border px-5 py-3 text-sm font-medium text-primary hover:bg-secondary/40">
+                {todasLasActividades ? "Ver menos" : `Ver las ${actividadesElegidas.length}`}
+              </button>
+            )}
+          </section>
+          <HistorialCliente clienteId={clienteId} />
+        </div>
       )}
 
-      {/* Sigue montada al cambiar de sección para no perder lo escrito sin guardar. */}
-      <div hidden={activeTab !== "datos"} className={activeTab === "datos" ? "space-y-5" : undefined}>
-        <FichaGeneralEditable cuenta={cliente} />
-        <ContactosComercialesSection cuentaComercialId={clienteId} puedeEditar={cliente.puede_editar} />
-        <UbicacionesComercialesSection cuentaComercialId={clienteId} puedeEditar={cliente.puede_editar} />
-      </div>
+      {verDatos && (
+        <FichaGeneralEditable cuenta={cliente} onCerrar={() => setVerDatos(false)} onGuardado={() => { setVerDatos(false); setDatosGuardados(true); }} />
+      )}
+      <Toast open={datosGuardados} type="success" title="Datos actualizados" description="Los cambios se guardaron correctamente." onClose={() => setDatosGuardados(false)} />
 
       {activeTab === "documentos" && (
         <div className="space-y-5">
@@ -500,36 +593,7 @@ function DetallesCliente() {
         </div>
       )}
 
-      {/* CONFIRMAR ELIMINACIÓN */}
-      <ConfirmDialog
-        open={actividadEliminar !== null}
-        title="Eliminar actividad"
-        description={
-          actividadEliminar
-            ? `¿Estás seguro de eliminar la actividad "${actividadEliminar.descripcion}"? Esta acción no se puede deshacer.`
-            : ""
-        }
-        confirmText="Eliminar"
-        cancelText="Cancelar"
-        loading={deleteActividad.isPending}
-        onConfirm={async () => {
-          if (!actividadEliminar) return;
-
-          try {
-            await deleteActividad.mutateAsync(
-              actividadEliminar.id,
-            );
-
-            setActividadEliminar(null);
-          } catch (error) {
-            console.error(
-              "Error al eliminar actividad:",
-              error,
-            );
-          }
-        }}
-        onCancel={() => setActividadEliminar(null)}
-      />
+      {actividadCancelada && <AvisoCancelada actividad={actividadCancelada} onClose={() => setActividadCancelada(null)} />}
 
       {/* REGISTRAR COMUNICACIÓN */}
       <RegistrarComunicacionModal
@@ -605,9 +669,11 @@ function nombreContacto(contacto: ContactoComercial): string {
 function ContactosComercialesSection({
   cuentaComercialId,
   puedeEditar,
+  crearAlAbrir = false,
 }: {
   cuentaComercialId: number;
   puedeEditar: boolean;
+  crearAlAbrir?: boolean;
 }) {
   const [mostrarInactivos, setMostrarInactivos] = useState(false);
   const {
@@ -621,14 +687,19 @@ function ContactosComercialesSection({
   const actualizarContacto = useUpdateContactoComercial();
   const desactivarContacto = useDesactivarContactoComercial();
 
-  const [mostrarFormulario, setMostrarFormulario] = useState(false);
+  const [mostrarFormulario, setMostrarFormulario] = useState(crearAlAbrir);
   const [contactoEditar, setContactoEditar] =
     useState<ContactoComercial | null>(null);
   const [contactoDesactivar, setContactoDesactivar] =
     useState<ContactoComercial | null>(null);
   const [formulario, setFormulario] =
-    useState<ContactoFormState>(contactoFormInicial);
+    // Solo se abre así cuando el cliente aún no tiene un contacto principal.
+    useState<ContactoFormState>({ ...contactoFormInicial, es_principal: crearAlAbrir });
   const [errorFormulario, setErrorFormulario] = useState("");
+
+  // El principal queda siempre primero y los inactivos al final.
+  const contactosOrdenados = [...contactos].sort((a, b) =>
+    Number(b.activo) - Number(a.activo) || Number(b.es_principal) - Number(a.es_principal) || nombreContacto(a).localeCompare(nombreContacto(b), "es"));
 
   const guardando =
     crearContacto.isPending || actualizarContacto.isPending;
@@ -672,6 +743,7 @@ function ContactosComercialesSection({
     campo: keyof ContactoFormState,
     valor: string | boolean,
   ) => {
+    setErrorFormulario("");
     setFormulario((actual) => ({ ...actual, [campo]: valor }));
   };
 
@@ -681,6 +753,15 @@ function ContactosComercialesSection({
 
     if (!formulario.nombres.trim()) {
       setErrorFormulario("Ingresa el nombre del contacto.");
+      return;
+    }
+
+    const errorDatos = primerError(
+      { telefono: formulario.telefono, correo: formulario.correo },
+      contactoEditar ?? undefined,
+    );
+    if (errorDatos) {
+      setErrorFormulario(errorDatos);
       return;
     }
 
@@ -716,7 +797,9 @@ function ContactosComercialesSection({
     } catch (err) {
       console.error("Error al guardar el contacto comercial:", err);
       setErrorFormulario(
-        "No se pudo guardar el contacto. Verifica los datos e inténtalo nuevamente.",
+        err instanceof Error && err.message
+          ? err.message
+          : "No se pudo guardar el contacto. Verifica los datos e inténtalo nuevamente.",
       );
     }
   };
@@ -743,19 +826,21 @@ function ContactosComercialesSection({
           <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary"><ContactRound className="h-5 w-5" /></span>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-semibold text-foreground">Personas e interlocutores</h2>
-              <span className="rounded-full bg-background px-2.5 py-1 text-xs font-medium text-muted-foreground">{contactos.filter((contacto) => contacto.activo).length} activas</span>
+              <h2 className="font-semibold text-foreground">Contactos</h2>
+              <span className="rounded-full bg-background px-2.5 py-1 text-xs font-medium text-muted-foreground">{contactos.filter((contacto) => contacto.activo).length}</span>
             </div>
-            <p className="mt-1 text-sm text-muted-foreground">Contactos asociados a esta cuenta comercial.</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Con quién se habla en este cliente.{" "}
+              <button type="button" onClick={() => setMostrarInactivos((value) => !value)} className="font-medium text-primary hover:underline">
+                {mostrarInactivos ? "Ocultar inactivos" : "Ver inactivos"}
+              </button>
+            </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => setMostrarInactivos((value) => !value)} className="rounded-lg border border-border bg-card px-3 py-2.5 text-sm font-medium text-foreground hover:bg-secondary">
-            {mostrarInactivos ? "Ocultar inactivos" : "Ver inactivos"}
-          </button>
+        <div className="shrink-0">
           {puedeEditar && <button type="button" onClick={abrirNuevo} className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90">
-            <UserPlus className="h-4 w-4" /> Agregar persona
+            <UserPlus className="h-4 w-4" /> Agregar contacto
           </button>}
         </div>
       </div>
@@ -775,88 +860,44 @@ function ContactosComercialesSection({
         </div>
       ) : contactos.length === 0 ? (
         <EmptyState
-          title="No hay contactos registrados"
-          description="Agrega el primer contacto comercial de esta empresa."
+          title="Todavía no hay contactos"
+          description="Agrega a la persona con la que se habla en este cliente."
         />
       ) : (
-        <div className="divide-y divide-border">
-          {contactos.map((contacto) => (
-            <div
-              key={contacto.id}
-              className={`flex flex-col gap-4 px-6 py-5 transition-colors sm:flex-row sm:items-start sm:justify-between ${contacto.activo ? "" : "bg-secondary/20 opacity-75"}`}
-            >
-              <div className="flex min-w-0 gap-3">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                  <User className="h-5 w-5" />
-                </div>
-
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-medium text-foreground">
-                      {nombreContacto(contacto) || "Contacto sin nombre"}
-                    </p>
-                    {contacto.es_principal && contacto.activo && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-1 text-xs font-medium text-amber-600 dark:text-amber-400">
-                        <Star className="h-3 w-3 fill-current" />
-                        Principal
-                      </span>
-                    )}
-                    {!contacto.activo && <span className="rounded-full bg-secondary px-2 py-1 text-xs font-medium text-muted-foreground">Inactiva</span>}
-                  </div>
-
-                  {(contacto.cargo || contacto.area) && (
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      {[contacto.cargo, contacto.area]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </p>
+        <TablaCliente
+          columnas={puedeEditar ? ["Contacto", "Teléfono y correo", ""] : ["Contacto", "Teléfono y correo"]}
+          items={contactosOrdenados}
+          porPagina={8}
+          placeholder="Buscar contacto"
+          textoBusqueda={(contacto) => [nombreContacto(contacto), contacto.cargo, contacto.area, contacto.telefono, contacto.correo, contacto.direccion].filter(Boolean).join(" ")}
+          vacio={null}
+          fila={(contacto) => (
+            <>
+              <td className={CELDA}>
+                <p className="flex flex-wrap items-center gap-2 font-medium">
+                  {nombreContacto(contacto) || "Contacto sin nombre"}
+                  {contacto.es_principal && contacto.activo && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-600 dark:text-amber-400"><Star className="h-3 w-3 fill-current" />Principal</span>
                   )}
-
-                  <div className="mt-2 flex flex-col gap-1 text-sm text-muted-foreground">
-                    {contacto.telefono && (
-                      <span className="inline-flex items-center gap-2">
-                        <Phone className="h-3.5 w-3.5" />
-                        {contacto.telefono}
-                      </span>
-                    )}
-                    {contacto.correo && (
-                      <span className="inline-flex items-center gap-2 break-all">
-                        <Mail className="h-3.5 w-3.5 shrink-0" />
-                        {contacto.correo}
-                      </span>
-                    )}
-                    {contacto.direccion && (
-                      <span className="inline-flex items-center gap-2">
-                        <MapPin className="h-3.5 w-3.5" />
-                        {contacto.direccion}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {puedeEditar && <div className="flex shrink-0 items-center gap-2 sm:justify-end">
-                <button
-                  type="button"
-                  onClick={() => abrirEdicion(contacto)}
-                  className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-secondary"
-                >
-                  <Pencil className="h-4 w-4" />
-                  Editar
-                </button>
-                {contacto.activo ? <button
-                  type="button"
-                  onClick={() => setContactoDesactivar(contacto)}
-                  disabled={desactivarContacto.isPending}
-                  className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-medium text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-50"
-                >
-                  <Trash2 className="h-4 w-4" />
-                  Desactivar
-                </button> : <button type="button" onClick={() => actualizarContacto.mutate({ id: contacto.id, data: { activo: true } })} disabled={actualizarContacto.isPending} className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-medium text-emerald-700 hover:bg-emerald-500/10 disabled:opacity-50"><RotateCcw className="h-4 w-4" />Reactivar</button>}
-              </div>}
-            </div>
-          ))}
-        </div>
+                  {!contacto.activo && <span className="rounded-full bg-secondary px-2 py-0.5 text-xs font-medium text-muted-foreground">Inactivo</span>}
+                </p>
+                {(contacto.cargo || contacto.area) && <p className="mt-0.5 text-xs text-muted-foreground">{[contacto.cargo, contacto.area].filter(Boolean).join(" · ")}</p>}
+              </td>
+              <td className={CELDA}>
+                {contacto.telefono && <a href={`tel:${contacto.telefono}`} className="block w-fit whitespace-nowrap hover:text-primary hover:underline">{contacto.telefono}</a>}
+                {contacto.correo && <a href={`mailto:${contacto.correo}`} className="mt-0.5 block w-fit break-all text-xs text-muted-foreground hover:text-primary hover:underline">{contacto.correo}</a>}
+                {contacto.direccion && <p className="mt-0.5 text-xs text-muted-foreground">{contacto.direccion}</p>}
+                {!contacto.telefono && !contacto.correo && !contacto.direccion && "—"}
+              </td>
+              {puedeEditar && <td className={`${CELDA} whitespace-nowrap text-right`}>
+                <BotonFila titulo="Editar contacto" onClick={() => abrirEdicion(contacto)}><Pencil className="h-4 w-4" /></BotonFila>
+                {contacto.activo
+                  ? <BotonFila titulo="Desactivar contacto" peligro onClick={() => setContactoDesactivar(contacto)} disabled={desactivarContacto.isPending}><Trash2 className="h-4 w-4" /></BotonFila>
+                  : <BotonFila titulo="Reactivar contacto" onClick={() => actualizarContacto.mutate({ id: contacto.id, data: { activo: true } })} disabled={actualizarContacto.isPending}><RotateCcw className="h-4 w-4" /></BotonFila>}
+              </td>}
+            </>
+          )}
+        />
       )}
 
       {mostrarFormulario && (
@@ -868,9 +909,9 @@ function ContactosComercialesSection({
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wider text-primary">Personas vinculadas</p>
                   <h3 className="mt-1 font-semibold text-foreground">
-                    {contactoEditar ? "Editar interlocutor" : "Nuevo interlocutor"}
+                    {contactoEditar ? "Editar contacto" : "Nuevo contacto"}
                   </h3>
-                  <p className="mt-1 text-sm text-muted-foreground">Datos de contacto y responsabilidad en la cuenta.</p>
+                  <p className="mt-1 text-sm text-muted-foreground">Cómo comunicarse y qué función cumple.</p>
                 </div>
               </div>
               <button
@@ -884,6 +925,14 @@ function ContactosComercialesSection({
             </div>
 
             <form onSubmit={guardarContacto} className="space-y-5 p-6">
+              {errorFormulario && (
+                <div className="sticky top-0 z-10 -mx-6 bg-card px-6 py-2">
+                  <p role="alert" className="rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+                    {errorFormulario}
+                  </p>
+                </div>
+              )}
+
               <div className="rounded-xl border border-border bg-secondary/20 p-4">
                 <p className="mb-4 text-sm font-semibold text-foreground">Información de la persona</p>
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -904,7 +953,7 @@ function ContactosComercialesSection({
                     onChange={(value) => cambiarCampo("apellido_materno", value)}
                   />
                   <CampoContacto
-                    label="Cargo"
+                    label="Cargo/Parentesco"
                     value={formulario.cargo}
                     onChange={(value) => cambiarCampo("cargo", value)}
                   />
@@ -913,17 +962,21 @@ function ContactosComercialesSection({
                     value={formulario.area}
                     onChange={(value) => cambiarCampo("area", value)}
                   />
-                  <CampoContacto
-                    label="Teléfono"
+                  <CampoTelefono
+                    etiqueta="Teléfono"
+                    original={contactoEditar?.telefono}
                     value={formulario.telefono}
                     onChange={(value) => cambiarCampo("telefono", value)}
-                    inputType="tel"
+                    claseEtiqueta={etiquetaContacto}
+                    claseControl={controlContacto}
                   />
-                  <CampoContacto
-                    label="Correo electrónico"
+                  <CampoCorreo
+                    etiqueta="Correo electrónico"
+                    original={contactoEditar?.correo}
                     value={formulario.correo}
                     onChange={(value) => cambiarCampo("correo", value)}
-                    inputType="email"
+                    claseEtiqueta={etiquetaContacto}
+                    claseControl={controlContacto}
                   />
                   <CampoContacto
                     label="Dirección"
@@ -943,19 +996,13 @@ function ContactosComercialesSection({
                     }
                     className="h-4 w-4 rounded border-border accent-primary"
                   />
-                  Interlocutor principal
+                  Contacto principal
                 </label>
                 <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-border p-3 text-sm text-foreground">
                   <input type="checkbox" checked={formulario.activo} onChange={(event) => cambiarCampo("activo", event.target.checked)} className="h-4 w-4 rounded border-border accent-primary" />
                   Persona activa
                 </label>
               </div>
-
-              {errorFormulario && (
-                <p role="alert" className="rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2 text-sm text-destructive">
-                  {errorFormulario}
-                </p>
-              )}
 
               <div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:justify-end">
                 <button
@@ -1020,30 +1067,31 @@ function ContactosComercialesSection({
   );
 }
 
+const etiquetaContacto = "mb-1.5 block text-sm font-medium text-foreground";
+const controlContacto = "w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20";
+
 function CampoContacto({
   label,
   value,
   onChange,
   required = false,
-  inputType = "text",
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   required?: boolean;
-  inputType?: string;
 }) {
   return (
     <label className="block min-w-0">
-      <span className="mb-1.5 block text-sm font-medium text-foreground">
+      <span className={etiquetaContacto}>
         {label}
       </span>
       <input
-        type={inputType}
+        type="text"
         value={value}
         onChange={(event) => onChange(event.target.value)}
         required={required}
-        className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
+        className={controlContacto}
       />
     </label>
   );
@@ -1129,7 +1177,7 @@ function NextActivityCard({
     <div className="rounded-lg border border-border bg-secondary/30 p-4">
       <div className="flex items-start gap-3">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-          {getActividadIcon(actividad.tipo)}
+          {iconoActividad(actividad.tipo)}
         </div>
 
         <div className="min-w-0 flex-1">
@@ -1161,68 +1209,44 @@ function NextActivityCard({
 function ActivityRow({
   actividad,
   last,
+  puedeGestionar,
   onEdit,
-  onDelete,
+  onCancelada,
   onRegistrarComunicacion,
 }: {
   actividad: ActividadComercial;
   last: boolean;
+  puedeGestionar: boolean;
   onEdit: () => void;
-  onDelete: () => void;
+  onCancelada: (actividad: ActividadComercial) => void;
   onRegistrarComunicacion: () => void;
 }) {
+  const pendiente = actividad.estado !== "completada" && actividad.estado !== "cancelada";
+  const atrasada = pendiente && new Date(actividad.fecha_programada) < new Date();
   return (
-    <div
-      className={`flex gap-4 px-6 py-4 ${!last ? "border-b border-border" : ""
-        }`}
-    >
+    <div className={`flex gap-3 py-4 pl-5 pr-3 ${last ? "" : "border-b border-border"}`}>
       <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-        {getActividadIcon(actividad.tipo)}
+        {iconoActividad(actividad.tipo)}
       </div>
-
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p className="text-sm font-medium text-foreground">
-              {getActividadTipoLabel(actividad.tipo)}
-            </p>
-
-            <p className="mt-1 text-sm text-muted-foreground">
-              {actividad.descripcion || "Sin descripción"}
-            </p>
-          </div>
-
-          <EstadoActividadBadge
-            estado={actividad.estado}
-          />
-        </div>
-
-        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-          <span>
-            {formatDateTime(actividad.fecha_programada)}
-          </span>
-
-          {actividad.fecha_completada && (
-            <span>
-              Completada:{" "}
-              {formatDateTime(actividad.fecha_completada)}
-            </span>
-          )}
-
-          {actividad.resultado && (
-            <span>
-              Resultado: {actividad.resultado}
-            </span>
-          )}
-        </div>
+      <div className="min-w-0 flex-1 text-sm">
+        <p className="font-medium text-foreground">{getActividadTipoLabel(actividad.tipo)}</p>
+        <p className="mt-0.5 break-words text-muted-foreground">{actividad.descripcion || "Sin descripción"}</p>
+        {/* Una sola fecha: cuándo toca o cuándo se hizo. */}
+        <p className={`mt-1.5 text-xs font-medium ${atrasada ? "text-destructive" : "text-foreground"}`}>
+          {pendiente
+            ? `${atrasada ? "Atrasada: era para el" : "Para el"} ${formatDateTime(actividad.fecha_programada)}`
+            : actividad.estado === "cancelada"
+              ? `Cancelada: era para el ${formatDateTime(actividad.fecha_programada)}`
+              : `Completada el ${formatDateTime(actividad.fecha_completada ?? actividad.fecha_programada)}`}
+        </p>
+        {actividad.resultado && <p className="mt-1 break-words text-xs text-muted-foreground">Resultado: {actividad.resultado}</p>}
       </div>
-      {/*Acciones*/}
-      <ActividadMenu
+      {puedeGestionar && <ActividadMenu
         actividad={actividad}
         onEdit={onEdit}
-        onDelete={onDelete}
+        onCancelada={onCancelada}
         onRegistrarComunicacion={onRegistrarComunicacion}
-      />
+      />}
     </div>
   );
 }
@@ -1230,11 +1254,9 @@ function ActivityRow({
 function SolicitudRow({
   solicitud,
   last,
-  onViewComunicaciones,
 }: {
   solicitud: SolicitudComercial;
   last: boolean;
-  onViewComunicaciones?: (solicitud: SolicitudComercial) => void;
 }) {
   return (
     <div
@@ -1262,9 +1284,7 @@ function SolicitudRow({
             </p>
           </div>
 
-          <EstadoSolicitudBadge
-            estado={solicitud.estado}
-          />
+          {!solicitud.cierre && <EstadoSolicitudBadge estado={solicitud.estado} />}
         </div>
 
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
@@ -1292,21 +1312,15 @@ function SolicitudRow({
         </div>
       </Link>
 
-      {/* Acción de comunicaciones */}
-      {onViewComunicaciones && <div className="flex shrink-0 items-center">
-        <button
-          type="button"
-          onClick={() => onViewComunicaciones(solicitud)}
-          className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-secondary"
-          title={`Ver comunicaciones de la solicitud #${solicitud.id}`}
-        >
-          <MessageCircle className="h-4 w-4" />
-          <span className="hidden sm:inline">Comunicaciones</span>
-        </button>
-      </div>}
+      {solicitud.cierre && (
+        <div className="shrink-0"><MotivoCierre cierre={solicitud.cierre} oferta={`Oferta #${solicitud.id}`} solicitudId={solicitud.id} /></div>
+      )}
     </div>
   );
 }
+
+const montoPedido = (pedido: Pedido) =>
+  `${pedido.moneda === "USD" ? "USD" : "Bs"} ${Number(pedido.subtotal).toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 function PedidoRow({
   pedido,
@@ -1333,7 +1347,7 @@ function PedidoRow({
             </p>
 
             <p className="mt-1 text-sm text-muted-foreground">
-              {formatDate(pedido.fecha_pedido)} · {pedido.moneda === "USD" ? "USD" : "Bs"} {Number(pedido.subtotal).toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              {formatDate(pedido.fecha_pedido)} · {montoPedido(pedido)}
             </p>
           </div>
 
@@ -1356,6 +1370,70 @@ function PedidoRow({
         </div>
       </div>
     </Link>
+  );
+}
+
+function BotonFila({ titulo, onClick, disabled, peligro = false, children }: {
+  titulo: string;
+  onClick: () => void;
+  disabled?: boolean;
+  peligro?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <button type="button" title={titulo} aria-label={titulo} onClick={onClick} disabled={disabled} className={`rounded-lg p-2 text-muted-foreground transition-colors hover:bg-secondary disabled:opacity-50 ${peligro ? "hover:text-destructive" : "hover:text-foreground"}`}>
+      {children}
+    </button>
+  );
+}
+
+function PedidosCliente({ clienteId }: { clienteId: number }) {
+  const [pagina, setPagina] = useState(1);
+  const [estado, setEstado] = useState("");
+  const [texto, setTexto] = useState("");
+  const [busqueda, setBusqueda] = useState("");
+  // Espera a que se termine de escribir antes de consultar.
+  useEffect(() => {
+    const espera = window.setTimeout(() => { setBusqueda(texto.trim()); setPagina(1); }, 300);
+    return () => window.clearTimeout(espera);
+  }, [texto]);
+  const { data, isLoading, isError } = usePedidos(filtroPedidos(clienteId, pagina, busqueda, estado));
+
+  return (
+    <section className="rounded-xl border border-border bg-card">
+      {isError ? <p role="alert" className="px-6 py-8 text-sm text-destructive">No se pudieron cargar los pedidos.</p> : (
+        <TablaCliente
+          columnas={["Pedido", "Fecha", "Oferta", "Entrega comprometida", "Total", "Estado"]}
+          items={data?.results ?? []}
+          cargando={isLoading}
+          porPagina={PEDIDOS_POR_PAGINA}
+          placeholder="Buscar por número de pedido"
+          servidor={{ total: data?.count ?? 0, pagina, onPagina: setPagina, busqueda: texto, onBusqueda: setTexto, filtrado: busqueda !== "" || estado !== "" }}
+          filtros={(
+            <select value={estado} onChange={(event) => { setEstado(event.target.value); setPagina(1); }} aria-label="Estado del pedido" className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground">
+              <option value="">Todos los estados</option>
+              <option value="borrador">{getPedidoEstadoLabel("borrador")}</option>
+              {/* El servidor incluye también los confirmados en este filtro. */}
+              <option value="habilitado_produccion">Confirmado o habilitado</option>
+              <option value="en_produccion">{getPedidoEstadoLabel("en_produccion")}</option>
+              <option value="finalizado">{getPedidoEstadoLabel("finalizado")}</option>
+              <option value="cancelado">{getPedidoEstadoLabel("cancelado")}</option>
+            </select>
+          )}
+          vacio={<EmptyState title="Todavía no hay pedidos" description="Los pedidos aparecen aquí cuando el cliente acepta una oferta." />}
+          fila={(pedido) => (
+            <>
+              <td className={`${CELDA} whitespace-nowrap`}><Link to={`/pedido?pedido=${pedido.id}`} className="font-medium text-primary hover:underline">{pedido.numero}</Link></td>
+              <td className={`${CELDA} whitespace-nowrap text-muted-foreground`}>{formatDate(pedido.fecha_pedido)}</td>
+              <td className={`${CELDA} whitespace-nowrap text-muted-foreground`}>{pedido.cotizacion_numero || "—"}</td>
+              <td className={`${CELDA} whitespace-nowrap text-muted-foreground`}>{pedido.fecha_entrega_comprometida ? formatDate(pedido.fecha_entrega_comprometida) : "—"}</td>
+              <td className={`${CELDA} whitespace-nowrap font-medium tabular-nums`}>{montoPedido(pedido)}</td>
+              <td className={CELDA}><EstadoPedidoBadge estado={pedido.estado} /></td>
+            </>
+          )}
+        />
+      )}
+    </section>
   );
 }
 
@@ -1468,20 +1546,10 @@ function LoadingMessage() {
 
 
 
-function getActividadIcon(
-  tipo: ActividadComercial["tipo"],
-) {
-  switch (tipo) {
-    case "llamada":
-      return <Phone className="h-4 w-4" />;
-
-    case "reunion":
-      return <CalendarDays className="h-4 w-4" />;
-
-    default:
-      return <CalendarClock className="h-4 w-4" />;
-  }
-}
+const iconoActividad = (tipo: ActividadComercial["tipo"]) => {
+  const Icono = getActividadIcon(tipo);
+  return <Icono className="h-4 w-4" />;
+};
 
 
 function getActividadEstadoLabel(

@@ -28,6 +28,7 @@ import type {
 } from "../comercial.types";
 import type { ApiQueryParams } from "@/api/api.types";
 import { getClientName, getSolicitudEstadoLabel } from "../utils/comercial.formatters";
+import MotivoCierre from "../components/ofertas/MotivoCierre";
 import { fechaIso, textoPlazoEntrega } from "../utils/entrega";
 
 const COTIZACIONES_VACIAS: Cotizacion[] = [];
@@ -508,7 +509,9 @@ function RequerimientoRow({
 
       <span className="text-sm text-muted-foreground">{textoPlazoEntrega(version)}</span>
 
-      <EstadoOferta estado={estadoOferta} />
+      {requerimiento.cierre
+        ? <MotivoCierre cierre={requerimiento.cierre} oferta={oferta?.numero || `Oferta #${requerimiento.id}`} solicitudId={requerimiento.id} />
+        : <EstadoOferta estado={estadoOferta} />}
 
       {/* Seguimiento: abre el detalle para registrar la acción */}
       <button

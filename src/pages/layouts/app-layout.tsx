@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { ChevronLeft, X } from "lucide-react";
 import { Outlet, useNavigate } from "react-router-dom";
 
@@ -13,6 +13,9 @@ import { navigationItems } from "../../app/config/navigation";
 import { useAuthStore } from "@/app/store/auth.store";
 import { useMarcarNotificacionLeida, useMarcarTodasNotificacionesLeidas, useNotificaciones, useNotificacionesNoLeidasCount } from "@/features/notificaciones/notificaciones.hooks";
 import type { HeaderNotification } from "../../components/navigation/Header";
+
+const ContadorAgenda = lazy(() => import("@/features/comercial/components/ContadorAgenda"));
+
 export function AppLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const { user, roles, logout } = useAuthStore();
@@ -105,7 +108,12 @@ export function AppLayout() {
           }
 
           return (
-            <SidebarNavigationLink item={navigationItem} context={context} />
+            <SidebarNavigationLink
+              item={navigationItem.id === "agenda"
+                ? { ...navigationItem, badge: <Suspense fallback={null}><ContadorAgenda /></Suspense> }
+                : navigationItem}
+              context={context}
+            />
           );
         }}
       />

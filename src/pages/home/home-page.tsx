@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react";
-import { Activity, BadgeCheck, Ban, CircleDollarSign, Clock3, Database, Filter, RotateCcw, Send, TrendingUp } from "lucide-react";
+import { Activity, BadgeCheck, Ban, CircleDollarSign, Clock3, Database, Filter, RotateCcw, Send, TrendingUp, UserX } from "lucide-react";
 
 import { Card } from "@/components/ui";
 import { useDashboardComercial, useEjecutivosComerciales } from "@/features/comercial/comercial.hooks";
@@ -13,8 +13,11 @@ const STATUS_OPTIONS: Array<[EstadoDashboardComercial, string]> = [
   ["aceptada", "Aceptadas"],
   ["rechazada", "Rechazadas por cliente"],
   ["cerrada_sin_respuesta", "Cerradas sin respuesta"],
+  ["cerrada_por_ejecutivo", "Cerradas por el ejecutivo"],
   ["descartada_viabilidad", "Descartes por viabilidad"],
 ];
+/** Uno por causa posible, para que ninguna repita color en el gráfico. */
+const LOST_COLORS = ["#2563eb", "#0f9f9a", "#f59e0b", "#9b59b6", "#e05b68", "#64748b", "#84cc16", "#ec4899", "#7c4a21", "#38bdf8"];
 const REASON_LABELS: Record<string, string> = {
   precio: "Precio",
   competencia: "Competencia",
@@ -47,16 +50,16 @@ function DashboardContent({ data }: { data: DashboardComercialData }) {
   { label: "Solicitudes aceptadas", value: data.ofertas_aceptadas, icon: BadgeCheck, color: "text-emerald-700 bg-emerald-50" },
     { label: "Rechazadas por cliente", value: data.resumen.rechazadas, icon: Ban, color: "text-rose-700 bg-rose-50" },
     { label: "Cerradas sin respuesta", value: data.resumen.cerradas_sin_respuesta, icon: Clock3, color: "text-slate-700 bg-slate-100" },
-    { label: "Descartes por viabilidad", value: data.resumen.descartadas_viabilidad, icon: Filter, color: "text-violet-700 bg-violet-50" },
+    { label: "Cerradas por el ejecutivo", value: data.resumen.cerradas_por_ejecutivo, icon: UserX, color: "text-violet-700 bg-violet-50" },
+    { label: "Descartes por viabilidad", value: data.resumen.descartadas_viabilidad, icon: Filter, color: "text-orange-700 bg-orange-50" },
   ];
-  const maxSeries = Math.max(1, ...data.evolucion.flatMap(item => [item.recibida, item.abierta, item.aceptada, item.rechazada, item.cerrada_sin_respuesta]));
+  const maxSeries = Math.max(1, ...data.evolucion.flatMap(item => [item.recibida, item.abierta, item.aceptada, item.rechazada, item.cerrada_sin_respuesta, item.cerrada_por_ejecutivo]));
   const rejectedReasons = data.motivos_rechazo.reduce((total, item) => total + item.oportunidades, 0);
   const lostTotal = data.oportunidades_no_concretadas.reduce((total, item) => total + Number(item.importe_bob), 0);
   const lostGradient = data.oportunidades_no_concretadas.reduce<{ stops: string[]; cursor: number }>((result, item, index) => {
     const start = result.cursor;
     const end = Math.min(100, start + Math.max(0, item.porcentaje));
-    const colors = ["#2563eb", "#0f9f9a", "#f59e0b", "#9b59b6", "#e05b68", "#64748b"];
-    result.stops.push(`${colors[index % colors.length]} ${start}% ${end}%`);
+    result.stops.push(`${LOST_COLORS[index % LOST_COLORS.length]} ${start}% ${end}%`);
     result.cursor = end;
     return result;
   }, { stops: [], cursor: 0 }).stops.join(", ");
@@ -69,10 +72,10 @@ function DashboardContent({ data }: { data: DashboardComercialData }) {
     importes_bob_negativos: "Importes BOB negativos",
   };
   const qualityEntries = Object.entries(data.calidad_datos);
-  const reasonLabel = (reason: string) => ({ ...REASON_LABELS, cerrada_sin_respuesta: "Cerrada sin respuesta", vencida: "Vencida" }[reason] ?? reason);
+  const reasonLabel = (reason: string) => ({ ...REASON_LABELS, cerrada_sin_respuesta: "Cerrada sin respuesta", cerrada_por_ejecutivo: "Cerrada por el ejecutivo", vencida: "Vencida" }[reason] ?? reason);
 
   return <>
-    <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
+    <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-7">
       {cards.map(({ label, value, icon: Icon, color }) => <Card key={label} className="p-4">
         <div className="flex items-start justify-between gap-3"><div><p className="text-sm text-muted-foreground">{label}</p><p className="mt-2 text-3xl font-semibold tracking-tight">{value}</p></div><span className={`rounded-lg p-2 ${color}`}><Icon className="h-5 w-5" /></span></div>
       </Card>)}
@@ -84,11 +87,11 @@ function DashboardContent({ data }: { data: DashboardComercialData }) {
         {data.evolucion.length === 0 ? <p className="py-12 text-center text-sm text-muted-foreground">No hay eventos en el período seleccionado.</p> : <div className="space-y-3">
           {data.evolucion.map(item => <div key={item.periodo} className="grid grid-cols-[4.5rem_1fr_2rem] items-center gap-3 text-xs">
             <span className="text-muted-foreground">{monthLabel(item.periodo)}</span>
-            <div className="flex h-6 items-end gap-1" aria-label={`${item.periodo}: recibidas ${item.recibida}, aceptadas ${item.aceptada}, rechazadas ${item.rechazada}, cerradas sin respuesta ${item.cerrada_sin_respuesta}`}>
-              {([ [item.recibida, "bg-sky-500"], [item.abierta, "bg-amber-400"], [item.aceptada, "bg-emerald-500"], [item.rechazada, "bg-rose-500"], [item.cerrada_sin_respuesta, "bg-slate-400"] ] as Array<[number, string]>).map(([value, color], index) => <span key={index} className={`min-w-1 flex-1 rounded-t ${color}`} style={{ height: `${Math.max(value ? 12 : 2, (value / maxSeries) * 100)}%` }} />)}
-            </div><span className="text-right font-medium">{item.recibida + item.abierta + item.aceptada + item.rechazada + item.cerrada_sin_respuesta}</span>
+            <div className="flex h-6 items-end gap-1" aria-label={`${item.periodo}: recibidas ${item.recibida}, aceptadas ${item.aceptada}, rechazadas ${item.rechazada}, cerradas sin respuesta ${item.cerrada_sin_respuesta}, cerradas por el ejecutivo ${item.cerrada_por_ejecutivo}`}>
+              {([ [item.recibida, "bg-sky-500"], [item.abierta, "bg-amber-400"], [item.aceptada, "bg-emerald-500"], [item.rechazada, "bg-rose-500"], [item.cerrada_sin_respuesta, "bg-slate-400"], [item.cerrada_por_ejecutivo, "bg-violet-500"] ] as Array<[number, string]>).map(([value, color], index) => <span key={index} className={`min-w-1 flex-1 rounded-t ${color}`} style={{ height: `${Math.max(value ? 12 : 2, (value / maxSeries) * 100)}%` }} />)}
+            </div><span className="text-right font-medium">{item.recibida + item.abierta + item.aceptada + item.rechazada + item.cerrada_sin_respuesta + item.cerrada_por_ejecutivo}</span>
           </div>)}
-          <div className="flex flex-wrap gap-x-4 gap-y-2 border-t pt-3 text-xs text-muted-foreground">{[["Recibidas", "bg-sky-500"], ["Abiertas", "bg-amber-400"], ["Aceptadas", "bg-emerald-500"], ["Rechazadas", "bg-rose-500"], ["Cerradas", "bg-slate-400"]].map(([label, color]) => <span key={label} className="inline-flex items-center gap-1.5"><i className={`h-2 w-2 rounded-full ${color}`} />{label}</span>)}</div>
+          <div className="flex flex-wrap gap-x-4 gap-y-2 border-t pt-3 text-xs text-muted-foreground">{[["Recibidas", "bg-sky-500"], ["Abiertas", "bg-amber-400"], ["Aceptadas", "bg-emerald-500"], ["Rechazadas", "bg-rose-500"], ["Cerradas sin respuesta", "bg-slate-400"], ["Cerradas por el ejecutivo", "bg-violet-500"]].map(([label, color]) => <span key={label} className="inline-flex items-center gap-1.5"><i className={`h-2 w-2 rounded-full ${color}`} />{label}</span>)}</div>
         </div>}
       </Card>
 
@@ -99,6 +102,7 @@ function DashboardContent({ data }: { data: DashboardComercialData }) {
           <MetricRow label="Bs aceptados" value={money(data.rendimiento_economico.bs_aceptados, "BOB")} />
           <MetricRow label="Bs en negociación" value={money(data.rendimiento_economico.bs_en_negociacion, "BOB")} />
           <MetricRow label="Bs cerrados sin respuesta" value={money(data.rendimiento_economico.bs_cerrados_sin_respuesta, "BOB")} />
+          <MetricRow label="Bs cerrados por el ejecutivo" value={money(data.rendimiento_economico.bs_cerrados_por_ejecutivo, "BOB")} />
           <MetricRow label="Bs rechazados" value={money(data.rendimiento_economico.bs_rechazados, "BOB")} />
           <MetricRow label="Aceptación por importe" value={`${data.tasas_aceptacion.por_importe.toLocaleString("es-BO", { maximumFractionDigits: 2 })}%`} />
           <MetricRow label="Aceptación por número de cotizaciones" value={`${data.tasas_aceptacion.por_numero.toLocaleString("es-BO", { maximumFractionDigits: 2 })}%`} />
@@ -124,7 +128,7 @@ function DashboardContent({ data }: { data: DashboardComercialData }) {
         {data.oportunidades_no_concretadas.length ? <>
           <div className="flex flex-wrap items-center gap-6 border-b pb-4">
             <div role="img" aria-label="Distribución del importe no concretado por causa" className="relative h-32 w-32 shrink-0 rounded-full" style={{ background: `conic-gradient(${lostGradient || "#e5e7eb 0% 100%"})` }}><div className="absolute inset-[24px] grid place-items-center rounded-full bg-card text-center"><span className="text-[10px] text-muted-foreground">Total BOB</span></div></div>
-            <div className="grid gap-2 text-xs sm:grid-cols-2">{data.oportunidades_no_concretadas.map((item, index) => <div key={item.motivo} className="flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: ["#2563eb", "#0f9f9a", "#f59e0b", "#9b59b6", "#e05b68", "#64748b"][index % 6] }} /><span>{reasonLabel(item.motivo)} · {item.cantidad}</span></div>)}</div>
+            <div className="grid gap-2 text-xs sm:grid-cols-2">{data.oportunidades_no_concretadas.map((item, index) => <div key={item.motivo} className="flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: LOST_COLORS[index % LOST_COLORS.length] }} /><span>{reasonLabel(item.motivo)} · {item.cantidad}</span></div>)}</div>
           </div>
           <div className="divide-y divide-border">{data.oportunidades_no_concretadas.map(item => <div key={item.motivo} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm"><span className="text-muted-foreground">{reasonLabel(item.motivo)} <span className="text-xs">({item.cantidad})</span></span><strong>{money(item.importe_bob, "BOB")} · {item.porcentaje.toLocaleString("es-BO", { minimumFractionDigits: 1, maximumFractionDigits: 2 })}%</strong></div>)}</div>
         </> : <p className="py-10 text-center text-sm text-muted-foreground">No hay oportunidades no concretadas para los filtros seleccionados.</p>}
