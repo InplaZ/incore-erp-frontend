@@ -71,6 +71,9 @@ export function useBuscarProductosCatalogo(
     queryKey: productosQueryKeys.catalogo(params),
     queryFn: () => productosApi.buscarCatalogo(params),
     enabled,
+    // Al cambiar un filtro se mantiene lo anterior hasta que llega lo nuevo; al cambiar de categoría, no.
+    placeholderData: (previa, consulta) =>
+      (consulta?.queryKey.at(-1) as BuscarCatalogoParams | undefined)?.categoria === params.categoria ? previa : undefined,
   });
 }
 
@@ -103,6 +106,7 @@ export function useSubirFoto() {
     onSuccess: producto => {
       queryClient.setQueryData(productosQueryKeys.producto(producto.id), producto);
       void queryClient.invalidateQueries({ queryKey: productosQueryKeys.lista() });
+      void queryClient.invalidateQueries({ queryKey: [...productosQueryKeys.all, "catalogo"] });
     },
   });
 }

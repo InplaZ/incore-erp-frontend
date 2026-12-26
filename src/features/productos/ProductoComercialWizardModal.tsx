@@ -11,6 +11,7 @@ import { api } from "@/api/api.config";
 import { useMaterialesCotizador } from "@/features/cotizador/cotizador.hooks";
 import type { MaterialCotizador } from "@/features/cotizador/cotizador.types";
 import ColorProductoField from "./ColorProductoField";
+import { CAPAS, TROQUELES } from "./productos.model";
 import MaterialCotizadorModal from "@/features/cotizador/components/MaterialCotizadorModal";
 import "./productos-oscuro.css";
 const steps = [
@@ -132,21 +133,7 @@ const initialForm: Wizard = {
 
 // Opciones de presentación del formulario. Los valores enviados al backend
 // permanecen separados de las etiquetas legibles que ve el usuario.
-const layers = [["monocapa", "Monocapa"], ["bicapa", "Bicapa"], ["tricapa", "Tricapa"]];
 const applications = ["Empaque primario alimenticio", "Empaque secundario alimenticio", "Empaque industrial", "Agricultura y horticultura", "Comercio y supermercados", "Textil y confecciones", "Presentación de marca", "Agrupación y transporte", "Higiene y limpieza", "Otros usos"];
-const troqueles = [
-  { value: "plana", label: "Plana" },
-  { value: "camiseta", label: "Camiseta" },
-  { value: "boutique", label: "Boutique" },
-  { value: "asa", label: "Con asa" },
-  { value: "boutique_reforzada", label: "Boutique reforzada" },
-  { value: "solapa", label: "Solapa" },
-  { value: "adhesiva", label: "Cinta adhesiva" },
-  { value: "cierre_facil", label: "Cinta cierre fácil" },
-  { value: "sello_doble_fondo", label: "Sello doble fondo" },
-  { value: "sobre", label: "Sobre" },
-  { value: "manga", label: "Manga" },
-];
 const opcionesModalidadFuelle = [
   { value: "ninguno", label: "Sin fuelle", description: "No aplica" },
   { value: "simetrico", label: "Simétrico", description: "Misma medida" },
@@ -1741,7 +1728,7 @@ export default function ProductoComercialWizardModal({
         )}
 
         {field("Capas", "layers", {
-          options: layers.map(([v]) => v),
+          options: CAPAS.map(({ value }) => value),
           required: true,
         })}
       </div>
@@ -1993,7 +1980,7 @@ export default function ProductoComercialWizardModal({
               </h4>
 
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {troqueles.map(t => (
+                {TROQUELES.map(t => (
                   <button
                     type="button"
                     key={t.value}
@@ -2679,7 +2666,7 @@ export default function ProductoComercialWizardModal({
               ? [{
                 label: "Troquel",
                 value:
-                  troqueles.find(t => t.value === form.troquel)?.label ??
+                  TROQUELES.find(t => t.value === form.troquel)?.label ??
                   form.troquel,
               }]
               : []),

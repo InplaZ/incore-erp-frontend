@@ -1,5 +1,5 @@
 
-import { ArrowLeft, Layers3, ShoppingBag, X } from "lucide-react";
+import { Layers3, ShoppingBag, X } from "lucide-react";
 import { useState } from "react";
 import RequerimientoStepBusquedaProducto from "../requerimientos/RequerimientoStepBusquedaProducto";
 import type { ProductoBusquedaResultado } from "../../comercial.types";
@@ -49,33 +49,45 @@ export default function CatalogoOfertaModal({
     setCategoriaSeleccionada(tipo);
   };
 
-  const volverCategorias = () => {
-    setCategoriaSeleccionada(null);
-  };
-
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/60 p-2 sm:p-5">
       <section
         role="dialog"
         aria-modal="true"
         aria-labelledby="catalogo-oferta-titulo"
-        className="flex max-h-[96dvh] min-h-[520px] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-2xl"
+        className="flex h-[94dvh] max-h-[900px] w-full max-w-7xl flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-2xl"
       >
         <header className="flex shrink-0 items-center justify-between border-b border-slate-200 px-5 py-4">
           <div>
             <h2 id="catalogo-oferta-titulo" className="font-semibold text-slate-900">
               Agregar producto
             </h2>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 hidden text-xs text-slate-500 sm:block">
               Busca productos homologados o crea un producto comercial.
             </p>
           </div>
+
+          {categoriaSeleccionada && (
+            <div role="group" aria-label="Tipo de producto" className="ml-auto mr-3 inline-flex rounded-lg bg-slate-100 p-1">
+              {categorias.map(({ id, titulo, icon: Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={categoriaSeleccionada === id}
+                  onClick={() => seleccionarCategoria(id)}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${categoriaSeleccionada === id ? "bg-white text-blue-700 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}
+                >
+                  <Icon className="hidden h-4 w-4 sm:block" /> {titulo}
+                </button>
+              ))}
+            </div>
+          )}
 
           <button
             type="button"
             onClick={onClose}
             aria-label="Cerrar"
-            className="rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+            className="shrink-0 rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
           >
             <X className="h-5 w-5" />
           </button>
@@ -131,47 +143,21 @@ export default function CatalogoOfertaModal({
           </div>
         ) : (
           /* Catálogo de la categoría seleccionada */
-          <>
-            <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-3">
-              <button
-                type="button"
-                onClick={volverCategorias}
-                className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-blue-700"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                Cambiar categoría
-              </button>
-
-              <span className="rounded-full bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700">
-                {categoriaSeleccionada === "bag" ? "Bolsas" : "Bobinas"}
-              </span>
-            </div>
-
-            <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-5">
-              <RequerimientoStepBusquedaProducto
-                product={categoriaSeleccionada}
-                onProductSelect={() => undefined}
-                onAddToCart={(item) => {
-                  onAdd(item);
-                  setCategoriaSeleccionada(null);
-                  onClose();
-                }}
-                versionesEnCarrito={versionsInCart}
-                onCreateNew={onCreate}
-              />
-            </div>
-          </>
+          <div className="min-h-0 flex-1">
+            <RequerimientoStepBusquedaProducto
+              // Cada tipo de producto empieza con sus propios filtros.
+              key={categoriaSeleccionada}
+              product={categoriaSeleccionada}
+              onAddToCart={(item) => {
+                onAdd(item);
+                setCategoriaSeleccionada(null);
+                onClose();
+              }}
+              versionesEnCarrito={versionsInCart}
+              onCreateNew={onCreate}
+            />
+          </div>
         )}
-
-        <footer className="flex shrink-0 justify-end border-t border-slate-200 px-5 py-3">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
-          >
-            Cerrar catálogo
-          </button>
-        </footer>
       </section>
     </div>
   );
