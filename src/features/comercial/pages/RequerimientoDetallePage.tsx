@@ -99,7 +99,7 @@ export default function RequerimientoDetallePage() {
     const [toast, setToast] = useState<{ title: string; description: string } | null>(() =>
         // Aviso que deja la creación de la oferta al traer aquí al usuario.
         (location.state as { clienteAsignado?: boolean } | null)?.clienteAsignado
-            ? { title: "Este cliente quedó asignado a ti", description: "No tenía ejecutiva responsable. Puedes cambiarlo en su ficha de Contactos/CRM." }
+            ? { title: "Este cliente quedó asignado a ti", description: "No tenía ejecutiva responsable. Puedes cambiarlo en su ficha de cliente." }
             : null,
     );
     const cerrarToast = () => {

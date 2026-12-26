@@ -15,7 +15,7 @@ const antigua = {
   complemento_documento: "", nombre_comercial: "El Ceibo", telefono: "2456789 int. 3", correo: "", fecha_alta: "2026-01-01T10:00:00Z",
 } as unknown as CuentaComercial;
 const escribir = (nombre: string, value: string) => fireEvent.change(screen.getByLabelText(nombre), { target: { value } });
-const enviar = () => fireEvent.click(screen.getByRole("button", { name: "Guardar ficha general" }));
+const enviar = () => fireEvent.click(screen.getByRole("button", { name: "Guardar datos" }));
 
 beforeEach(() => { guardar.mockReset().mockResolvedValue({}); render(<FichaGeneralEditable cuenta={antigua} />); });
 afterEach(cleanup);

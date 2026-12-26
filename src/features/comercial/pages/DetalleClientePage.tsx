@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { useState, type ReactNode, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import {
   ArrowLeft,
@@ -178,6 +178,16 @@ function DetallesCliente() {
     useState<ActividadComercial | null>(null);
   const [nuevaActividad, setNuevaActividad] = useState(false);
 
+  // «Asignar ahora»: lleva al campo cuando la sección ya es visible.
+  const irAEjecutiva = useRef(false);
+  useEffect(() => {
+    if (activeTab !== "datos" || !irAEjecutiva.current) return;
+    irAEjecutiva.current = false;
+    const campo = document.getElementById("ejecutivo-asignado");
+    campo?.scrollIntoView?.({ block: "center" });
+    campo?.focus();
+  }, [activeTab]);
+
   /**
    * Pestaña para ver historial comunicaciones
    */
@@ -306,7 +316,7 @@ function DetallesCliente() {
   const faltantes = [
     !cliente.numero_documento && "número de documento",
     cliente.contactos_count === 0 && "una persona de contacto",
-    cliente.ubicaciones_count === 0 && "un lugar de entrega",
+    cliente.ubicaciones_count === 0 && "una dirección de entrega",
   ].filter(Boolean) as string[];
 
   return (
@@ -377,6 +387,25 @@ function DetallesCliente() {
         </div>
       </header>
 
+      {/* En «Datos» el aviso está junto al campo donde se asigna. */}
+      {!inactivo && cliente.ejecutivo_asignado === null && activeTab !== "datos" && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-5 py-3 text-sm text-foreground">
+          <span><strong>Sin ejecutiva asignada.</strong> Quedará a cargo de la ejecutiva que le prepare la primera oferta.</span>
+          {cliente.puede_editar && (
+            <button
+              type="button"
+              onClick={() => {
+                irAEjecutiva.current = true;
+                cambiarSeccion("datos");
+              }}
+              className="font-semibold underline underline-offset-2"
+            >
+              Asignar ahora
+            </button>
+          )}
+        </div>
+      )}
+
       <nav aria-label="Secciones del cliente" className="overflow-x-auto border-b border-border">
         <div className="flex min-w-max">
           <TabButton active={activeTab === "resumen"} onClick={() => cambiarSeccion("resumen")}>Resumen</TabButton>
@@ -398,23 +427,35 @@ function DetallesCliente() {
             </div>
           )}
           <div className="grid gap-5 lg:grid-cols-2">
-            <Panel titulo="Persona de contacto" enlace="Ver todas" onEnlace={() => cambiarSeccion("datos")}>
-              {persona || telefono || correo ? (
-                <div className="space-y-2 p-5 text-sm">
-                  <p className="font-medium text-foreground">
-                    {persona ? nombreContacto(persona) : "Contacto general"}
-                    {persona?.cargo && <span className="font-normal text-muted-foreground"> · {persona.cargo}</span>}
+            {/* Sin persona de contacto se muestran los datos principales del cliente. */}
+            <Panel
+              titulo={persona ? "Persona de contacto" : cliente.tipo_persona === "natural" ? "Datos del cliente" : "Datos de la empresa"}
+              enlace={persona ? "Ver todas" : cliente.puede_editar ? "Agregar persona de contacto" : "Ver datos"}
+              onEnlace={() => cambiarSeccion("datos")}
+            >
+              <div className="space-y-2 p-5 text-sm">
+                <p className="font-medium text-foreground">
+                  {persona ? nombreContacto(persona) : nombre}
+                  {persona?.cargo && <span className="font-normal text-muted-foreground"> · {persona.cargo}</span>}
+                </p>
+                {!persona && (
+                  <p className="text-muted-foreground">
+                    {[cliente.razon_social !== nombre && cliente.razon_social, textoDocumento(cliente) || "Sin documento"].filter(Boolean).join(" · ")}
                   </p>
-                  {telefono && <a href={`tel:${telefono}`} className="flex w-fit items-center gap-2 text-primary hover:underline"><Phone className="h-4 w-4" />{telefono}</a>}
-                  {correo && <a href={`mailto:${correo}`} className="flex w-fit items-center gap-2 break-all text-primary hover:underline"><Mail className="h-4 w-4 shrink-0" />{correo}</a>}
-                  {cliente.ubicacion_principal && (
-                    <p className="flex items-center gap-2 text-muted-foreground">
-                      <MapPin className="h-4 w-4 shrink-0" />
-                      {[cliente.ubicacion_principal.alias, cliente.ubicacion_principal.ciudad, cliente.ubicacion_principal.direccion].filter(Boolean).join(" · ")}
-                    </p>
-                  )}
-                </div>
-              ) : <Vacio>Todavía no hay una persona de contacto.</Vacio>}
+                )}
+                {telefono
+                  ? <a href={`tel:${telefono}`} className="flex w-fit items-center gap-2 text-primary hover:underline"><Phone className="h-4 w-4" />{telefono}</a>
+                  : <p className="flex items-center gap-2 text-muted-foreground"><Phone className="h-4 w-4" />Sin teléfono</p>}
+                {correo
+                  ? <a href={`mailto:${correo}`} className="flex w-fit items-center gap-2 break-all text-primary hover:underline"><Mail className="h-4 w-4 shrink-0" />{correo}</a>
+                  : <p className="flex items-center gap-2 text-muted-foreground"><Mail className="h-4 w-4" />Sin correo</p>}
+                <p className="flex items-center gap-2 text-muted-foreground">
+                  <MapPin className="h-4 w-4 shrink-0" />
+                  {(cliente.ubicacion_principal
+                    ? [cliente.ubicacion_principal.alias, cliente.ubicacion_principal.ciudad, cliente.ubicacion_principal.direccion].filter(Boolean).join(" · ")
+                    : cliente.direccion) || "Sin dirección"}
+                </p>
+              </div>
             </Panel>
             <Panel titulo="Próxima actividad" enlace="Ver agenda" onEnlace={() => cambiarSeccion("actividades")}>
               {isLoadingActividades ? <LoadingMessage /> : proximaActividad
@@ -730,10 +771,10 @@ function ContactosComercialesSection({
           <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary"><ContactRound className="h-5 w-5" /></span>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-semibold text-foreground">Personas e interlocutores</h2>
+              <h2 className="font-semibold text-foreground">Personas de contacto</h2>
               <span className="rounded-full bg-background px-2.5 py-1 text-xs font-medium text-muted-foreground">{contactos.filter((contacto) => contacto.activo).length} activas</span>
             </div>
-            <p className="mt-1 text-sm text-muted-foreground">Contactos asociados a esta cuenta comercial.</p>
+            <p className="mt-1 text-sm text-muted-foreground">Con quién se habla en este cliente.</p>
           </div>
         </div>
 
@@ -855,9 +896,9 @@ function ContactosComercialesSection({
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wider text-primary">Personas vinculadas</p>
                   <h3 className="mt-1 font-semibold text-foreground">
-                    {contactoEditar ? "Editar interlocutor" : "Nuevo interlocutor"}
+                    {contactoEditar ? "Editar persona de contacto" : "Nueva persona de contacto"}
                   </h3>
-                  <p className="mt-1 text-sm text-muted-foreground">Datos de contacto y responsabilidad en la cuenta.</p>
+                  <p className="mt-1 text-sm text-muted-foreground">Cómo comunicarse y qué función cumple.</p>
                 </div>
               </div>
               <button
@@ -942,7 +983,7 @@ function ContactosComercialesSection({
                     }
                     className="h-4 w-4 rounded border-border accent-primary"
                   />
-                  Interlocutor principal
+                  Contacto principal
                 </label>
                 <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-border p-3 text-sm text-foreground">
                   <input type="checkbox" checked={formulario.activo} onChange={(event) => cambiarCampo("activo", event.target.checked)} className="h-4 w-4 rounded border-border accent-primary" />

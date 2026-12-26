@@ -127,7 +127,7 @@ export default function RequerimientoStepCliente({
         {/* Seleccionar cuenta */}
         <div>
           <label className="mb-2 block text-sm font-medium text-foreground">
-            Cuenta comercial
+            Cliente
           </label>
 
           <select

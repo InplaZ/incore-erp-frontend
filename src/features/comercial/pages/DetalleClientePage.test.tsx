@@ -3,12 +3,13 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 let puedeEditar = true;
+let cambios: Record<string, unknown> = {};
 
 const cliente = () => ({
   id: 1, tipo_persona: "juridica", nombre_comercial: "El Ceibo", razon_social: "Embutidos El Ceibo", etapa_crm: "cliente",
   documento_identidad: "nit", numero_documento: "1023", codigo_cliente: null, ejecutivo_asignado: 2, ejecutivo_nombre: "Maria Lopez",
   puede_editar: puedeEditar, estado: "cliente", telefono: "", correo: "", contacto_principal: null, contactos_count: 0,
-  ubicacion_principal: null, ubicaciones_count: 1,
+  ubicacion_principal: null, ubicaciones_count: 1, ...cambios,
 });
 const actividad = {
   id: 5, cuenta_comercial: 1, tipo: "llamada", descripcion: "Llamar por la oferta", estado: "pendiente",
@@ -76,8 +77,32 @@ const abrir = () => render(
 const boton = (nombre: string | RegExp) => screen.getByRole("button", { name: nombre });
 
 describe("Ficha del cliente", () => {
-  beforeEach(() => { puedeEditar = true; });
+  beforeEach(() => { puedeEditar = true; cambios = {}; });
   afterEach(cleanup);
+
+  it("sin ningún dato para comunicarse indica qué falta en lugar de quedar vacío", () => {
+    abrir();
+    expect(screen.getByRole("heading", { name: "Datos de la empresa" })).toBeTruthy();
+    expect(screen.getAllByText("Embutidos El Ceibo · NIT 1023").length).toBeGreaterThan(0);
+    for (const dato of ["Sin teléfono", "Sin correo", "Sin dirección"]) expect(screen.getByText(dato)).toBeTruthy();
+  });
+
+  it("avisa si no tiene ejecutiva y lleva a asignarla", () => {
+    cambios = { ejecutivo_asignado: null, ejecutivo_nombre: null };
+    abrir();
+    expect(screen.getByText(/Sin ejecutiva asignada/)).toBeTruthy();
+    fireEvent.click(boton("Asignar ahora"));
+    expect(screen.queryByText(/Sin ejecutiva asignada/)).toBeNull();
+  });
+
+  it("sin persona de contacto muestra los datos generales de la empresa", () => {
+    cambios = { telefono: "+591 22281898", correo: "ventas@ceibo.bo", direccion: "Av. Arce 100" };
+    abrir();
+    expect(screen.getByRole("heading", { name: "Datos de la empresa" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Agregar persona de contacto" })).toBeTruthy();
+    for (const dato of ["+591 22281898", "ventas@ceibo.bo", "Av. Arce 100"]) expect(screen.getByText(dato)).toBeTruthy();
+    expect(screen.queryByText(/Sin ejecutiva asignada/)).toBeNull();
+  });
 
   it("el resumen muestra lo que está en curso, lo atrasado y lo que falta", () => {
     abrir();

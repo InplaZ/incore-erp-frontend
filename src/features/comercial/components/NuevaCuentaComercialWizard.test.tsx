@@ -1,9 +1,16 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const crear = vi.fn();
 vi.mock("../comercial.hooks", () => ({
   useCreateCuentaCRM: () => ({ mutateAsync: crear, isPending: false, isError: false }),
+  useCuentasComerciales: () => ({
+    data: [{
+      id: 4, tipo_persona: "juridica", nombre_comercial: "IND. VENADO", razon_social: "Venado S.A.", alias: "", estado: "prospecto",
+      documento_identidad: "nit", numero_documento: "1020304050", complemento_documento: "", ejecutivo_nombre: "Alejandra Cruz",
+    }],
+  }),
 }));
 
 import NuevaCuentaComercialWizard from "./NuevaCuentaComercialWizard";
@@ -24,7 +31,7 @@ const irAPersonas = () => {
 describe("Nuevo cliente", () => {
   beforeEach(() => {
     crear.mockReset().mockResolvedValue({ cuenta: { id: 7 } });
-    render(<NuevaCuentaComercialWizard open onClose={vi.fn()} onSuccess={vi.fn()} />);
+    render(<MemoryRouter><NuevaCuentaComercialWizard open onClose={vi.fn()} onSuccess={vi.fn()} /></MemoryRouter>);
   });
   afterEach(cleanup);
 
@@ -46,6 +53,62 @@ describe("Nuevo cliente", () => {
     expect(aviso.compareDocumentPosition(campo("Tipo de documento")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     escribir("Nombre comercial *", "Panadería Sol");
     expect(screen.queryByText("Ingresa el nombre comercial.")).toBeNull();
+  });
+
+  it("avisa si el nombre se parece a otro cliente, sin impedir seguir", () => {
+    escribir("Nombre comercial *", "Industrias");
+    expect(screen.queryByText(/¿Ya está registrado/)).toBeNull();
+    escribir("Nombre comercial *", "Venado S.R.L.");
+    expect(screen.getByRole("status").textContent).toMatch(/IND. VENADO · NIT 1020304050 · a cargo de Alejandra Cruz/);
+    pulsar(/Siguiente/);
+    expect(screen.getByRole("button", { name: "Agregar persona" })).toBeTruthy();
+  });
+
+  it("no deja seguir si el documento ya es de otro cliente", () => {
+    escribir("Nombre comercial *", "Otra empresa");
+    escribir(documento, "1020304050");
+    expect(screen.getByText(/Este documento ya es de/).textContent).toMatch(/IND. VENADO/);
+    const ficha = screen.getByRole("link", { name: "Abrir ficha" });
+    expect(ficha.getAttribute("href")).toBe("/clientes/4");
+    expect(ficha.getAttribute("target")).toBeNull();
+    pulsar(/Siguiente/);
+    expect(screen.getByRole("alert").textContent).toMatch(/Ya existe un cliente con este documento: IND. VENADO/);
+    expect(screen.queryByRole("button", { name: "Agregar persona" })).toBeNull();
+    escribir(documento, "1020304051");
+    pulsar(/Siguiente/);
+    expect(screen.getByRole("button", { name: "Agregar persona" })).toBeTruthy();
+  });
+
+  it("sin persona de contacto guarda los datos generales de la empresa", async () => {
+    escribir("Nombre comercial *", "Panadería Sol");
+    pulsar(/Siguiente/);
+    escribir("Teléfono general", "2281898");
+    pulsar(/Siguiente/);
+    expect(screen.getAllByRole("alert")[0].textContent).toMatch(/código de área/);
+    escribir("Teléfono general", "22281898");
+    escribir("Correo general", "ventas@sol.bo");
+    pulsar(/Siguiente/);
+    pulsar("Crear cliente");
+    await waitFor(() => expect(crear).toHaveBeenCalledOnce());
+    expect(crear.mock.calls[0][0]).toMatchObject({ cuenta: { telefono: "+591 22281898", correo: "ventas@sol.bo" }, contactos: [] });
+  });
+
+  it("registra a una persona natural con su nombre y CI", async () => {
+    escribir("Nombre comercial *", "Se descarta");
+    fireEvent.click(campo("Persona"));
+    pulsar(/Siguiente/);
+    expect(screen.getByRole("alert").textContent).toBe("Ingresa los nombres del cliente.");
+    escribir("Nombres *", "Rosa");
+    escribir("Apellido paterno", "Mamani");
+    escribir(documento, "1234567");
+    pulsar(/Siguiente/);
+    pulsar(/Siguiente/);
+    pulsar("Crear cliente");
+    await waitFor(() => expect(crear).toHaveBeenCalledOnce());
+    expect(crear.mock.calls[0][0].cuenta).toMatchObject({
+      tipo_persona: "natural", nombres: "Rosa", apellido_paterno: "Mamani", nombre_comercial: "",
+      documento_identidad: "ci", numero_documento: "1234567", etapa_crm: "contacto",
+    });
   });
 
   it("muestra el complemento solo para CI", () => {
@@ -115,13 +178,13 @@ describe("Nuevo cliente", () => {
     pulsar(/Siguiente/);
     pulsar("Agregar dirección");
     escribir("Ciudad", "El Alto");
-    pulsar("Crear cuenta");
-    expect(screen.getByRole("alert").textContent).toBe("Ubicación 1: Falta completar el alias del lugar.");
+    pulsar("Crear cliente");
+    expect(screen.getByRole("alert").textContent).toBe("Dirección 1: Falta completar el alias del lugar.");
     expect(screen.getByText("Escribe cómo identificas este lugar.")).toBeTruthy();
     expect(document.activeElement).toBe(campo("Alias del lugar *"));
     expect(crear).not.toHaveBeenCalled();
     escribir("Alias del lugar *", "Planta");
-    pulsar("Crear cuenta");
+    pulsar("Crear cliente");
     await waitFor(() => expect(crear).toHaveBeenCalledOnce());
     expect(crear.mock.calls[0][0].ubicaciones[0]).toMatchObject({ alias: "Planta", ciudad: "El Alto", departamento: "LP" });
   });
@@ -130,7 +193,7 @@ describe("Nuevo cliente", () => {
     irAPersonas();
     escribir("Teléfono", "70000000");
     pulsar(/Siguiente/);
-    pulsar("Crear cuenta");
+    pulsar("Crear cliente");
     await waitFor(() => expect(crear).toHaveBeenCalledOnce());
     expect(crear.mock.calls[0][0]).toMatchObject({
       cuenta: { numero_documento: "", complemento_documento: "" },

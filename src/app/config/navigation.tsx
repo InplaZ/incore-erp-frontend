@@ -1,4 +1,4 @@
-import { Home, PanelsTopLeft, BriefcaseBusiness, Package, UserPlus2, PhoneCallIcon, ShoppingCart, Workflow, Factory, CalculatorIcon, HandCoins, ClipboardList, Tags, CalendarRange, ListOrdered, CirclePlay, BadgeCheck, Blend, ArrowRightLeft, MonitorPlay, NotebookPen } from "lucide-react";
+import { Home, PanelsTopLeft, BriefcaseBusiness, Package, Users, PhoneCallIcon, ShoppingCart, Workflow, Factory, CalculatorIcon, HandCoins, ClipboardList, Tags, CalendarRange, ListOrdered, CirclePlay, BadgeCheck, Blend, ArrowRightLeft, MonitorPlay, NotebookPen } from "lucide-react";
 
 import type { SidebarItem } from "../../components/navigation";
 
@@ -43,9 +43,9 @@ export const navigationItems: NavigationItem[] = [
   },
    {
     id: "clientes",
-    label: "Contactos/CRM",
+    label: "Clientes",
     href: "/clientes",
-    icon: <UserPlus2 className="size-5" />,
+    icon: <Users className="size-5" />,
   },
   {
     id: "comercial",

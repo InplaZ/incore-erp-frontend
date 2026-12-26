@@ -5,6 +5,7 @@ import { useEjecutivosComerciales } from "../comercial.hooks";
 import type { CuentaComercial, CuentaComercialUpdate } from "../comercial.types";
 import { CampoComplemento, CampoCorreo, CampoDocumento, CampoTelefono } from "./CamposContacto";
 import { primerError } from "../utils/datosContacto";
+import { ETAPAS } from "../clientes.model";
 import Toast from "@/components/ui/Toast";
 import { getClientName } from "../utils/comercial.formatters";
 const control = "mt-1.5 w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15";
@@ -70,7 +71,7 @@ export default function FichaGeneralEditable({ cuenta }: { cuenta: CuentaComerci
 
       setToast({
         open: true,
-        title: "Ficha general actualizada",
+        title: "Datos actualizados",
         description: "Los cambios se guardaron correctamente.",
         type: "success",
       });
@@ -78,7 +79,7 @@ export default function FichaGeneralEditable({ cuenta }: { cuenta: CuentaComerci
       setToast({
         open: true,
         title: "Error al guardar",
-        description: e instanceof Error ? e.message : "No se pudo actualizar la ficha general.",
+        description: e instanceof Error ? e.message : "No se pudieron actualizar los datos.",
         type: "error",
       });
     }
@@ -90,12 +91,12 @@ export default function FichaGeneralEditable({ cuenta }: { cuenta: CuentaComerci
         <div className="flex items-start gap-3">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Building2 className="h-4 w-4" /></span>
           <div>
-            <h2 className="text-base font-semibold text-foreground">Ficha comercial{cuenta.puede_editar ? " editable" : ""} · {getClientName(cuenta)}</h2>
+            <h2 className="text-base font-semibold text-foreground">Datos del cliente · {getClientName(cuenta)}</h2>
             <p className="mt-1 text-sm text-muted-foreground">{cuenta.puede_editar
-              ? "Edita los datos de la cuenta y guarda los cambios directamente en INCORE."
+              ? "Modifica lo que necesites y presiona «Guardar datos»."
               : cuenta.ejecutivo_asignado
                 ? `Solo consulta. Este cliente lo gestiona ${cuenta.ejecutivo_nombre || "otro ejecutivo"}.`
-                : "Solo consulta. Un ejecutivo comercial puede editar esta cuenta."}</p>
+                : "Solo consulta. Un ejecutivo comercial puede editar este cliente."}</p>
           </div>
         </div>
       </header>
@@ -147,21 +148,19 @@ export default function FichaGeneralEditable({ cuenta }: { cuenta: CuentaComerci
                 set("etapa_crm", e.target.value as CuentaComercialUpdate["etapa_crm"])
               }
             >
-              <option value="contacto">Contacto</option>
-              <option value="lead">Lead</option>
-              <option value="oportunidad">Oportunidad</option>
-              <option value="cliente">Cliente</option>
+              {ETAPAS.map(({ valor, nombre }) => <option key={valor} value={valor}>{nombre}</option>)}
             </select>
             <span className="mt-1 block text-[11px] font-normal">
-              Clasificación comercial de la cuenta.
+              Avanza sola con la primera oferta y el primer pedido.
             </span>
           </label>
           <CampoTelefono etiqueta="Teléfono general" original={cuenta.telefono} value={form.telefono ?? ""} onChange={valor => set("telefono", valor)} claseEtiqueta={label} claseControl={control} />
           <CampoCorreo etiqueta="Correo general" original={cuenta.correo} value={form.correo ?? ""} onChange={valor => set("correo", valor)} claseEtiqueta={label} claseControl={control} />
-          <label className={`${label} lg:col-span-2`}>Dirección general<input className={control} maxLength={300} value={form.direccion ?? ""} onChange={e => set("direccion", e.target.value)} /></label>
+          <label className={`${label} lg:col-span-2`}>Dirección general<input className={control} maxLength={300} value={form.direccion ?? ""} onChange={e => set("direccion", e.target.value)} /><span className="mt-1 block text-[11px] font-normal">Si la dejas vacía, se usa la dirección de entrega principal.</span></label>
           <label className={label}>
             Ejecutivo comercial
             <select
+              id="ejecutivo-asignado"
               className={control}
               value={form.ejecutivo_asignado ?? ""}
               onChange={e =>
@@ -182,17 +181,18 @@ export default function FichaGeneralEditable({ cuenta }: { cuenta: CuentaComerci
                 </option>
               ))}
             </select>
+            {!form.ejecutivo_asignado && <span className="mt-1 block text-[11px] font-semibold text-amber-700 dark:text-amber-400">Este cliente no tiene ejecutiva. Elige una y guarda los datos.</span>}
           </label>
           <div className="flex items-end text-xs text-muted-foreground"><CalendarDays className="mr-2 mb-3 h-4 w-4 shrink-0" />Alta registrada: {new Date(cuenta.fecha_alta).toLocaleDateString("es-BO")}</div>
         </fieldset>
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-5 py-4 sm:px-6">
-          <p className="text-xs text-muted-foreground">Los contactos y las direcciones se administran en las secciones siguientes.</p>
+          <p className="text-xs text-muted-foreground">Las personas y las direcciones de entrega están más abajo.</p>
           <div className="flex items-center gap-3">
             {guardado && <span role="status" className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-700"><Check className="h-4 w-4" />Guardado</span>}
             {error && <span role="alert" className="text-sm text-destructive">{error}</span>}
             {cuenta.puede_editar && <button type="submit" disabled={update.isPending} className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60">
               {update.isPending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-              {update.isPending ? "Guardando…" : "Guardar ficha general"}
+              {update.isPending ? "Guardando…" : "Guardar datos"}
             </button>}
           </div>
         </div>

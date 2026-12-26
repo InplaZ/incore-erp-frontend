@@ -1,4 +1,4 @@
-import type { CuentaComercial, EtapaCRM } from "./comercial.types";
+import type { CuentaComercial, CuentaComercialCreate, EtapaCRM } from "./comercial.types";
 import { getClientName } from "./utils/comercial.formatters";
 
 /** Lista de clientes: qué se ve en cada vista, la búsqueda y los totales por etapa. */
@@ -8,10 +8,10 @@ export type OrdenClientes = "recientes" | "alfabetico";
 export type FiltroEtapa = EtapaCRM | "sin_etapa";
 
 export const ETAPAS: { valor: Exclude<EtapaCRM, "">; nombre: string; detalle: string }[] = [
-  { valor: "contacto", nombre: "Contacto", detalle: "Primer acercamiento" },
-  { valor: "lead", nombre: "Lead", detalle: "Con interés comercial" },
-  { valor: "oportunidad", nombre: "Oportunidad", detalle: "En negociación" },
-  { valor: "cliente", nombre: "Cliente", detalle: "Ya compró" },
+  { valor: "contacto", nombre: "Primer contacto", detalle: "Recién registrado" },
+  { valor: "lead", nombre: "Interesado", detalle: "Mostró interés, sin oferta" },
+  { valor: "oportunidad", nombre: "En negociación", detalle: "Ya se le prepara una oferta" },
+  { valor: "cliente", nombre: "Ya compró", detalle: "Tiene al menos un pedido" },
 ];
 
 export const nombreEtapa = (etapa: EtapaCRM) =>
@@ -32,6 +32,40 @@ export function clientesDeVista(
 
 const normalizar = (texto: string) =>
   texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** Palabras que comparten muchas empresas: por sí solas no indican que sea la misma. */
+const PALABRAS_COMUNES = new Set([
+  "srl", "ltda", "sa", "sas", "bolivia", "boliviana", "cia", "compania", "empresa", "ind", "industria", "industrias",
+  "industrial", "comercial", "distribuidora", "importadora", "exportadora", "fabrica", "grupo", "panaderia",
+  "embutidos", "alimentos", "productos", "servicios", "tienda", "supermercado", "del", "los", "las", "para",
+]);
+
+const palabrasPropias = (nombre: string) =>
+  normalizar(nombre).replace(/\./g, "").split(/[^a-z0-9]+/).filter((palabra) => palabra.length > 2 && !PALABRAS_COMUNES.has(palabra));
+
+/** Clientes cuyo nombre se parece: «Venado S.R.L.» e «IND. VENADO». */
+export function clientesParecidos(clientes: CuentaComercial[], nombres: (string | undefined)[]): CuentaComercial[] {
+  const escritos = nombres.map((nombre) => palabrasPropias(nombre ?? "")).filter((palabras) => palabras.length);
+  return clientes.filter((c) =>
+    [getClientName(c), c.nombre_comercial, c.razon_social, c.alias]
+      .map((nombre) => palabrasPropias(nombre ?? ""))
+      .some((palabras) => palabras.length > 0 && escritos.some((escrito) => {
+        const [corto, largo] = escrito.length <= palabras.length ? [escrito, palabras] : [palabras, escrito];
+        return corto.every((palabra) => largo.includes(palabra));
+      })));
+}
+
+type Documento = Pick<CuentaComercialCreate, "documento_identidad" | "numero_documento" | "complemento_documento">;
+
+/** La misma regla que aplica el backend: tipo, número y complemento iguales. */
+export function clienteConDocumento(clientes: CuentaComercial[], documento: Documento): CuentaComercial | undefined {
+  const numero = documento.numero_documento?.trim();
+  if (!numero) return undefined;
+  return clientes.find((c) =>
+    c.numero_documento === numero
+    && (c.complemento_documento ?? "") === (documento.complemento_documento ?? "")
+    && (!c.documento_identidad || c.documento_identidad === documento.documento_identidad));
+}
 
 /** Busca todas las palabras, sin importar tildes ni mayúsculas. */
 export function buscarClientes(clientes: CuentaComercial[], texto: string): CuentaComercial[] {

@@ -1,5 +1,5 @@
 /**
- * Lista de clientes (Contactos/CRM).
+ * Lista de clientes.
  *
  * El backend entrega todos los clientes en una sola consulta. Las vistas, la
  * búsqueda y las etapas se filtran aquí: así la tabla no parpadea al escribir y
@@ -134,7 +134,7 @@ export default function ClientesPage() {
     <div className="space-y-5">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <h2 className="text-2xl font-bold text-foreground">Contactos / CRM</h2>
+          <h2 className="text-2xl font-bold text-foreground">Clientes</h2>
           <p className="mt-1 text-sm text-muted-foreground">
             Tus clientes, sus personas de contacto y la etapa en que se encuentran.
           </p>
@@ -261,7 +261,7 @@ export default function ClientesPage() {
             <div className={`hidden gap-4 border-y border-border bg-secondary/30 px-5 py-2.5 text-xs font-semibold text-muted-foreground lg:grid ${COLUMNAS}`}>
               <span>Cliente</span>
               <span>Persona de contacto</span>
-              <span className="hidden xl:block">Ubicación</span>
+              <span className="hidden xl:block">Dirección</span>
               <span>Etapa</span>
               <span>Ejecutiva</span>
               <span />
@@ -364,7 +364,7 @@ function FilaCliente({ cliente, esMio, filtros, onCambiarEstado }: {
           <>
             <p className="flex items-center gap-1.5 text-sm text-foreground">
               <UserRound className="h-3.5 w-3.5 shrink-0 text-muted-foreground lg:hidden" />
-              <span className="truncate">{nombrePersona || "Teléfono general"}</span>
+              <span className="truncate">{nombrePersona || "Datos generales"}</span>
               {otrasPersonas > 0 && <span className="shrink-0 text-xs text-muted-foreground">+{otrasPersonas}</span>}
             </p>
             {datoPersona && <p className="truncate text-xs text-muted-foreground">{datoPersona}</p>}

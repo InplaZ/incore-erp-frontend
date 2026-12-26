@@ -84,7 +84,9 @@ export function errorTelefono(valor: string | null | undefined): string {
   if (numero.length >= elegido.min && numero.length <= elegido.max) return "";
   return elegido.codigo === OTRO_PAIS.codigo
     ? `Con el código de país, el teléfono debe tener ${cantidadNumeros(elegido)} números.`
-    : `El teléfono de ${elegido.nombre} debe tener ${cantidadNumeros(elegido)} números; tiene ${numero.length}.`;
+    : `El teléfono de ${elegido.nombre} debe tener ${cantidadNumeros(elegido)} números; tiene ${numero.length}.${
+      // Los fijos se suelen dictar sin el código de área.
+      elegido.codigo === "591" && numero.length === 7 ? " Si es un fijo, agrega antes el código de área: 2 en La Paz, 3 en Santa Cruz, 4 en Cochabamba." : ""}`;
 }
 
 export function errorCorreo(valor: string | null | undefined): string {
