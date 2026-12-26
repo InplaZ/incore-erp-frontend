@@ -416,6 +416,10 @@ export interface ProductoCotizadoEnSolicitud {
     id: number;
     producto: number;
     material: string;
+    /** Con estos datos se calcula el precio por kg. */
+    material_cotizador?: number | null;
+    colores_cara_a?: number | null;
+    colores_cara_b?: number | null;
     capas: string | null;
     cara_impresion: string | null;
     tratamiento_impresion: string | null;
@@ -440,6 +444,10 @@ export interface ProductoCotizadoEnSolicitud {
     especificacion_producto_solicitado: number;
     categoria_producto: number;
     material: string;
+    /** Con estos datos se calcula el precio por kg. */
+    material_cotizador?: number | null;
+    colores_cara_a?: number | null;
+    colores_cara_b?: number | null;
     capas: string;
     apto_alimento: boolean;
     micraje: string | null;
@@ -447,6 +455,7 @@ export interface ProductoCotizadoEnSolicitud {
     impresion: boolean;
     color_impresion: string[];
     archivo_color_impresion: string | null;
+    referencia_diseno?: string;
     tipo_impresion: string;
     tratamiento_impresion: string;
     cara_impresion: string;
@@ -1939,8 +1948,9 @@ export interface AgregarDetalleCotizacionResponse {
 
 export interface FormalizarCotizacionWizardPayload {
   envio?: { medio: "telefono" | "email" | "whatsapp" | "presencial" | "videollamada" | "otro"; detalle: string; recordatorio: boolean; fecha_recordatorio?: string | null };
+  /** Con una versión en borrador se agregan productos a ella y no hace falta la solicitud. */
   cotizacion_version_id?: number;
-  solicitud: Omit<SolicitudComercialCreate, "estado">;
+  solicitud?: Omit<SolicitudComercialCreate, "estado">;
   tipo_producto?: "bolsa" | "bobina";
   producto_version_id?: number;
   especificacion?: Record<string, unknown>;

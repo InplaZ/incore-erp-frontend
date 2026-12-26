@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, Check, ChevronLeft, ChevronRight, LoaderCircle, Plus, Search, X } from "lucide-react";
 import { useProducto, useProductos, useProductosCategorias, useCreateProductoComercial, useUpdateProductoComercial } from "@/features/productos/productos.hooks";
-import type { ProductoBase, ProductoComercialCreado, Producto, ProductoComercialDetalle } from "@/features/productos/productos.types";
+import type {
+  DatosCantidadProducto, ProductoBase, ProductoComercialCreado, Producto, ProductoComercialDetalle } from "@/features/productos/productos.types";
 import { viabilidadApi } from "@/features/viabilidad/viabilidad.api";
 import type { EvaluarViabilidadPayload, EvaluarViabilidadResponse } from "@/features/viabilidad/viabilidad.types";
 import ViabilidadPreviaPanel from "@/features/viabilidad/requerimientos/ViabilidadPreviaPanel";
@@ -11,6 +12,7 @@ import { api } from "@/api/api.config";
 import { useMaterialesCotizador } from "@/features/cotizador/cotizador.hooks";
 import type { MaterialCotizador } from "@/features/cotizador/cotizador.types";
 import ColorProductoField from "./ColorProductoField";
+import { CampoArchivo, VistaArchivo } from "./VistaArchivo";
 import { CAPAS, TROQUELES, nombreMaterial, resolverMaterialCotizador } from "./productos.model";
 import MaterialCotizadorModal from "@/features/cotizador/components/MaterialCotizadorModal";
 import "./productos-oscuro.css";
@@ -166,6 +168,12 @@ function medidaFuelleSuperiorInferior(
   return medida?.trim() ? medida.trim() : null;
 }
 
+/** Acabados marcados, con el texto de «Otro» en su lugar. Se guardan juntos, separados por comas. */
+function acabados(form: Wizard): string[] {
+  const otro = form.otherFinish.trim().toLowerCase();
+  return form.finishes.flatMap((acabado) => acabado !== "otro" ? [acabado] : otro ? [otro] : []);
+}
+
 /** Nombre con el que se registra: «BLS PEBD ROJO 50X45X60». */
 function nombreProducto(form: Wizard): string {
   const esBolsa = form.productType === "bolsa";
@@ -201,6 +209,7 @@ function caracteristicas(form: Wizard): { nombre: string; valor: string }[] {
       ["Fuelle", [laterales && `${laterales} cm`, fondo && `Fondo ${fondo} cm`].filter(Boolean).join(" · ") || "No"],
       ["Troquel", esBolsa && (TROQUELES.find(({ value }) => value === form.troquel)?.label ?? form.troquel)],
       ["Impresión", form.impression ? (colores ? `${colores} ${colores === "1" ? "color" : "colores"}` : "Sí") : "No"],
+      ["Acabados", esBolsa && acabados(form).map((acabado) => finishLabels[acabado] ?? acabado.charAt(0).toUpperCase() + acabado.slice(1)).join(", ")],
     );
   }
   return lista.filter((item): item is [string, string] => Boolean(item[1])).map(([nombre, valor]) => ({ nombre, valor }));
@@ -581,6 +590,8 @@ function FilmConfigSVG({ type }: FilmConfigSVGProps) {
     </svg>
   );
 }
+const SELLOS: Record<string, string> = { fondo: "Fondo", lateral: "Lateral" };
+const PESTANAS: Record<string, string> = { sin_pestana: "Sin pestaña", superior: "Superior", inferior: "Inferior", ambas: "Superior e inferior" };
 const finishOptions = ["aromatizada", "perforada", "antideslizante", "oxobiodegradable", "otro"];
 const finishLabels: Record<string, string> = { aromatizada: "Aromatizada", perforada: "Perforada", antideslizante: "Antideslizante", oxobiodegradable: "Oxobiodegradable", otro: "Otro" };
 
@@ -596,11 +607,6 @@ function dimensionComoTexto(valor: string | number | null | undefined): string {
   const numero = Number(valor);
   return Number.isFinite(numero) ? String(numero) : String(valor).trim();
 }
-
-type DatosCantidadProducto = {
-  cantidad: string;
-  unidad_comercial: "unidad" | "kg" | "bobina";
-};
 
 type ProductoComercialWizardMode =
   | "catalogo"
@@ -620,7 +626,9 @@ type ProductoComercialWizardModalProps = {
   onSolicitudCreada?: (
     datos: ProductoComercialCreate,
     datosCantidad: DatosCantidadProducto,
-    resultadoViabilidad: EvaluarViabilidadResponse | null
+    resultadoViabilidad: EvaluarViabilidadResponse | null,
+    /** Logo o diseño de referencia: se sube al guardar la oferta. */
+    archivoDiseno: File | null
   ) => void;
 
   modo?: ProductoComercialWizardMode;
@@ -657,6 +665,16 @@ export default function ProductoComercialWizardModal({
   const unidadPedida = unidadDelPedido(porKilos ? "kg" : "", form.productType);
   const [referenceId, setReferenceId] = useState("");
   const [error, setError] = useState("");
+  const contenido = useRef<HTMLDivElement>(null);
+
+  // Al cambiar de paso o fallar algo se vuelve al inicio, salvo que el campo por corregir esté más abajo.
+  useEffect(() => {
+    const campo = contenido.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    if (campo) campo.focus();
+    else contenido.current?.scrollTo?.({ top: 0 });
+  }, [step, error]);
+  // El mensaje se retira en cuanto se corrige algún dato.
+  useEffect(() => { setError(""); }, [form]);
   const [feasibility, setFeasibility] = useState<EvaluarViabilidadResponse | null>(null);
   const [evaluatedKey, setEvaluatedKey] = useState("");
   const [feasibilityError, setFeasibilityError] = useState<string | null>(null);
@@ -874,6 +892,7 @@ export default function ProductoComercialWizardModal({
     const descripcion = detalle.descripcion ?? "";
     const extraer = (etiqueta: string) => descripcion.match(new RegExp(`(?:^|\\n)${etiqueta}:\\s*(.*)`, "i"))?.[1] ?? "";
     const acabado = bolsa?.acabado_especial?.split(",").map(v => v.trim()).filter(Boolean) ?? [];
+    const otrosAcabados = acabado.filter(v => !finishOptions.includes(v));
     const bobinaIzquierdo = dimensionComoTexto(bobina?.fuelle_izquierdo);
     const bobinaDerecho = dimensionComoTexto(bobina?.fuelle_derecho);
     const bobinaSuperior = dimensionComoTexto(bobina?.fuelle_superior);
@@ -968,8 +987,8 @@ export default function ProductoComercialWizardModal({
       fajosPerBundle: String(detalle.presentacion?.fajos_por_bulto ?? 0),
       packagesPerJaba: String(detalle.presentacion?.paquetes_por_jaba ?? 0),
       jabasPerBundle: String(detalle.presentacion?.jabas_por_bulto ?? 0),
-      finishes: acabado.filter(v => finishOptions.includes(v)),
-      otherFinish: acabado.find(v => !finishOptions.includes(v)) ?? "",
+      finishes: finishOptions.filter(v => v === "otro" ? otrosAcabados.length > 0 : acabado.includes(v)),
+      otherFinish: otrosAcabados.join(", "),
       notes: version?.observaciones || bolsa?.otras_caracteristicas || bobina?.otras_caracteristicas || "",
     };
     const timer = window.setTimeout(() => {
@@ -1075,7 +1094,7 @@ export default function ProductoComercialWizardModal({
             fuelle_inferior: medidaFuelleSuperiorInferior(s, "Abajo"),
             fuelle_superior: medidaFuelleSuperiorInferior(s, "Arriba"), tipo_troquel: s.troquel,
             tipo_sello: s.sello, pestana: s.pestana,
-            acabado_especial: [...s.finishes.filter(v => v !== "otro"), ...(s.finishes.includes("otro") && s.otherFinish ? [s.otherFinish.trim().toLowerCase()] : [])].join(","),
+            acabado_especial: acabados(s).join(","),
             otras_caracteristicas: s.troquel === "sello_doble_fondo"
               ? `Sello doble fondo. ${s.notes}`.trim()
               : s.notes,
@@ -1219,6 +1238,23 @@ export default function ProductoComercialWizardModal({
   if (!open) return null;
   const set = <K extends keyof Wizard>(key: K, value: Wizard[K]) => setForm(current => ({ ...current, [key]: value }));
   const rasgos = caracteristicas(form);
+  const esBolsa = form.productType === "bolsa";
+  const pesoPedido = !weights?.exito ? "" : !porKilos ? ` · ${numero(weights.peso_total_kg)} kg` : salen === null ? "" : ` · ≈ ${numero(salen, 0)} ${nombreUnidades(form.productType)}`;
+  const empaquetado = ([
+    [form.unitsPerPack, "bolsas por paquete/fajo"], [form.fajosPerBundle, "fajos por bulto"],
+    [form.packagesPerJaba, "paquetes por jaba"], [form.jabasPerBundle, "jabas por bulto"],
+  ] as const).filter(([cantidad]) => Number(cantidad) > 0).map(([cantidad, unidad]) => `${numero(cantidad)} ${unidad}`).join(" · ");
+  const doblada = esBolsa
+    ? (bolsaDimensiones.hayFuelleAncho || bolsaDimensiones.hayFuelleLargo) && `${numero(bolsaDimensiones.anchoDoblado)} × ${numero(bolsaDimensiones.largoDoblado)} cm`
+    : form.bobinaSides.length > 0 && bobinaDimensiones.anchoDoblado !== null && `${numero(bobinaDimensiones.anchoDoblado)} cm de ancho`;
+  const porRevisar = ([
+    ["Cantidad", Number(form.quantity) > 0 ? `${numero(form.quantity)} ${porKilos ? "kg" : nombreUnidades(form.productType)}${pesoPedido}` : "Sin cantidad: podrás ponerla en la oferta"],
+    ["Medida doblada", doblada],
+    ["Sello", esBolsa && SELLOS[form.sello]],
+    ["Pestaña", esBolsa && PESTANAS[form.pestana]],
+    ["Empaquetado", esBolsa && empaquetado],
+    ["Comentario de diseño", form.impression && form.designReference.trim()],
+  ] as [string, string | false | undefined][]).filter((fila): fila is [string, string] => Boolean(fila[1]));
   // Lo que ya no coincide con el producto del que se partió, con su valor anterior.
   const cambiados = base && copiado
     ? caracteristicas(copiado).filter(({ nombre, valor }) => rasgos.some((rasgo) => rasgo.nombre === nombre && rasgo.valor !== valor))
@@ -1359,7 +1395,9 @@ export default function ProductoComercialWizardModal({
       ? descripcionExistente.split("\n").filter(linea => !/^(Aplicación prevista|Uso específico|Contenido):/i.test(linea.trim())).join("\n").trim()
       : "";
     const descripcionFinal = [descripcionAdicional, description].filter(Boolean).join("\n");
-    const versionObservations = [form.notes, form.designId ? `Diseño asociado: ${form.designId}` : ""].filter(Boolean).join("\n");
+    const comentarioDiseno = form.impression ? form.designReference.trim() : "";
+    // Un producto del catálogo no tiene campo para el comentario del diseño: va con sus observaciones.
+    const versionObservations = [form.notes, modo === "catalogo" && comentarioDiseno ? `Diseño: ${comentarioDiseno}` : "", form.designId ? `Diseño asociado: ${form.designId}` : ""].filter(Boolean).join("\n");
     const categoriaActual = productoDetalle?.categoria ?? base?.categoria;
     const subcategoriaActual = base && categoriaActual === categoryId
       ? productoDetalle?.subcategoria ?? base.subcategoria
@@ -1370,7 +1408,7 @@ export default function ProductoComercialWizardModal({
       version: {
         material: form.material, capas: form.layers, apto_alimento: form.food, micraje: form.micraje || null,
         ...(modo === "solicitud_comercial"
-          ? { material_cotizador: Number(form.materialCotizadorId) }
+          ? { material_cotizador: Number(form.materialCotizadorId), referencia_diseno: comentarioDiseno }
           : {}),
         color_bolsa: form.color, impresion: form.impression, tipo_impresion: form.printType,
         cara_impresion: form.impression ? form.printFace : null, tratamiento_impresion: form.printTreatment,
@@ -1396,7 +1434,7 @@ export default function ProductoComercialWizardModal({
           fuelle_inferior: medidaFuelleSuperiorInferior(form, "Abajo"),
           fuelle_superior: medidaFuelleSuperiorInferior(form, "Arriba"),
           tipo_troquel: form.troquel, tipo_sello: form.sello, pestana: form.pestana,
-          acabado_especial: [...form.finishes.filter(v => v !== "otro"), ...(form.finishes.includes("otro") && form.otherFinish.trim() ? [form.otherFinish.trim().toLowerCase()] : [])].join(","), otras_caracteristicas: form.notes
+          acabado_especial: acabados(form).join(","), otras_caracteristicas: form.notes
         }
       } : {
         especificacion_bobina: {
@@ -1444,7 +1482,7 @@ export default function ProductoComercialWizardModal({
         // resultado anterior ni considerar viable una evaluación pendiente.
         const resultadoActual =
           !checking && evaluatedKey === payloadKey ? feasibility : null;
-        onSolicitudCreada(request, datosCantidad, resultadoActual);
+        onSolicitudCreada(request, datosCantidad, resultadoActual, form.impression ? form.referenceFile : null);
 
         onClose();
         return;
@@ -1542,15 +1580,12 @@ export default function ProductoComercialWizardModal({
         }
 
       }
-      if (form.productType === "bolsa" && form.finishes.length > 1) {
-        return "Solo puedes seleccionar un acabado especial.";
-      }
       if (
         form.productType === "bolsa" &&
         form.finishes.includes("otro") &&
         !form.otherFinish.trim()
       ) {
-        return "Especifica el acabado especial seleccionado.";
+        return "Marcaste «Otro» en acabados: escribe cuál es.";
       }
     }
 
@@ -2063,7 +2098,7 @@ export default function ProductoComercialWizardModal({
         )
       }
 
-      {form.productType === "bolsa" && <div className="space-y-4 border-t border-slate-200 pt-4"><h4 className="text-sm font-semibold text-slate-800">Presentación y empaquetado</h4><div className="grid gap-3 sm:grid-cols-5"><label className="block"><span className={labelClass}>Unidad base</span><input className={`${inputClass} bg-slate-50`} value="Bolsa" readOnly /></label>{field("Bolsas por paquete/fajo", "unitsPerPack", { type: "number" })}{field("Fajos por bulto", "fajosPerBundle", { type: "number" })}{field("Paquetes por jaba", "packagesPerJaba", { type: "number" })}{field("Jabas por bulto", "jabasPerBundle", { type: "number" })}</div><div><h4 className="mb-2 text-sm font-semibold text-slate-800">Acabados opcionales</h4><div className="flex flex-wrap gap-x-5 gap-y-2">{finishOptions.map(option => <label key={option} className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" className="h-4 w-4 accent-blue-600" checked={form.finishes.includes(option)} onChange={e => set("finishes", e.target.checked ? [...form.finishes, option] : form.finishes.filter(v => v !== option))} />{finishLabels[option]}</label>)}</div>{form.finishes.includes("otro") && <input className={`${inputClass} mt-3 max-w-md`} value={form.otherFinish} onChange={e => set("otherFinish", e.target.value)} placeholder="Especifica otro acabado" />}</div></div>}
+      {form.productType === "bolsa" && <div className="space-y-4 border-t border-slate-200 pt-4"><h4 className="text-sm font-semibold text-slate-800">Presentación y empaquetado</h4><div className="grid gap-3 sm:grid-cols-5"><label className="block"><span className={labelClass}>Unidad base</span><input className={`${inputClass} bg-slate-50`} value="Bolsa" readOnly /></label>{field("Bolsas por paquete/fajo", "unitsPerPack", { type: "number" })}{field("Fajos por bulto", "fajosPerBundle", { type: "number" })}{field("Paquetes por jaba", "packagesPerJaba", { type: "number" })}{field("Jabas por bulto", "jabasPerBundle", { type: "number" })}</div><div><h4 className="mb-2 text-sm font-semibold text-slate-800">Acabados opcionales <span className="font-normal text-slate-500">(puedes marcar varios)</span></h4><div className="flex flex-wrap gap-x-5 gap-y-2">{finishOptions.map(option => <label key={option} className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" className="h-4 w-4 accent-blue-600" checked={form.finishes.includes(option)} onChange={e => set("finishes", finishOptions.filter(v => v === option ? e.target.checked : form.finishes.includes(v)))} />{finishLabels[option]}</label>)}</div>{form.finishes.includes("otro") && <input className={`${inputClass} mt-3 max-w-md`} value={form.otherFinish} onChange={e => set("otherFinish", e.target.value)} placeholder="Especifica otro acabado" aria-label="Otro acabado" maxLength={40} aria-invalid={Boolean(error) && !form.otherFinish.trim()} />}</div></div>}
       {/* Configuración exclusiva para bobinas */}
       {
         form.productType === "bobina" && (
@@ -2432,36 +2467,9 @@ export default function ProductoComercialWizardModal({
 
             {/* Referencia del diseño */}
             <div className="space-y-3 border-t border-slate-200 pt-4">
-              <label className="block">
-                <span className={labelClass}>
-                  Archivo de referencia del logo o diseño (máx. 1,5 MB)
-                </span>
-
-                <input
-                  type="file"
-                  accept="image/*,.pdf"
-                  className={inputClass}
-                  onChange={e => {
-                    const file = e.target.files?.[0] ?? null;
-
-                    if (file && file.size > 1.5 * 1024 * 1024) {
-                      setError("El archivo de referencia no debe superar 1,5 MB.");
-                      e.target.value = "";
-                      set("referenceFile", null);
-                      return;
-                    }
-
-                    setError("");
-                    set("referenceFile", file);
-                  }}
-                />
-
-                {form.referenceFile && (
-                  <p className="mt-1 text-xs text-slate-500">
-                    Archivo seleccionado: {form.referenceFile.name}
-                  </p>
-                )}
-              </label>
+              {modo === "solicitud_comercial" && (
+                <CampoArchivo etiqueta="Logo o diseño de referencia" archivo={form.referenceFile} onCambio={(archivo) => set("referenceFile", archivo)} />
+              )}
 
               <label className="block">
                 <span className={labelClass}>
@@ -2569,19 +2577,7 @@ export default function ProductoComercialWizardModal({
       </div>
     );
     return <div className="space-y-5">
-      <div className="rounded-xl border border-blue-200 bg-white-50 p-4">
-        <p className="mb-1 text-xs font-semibold text-green-700">
-
-        </p>
-        <p className="text-lg font-bold text-slate-800">
-          {nombreGenerado || "Completa las características para generar el nombre"}
-        </p>
-        <p className="mt-1 text-xs text-slate-500">
-          Se actualizará automáticamente según las dimensiones y características ingresadas.
-        </p>
-      </div>
-      {/* Observaciones en una sección independiente */}
-      <div className="border-t border-slate-200 pt-5">
+      <div>
         <h3 className="mb-2 text-sm font-bold text-slate-800">
           Observaciones adicionales
         </h3>
@@ -2598,160 +2594,19 @@ export default function ProductoComercialWizardModal({
           placeholder="Escribe aquí las observaciones adicionales..."
         />
       </div>
-      {/* Resumen sin contenedor exterior */}
+      {/* Solo lo que no está en la cabecera. */}
       <div>
-        <h3 className="mb-3 text-sm font-bold text-slate-800">
-          Resumen de especificaciones
-        </h3>
-
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {[
-            {
-              label: "Material",
-              value: form.material || "No definido",
-            },
-            {
-              label: "Color",
-              value: form.color || "No definido",
-            },
-
-            ...(form.productType === "bolsa"
-              ? [
-                {
-                  label: "Ancho desdoblado",
-                  value: form.widthFlat
-                    ? `${form.widthFlat} cm`
-                    : "No definido",
-                },
-                ...(bolsaDimensiones.hayFuelleAncho
-                  ? [{
-                    label: "Ancho doblado calculado",
-                    value: bolsaDimensiones.anchoDoblado != null
-                      ? `${bolsaDimensiones.anchoDoblado} cm`
-                      : "Pendiente",
-                  }]
-                  : []),
-                {
-                  label: "Largo desdoblado",
-                  value: form.foldLength
-                    ? `${form.foldLength} cm`
-                    : "No definido",
-                },
-                ...(bolsaDimensiones.hayFuelleLargo
-                  ? [{
-                    label: "Largo doblado calculado",
-                    value: bolsaDimensiones.largoDoblado != null
-                      ? `${bolsaDimensiones.largoDoblado} cm`
-                      : "Pendiente",
-                  }]
-                  : []),
-              ]
-              : []),
-
-            {
-              label: "Espesor",
-              value: form.micraje ? `${form.micraje} µm` : "No definido",
-            },
-            ...(form.productType === "bolsa"
-              ? [
-                {
-                  label: "Fuelle izquierdo (bolsa)",
-                  value: form.sideSymmetry === "ninguno"
-                    ? "Sin fuelle"
-                    : medidaFuelleLateral(form, "Izquierda") !== null
-                      ? `${medidaFuelleLateral(form, "Izquierda")} cm`
-                      : "Medida pendiente",
-                },
-                {
-                  label: "Fuelle derecho (bolsa)",
-                  value: form.sideSymmetry === "ninguno"
-                    ? "Sin fuelle"
-                    : medidaFuelleLateral(form, "Derecha") !== null
-                      ? `${medidaFuelleLateral(form, "Derecha")} cm`
-                      : "Medida pendiente",
-                },
-              ]
-              : [
-                {
-                  label: "Fuelle izquierdo (bobina)",
-                  value: form.bobinaSides.includes("Izquierda")
-                    ? form.bobinaSideSymmetry === "simetrico"
-                      ? form.bobinaCommonSideMeasure
-                        ? `${form.bobinaCommonSideMeasure} cm`
-                        : "Medida pendiente"
-                      : form.bobinaSideMeasures.Izquierda
-                        ? `${form.bobinaSideMeasures.Izquierda} cm`
-                        : "Medida pendiente"
-                    : "Sin fuelle",
-                },
-                {
-                  label: "Fuelle derecho (bobina)",
-                  value: form.bobinaSides.includes("Derecha")
-                    ? form.bobinaSideSymmetry === "simetrico"
-                      ? form.bobinaCommonSideMeasure
-                        ? `${form.bobinaCommonSideMeasure} cm`
-                        : "Medida pendiente"
-                      : form.bobinaSideMeasures.Derecha
-                        ? `${form.bobinaSideMeasures.Derecha} cm`
-                        : "Medida pendiente"
-                    : "Sin fuelle",
-                },
-                {
-                  label: "Fuelle superior (bobina)",
-                  value: form.bobinaLengthSides.includes("Superior")
-                    ? form.bobinaLengthSideSymmetry === "simetrico"
-                      ? form.bobinaCommonLengthSideMeasure ? `${form.bobinaCommonLengthSideMeasure} cm` : "Medida pendiente"
-                      : form.bobinaLengthSideMeasures.Superior ? `${form.bobinaLengthSideMeasures.Superior} cm` : "Medida pendiente"
-                    : "Sin fuelle",
-                },
-                {
-                  label: "Fuelle inferior (bobina)",
-                  value: form.bobinaLengthSides.includes("Inferior")
-                    ? form.bobinaLengthSideSymmetry === "simetrico"
-                      ? form.bobinaCommonLengthSideMeasure ? `${form.bobinaCommonLengthSideMeasure} cm` : "Medida pendiente"
-                      : form.bobinaLengthSideMeasures.Inferior ? `${form.bobinaLengthSideMeasures.Inferior} cm` : "Medida pendiente"
-                    : "Sin fuelle",
-                },
-              ]),
-            ...(form.productType === "bolsa"
-              ? [{
-                label: "Troquel",
-                value:
-                  TROQUELES.find(t => t.value === form.troquel)?.label ??
-                  form.troquel,
-              }]
-              : []),
-            {
-              label: "Capas",
-              value: form.layers || "No definido",
-            },
-            {
-              label: "Impresión",
-              value: form.impression ? "Con impresión" : "Sin impresión",
-            },
-            {
-              label: "Estado",
-              value: "No homologado",
-            },
-          ].map(item => (
-            <div
-              key={item.label}
-              className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 transition-colors hover:border-blue-200"
-            >
-              <p className="mb-2 text-xs font-semibold text-slate-500">
-                {item.label}
-              </p>
-
-              <p className="break-words text-lg font-bold text-slate-800">
-                {item.value}
-              </p>
+        <h3 className="mb-2 text-sm font-bold text-slate-800">Antes de guardar, revisa</h3>
+        <dl className="divide-y divide-slate-100 rounded-lg border border-slate-200 text-sm">
+          {porRevisar.map(([nombre, valor]) => (
+            <div key={nombre} className="grid grid-cols-[8rem_minmax(0,1fr)] gap-3 px-3 py-2">
+              <dt className="text-slate-500">{nombre}</dt>
+              <dd className="break-words font-medium text-slate-800">{valor}</dd>
             </div>
           ))}
-        </div>
+        </dl>
+        {modo === "solicitud_comercial" && form.impression && form.referenceFile && <div className="mt-3"><VistaArchivo archivo={form.referenceFile} /></div>}
       </div>
-
-
-
     </div>
   };
 
@@ -2769,11 +2624,11 @@ export default function ProductoComercialWizardModal({
         {!base && rasgos.length === 1
           ? <p className="mt-1 text-xs text-slate-500">Aquí verás el material, la medida y lo demás a medida que lo completes.</p>
           : (
-            <dl aria-label="Características del producto" className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(6.25rem,1fr))] gap-2">
+            <dl aria-label="Características del producto" className="mt-3 flex flex-wrap gap-2">
               {rasgos.map(({ nombre, valor }) => {
                 const antes = cambiados.find((rasgo) => rasgo.nombre === nombre)?.valor;
                 return (
-                  <div key={nombre} className={`min-w-0 rounded-lg border px-3 py-1.5 ${antes ? "border-amber-400 bg-amber-50" : "border-slate-200 bg-slate-50"}`}>
+                  <div key={nombre} className={`rounded-lg border px-3 py-1.5 ${nombre === "Acabados" ? "flex basis-full flex-wrap items-baseline gap-x-3" : "min-w-[6.25rem] flex-1"} ${antes ? "border-amber-400 bg-amber-50" : "border-slate-200 bg-slate-50"}`}>
                     <dt className={`text-[11px] ${antes ? "text-amber-800" : "text-slate-500"}`}>{nombre}</dt>
                     <dd className={`text-sm font-semibold leading-5 ${antes ? "text-amber-950" : "text-slate-800"}`}>{valor}</dd>
                     {antes && <dd className="text-[11px] leading-4 text-amber-800">Antes: {antes}</dd>}
@@ -2783,17 +2638,15 @@ export default function ProductoComercialWizardModal({
             </dl>
           )}
       </header>
-      <div className="flex-1 overflow-y-auto p-4 sm:p-5">
+      {/* Fuera de la parte que se desplaza: el mensaje se ve siempre. */}
+      {error && (
+        <div role="alert" className="flex shrink-0 items-center gap-2 border-b border-red-200 bg-red-50 px-5 py-3 text-sm font-medium text-red-700">
+          <AlertCircle className="h-5 w-5 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+      <div ref={contenido} className="flex-1 overflow-y-auto p-4 sm:p-5">
         {base && cargandoDetalle && <div className="mb-4 rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm text-blue-800" role="status">Cargando datos y relaciones actuales del producto…</div>}
-        {error && (
-          <div
-            role="alert"
-            className="mb-4 flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm font-medium text-red-700"
-          >
-            <AlertCircle className="h-5 w-5 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
         <nav className="mb-5 flex gap-2 overflow-x-auto pb-1">{steps.map((name, i) => <button type="button" key={name}
           onClick={() => {
             setError("");

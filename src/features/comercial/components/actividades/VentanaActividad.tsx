@@ -1,14 +1,17 @@
 import type { FormEvent, ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
-/** Marco común de las ventanas de actividades. */
-export default function VentanaActividad({ titulo, descripcion, guardar, guardando, bloqueado, error, onClose, onSubmit, children }: {
+/** Marco común de las ventanas con formulario: actividades y productos de una oferta. */
+export default function VentanaActividad({ titulo, descripcion, guardar, guardando, bloqueado, error, ancha, onClose, onSubmit, children }: {
   titulo: string;
   descripcion?: string;
   guardar: string;
   guardando: boolean;
   bloqueado?: boolean;
   error?: string;
+  /** Para formularios con muchos campos. */
+  ancha?: boolean;
   onClose: () => void;
   onSubmit: () => void;
   children: ReactNode;
@@ -17,9 +20,10 @@ export default function VentanaActividad({ titulo, descripcion, guardar, guardan
     event.preventDefault();
     onSubmit();
   };
-  return (
+  // Fuera de la página: así ningún contenedor la recorta.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 sm:p-5">
-      <section role="dialog" aria-modal="true" aria-labelledby="ventana-actividad" className="flex max-h-[94dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
+      <section role="dialog" aria-modal="true" aria-labelledby="ventana-actividad" className={`flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl ${ancha ? "max-w-3xl" : "max-w-xl"}`}>
         <header className="flex shrink-0 items-start justify-between gap-3 border-b border-border px-5 py-4">
           <div className="min-w-0">
             <h2 id="ventana-actividad" className="text-base font-bold text-foreground">{titulo}</h2>
@@ -38,6 +42,7 @@ export default function VentanaActividad({ titulo, descripcion, guardar, guardan
           </footer>
         </form>
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }

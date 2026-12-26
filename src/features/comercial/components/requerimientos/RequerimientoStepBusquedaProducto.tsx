@@ -550,7 +550,7 @@ export default function RequerimientoStepBusquedaProducto({
                   <Detail label="Tipo de sello" value={formatLabel(productoDetalle.especificacion_bolsa.tipo_sello)} /><Detail label="Tipo de troquel" value={formatLabel(productoDetalle.especificacion_bolsa.tipo_troquel)} />
                   <Detail label="Fuelle" value={fuellesProducto(productoDetalle) || "No"} />
                   <Detail label="Pestaña" value={formatLabel(productoDetalle.especificacion_bolsa.pestana)} />
-                  <Detail label="Acabado especial" value={productoDetalle.especificacion_bolsa.acabado_especial} />
+                  <Detail label="Acabados especiales" value={formatLabel(productoDetalle.especificacion_bolsa.acabado_especial?.split(",").join(", "))} />
                   <Detail label="Otras características" value={productoDetalle.especificacion_bolsa.otras_caracteristicas} />
                 </div>
               </section>}

@@ -7,7 +7,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Search, UserPlus } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import Toast from "@/components/ui/Toast";
-import { api } from "@/api/api.config";
 import { especificacionesProductoApi, cotizacionesVersionesApi, cotizacionesDetallesApi } from "@/features/comercial/comercial.api";
 import {
   useCuentasComerciales,
@@ -46,17 +45,15 @@ import type {
 import {
   useProductosCategorias,
 } from "@/features/productos/productos.hooks";
-import {
-  useMaterialesCotizador,
-  useTarifasImpresion,
-  useMargenesComerciales,
-  useParametrosCotizador,
-} from "@/features/cotizador/cotizador.hooks";
-import type { MaterialCotizador, TarifaImpresion } from "@/features/cotizador/cotizador.types";
+import type { MaterialCotizador } from "@/features/cotizador/cotizador.types";
 import type { DatosNuevaVersion, MotivoVersion, ProductType } from "@/features/comercial/comercial.types";
 import type { ProductoBase } from "@/features/productos/productos.types";
-import { resolverMaterialCotizador } from "@/features/productos/productos.model";
-import { dinero, esPorKg, kilosDeLinea, nombreUnidades, numero, opcionesPedido, unidadDelPedido, unidadesASalir, ventaPorSegunUnidad } from "@/features/comercial/utils/peso";
+import { MOTIVO_PRECIO, usePrecioCotizador } from "../utils/precioCotizador";
+import CostosCotizador from "../components/ofertas/CostosCotizador";
+import { PesoProductoCatalogo, PesoProductoNuevo, type PesosProductoResponse } from "../components/ofertas/PesoProducto";
+import { respuestaError } from "../utils/respuestaError";
+import { lineaProductoSolicitado } from "@/features/comercial/utils/productoSolicitado";
+import { dinero, kilosDeLinea, numero, unidadDelPedido, ventaPorSegunUnidad } from "@/features/comercial/utils/peso";
 import NuevaVersionModal from "../components/negociacion/NuevaVersionModal";
 import RequerimientoStepBusquedaProducto from "../components/requerimientos/RequerimientoStepBusquedaProducto";
 import RequerimientoStepDetalles from "../components/requerimientos/RequerimientoStepDetalles";
@@ -80,6 +77,8 @@ import RequerimientoStepProducto from "@/features/comercial/components/requerimi
 import ProductoComercialWizardModal from "@/features/productos/ProductoComercialWizardModal";
 import NuevaCuentaComercialWizard from "../components/NuevaCuentaComercialWizard";
 import OfertaComercialDetalle from "../components/ofertas/OfertaComercialDetalle";
+import LineaCarrito from "../components/ofertas/LineaCarrito";
+import { ListaProductos } from "../components/ofertas/FilaProducto";
 import CatalogoOfertaModal from "../components/ofertas/CatalogoOfertaModal";
 import RegistrarEnvioComercialModal, { type MedioEnvioComercial } from "../components/ofertas/RegistrarEnvioComercialModal";
 import OfertaCondicionesForm, { type OfertaCondiciones } from "../components/ofertas/OfertaCondicionesForm";
@@ -181,10 +180,6 @@ function extraerMaterialesCotizador(data: unknown): MaterialCotizador[] {
   return [];
 }
 
-interface PesosProductoResponse {
-  peso_unitario_kg: string | null;
-  peso_total_kg: string | null;
-}
 
 interface CotizacionMetaBorrador extends CotizacionFormData {
   prioridad: PrioridadSolicitud;
@@ -244,12 +239,8 @@ export default function RequerimientosPage() {
   const crearVersionCotizacion = useCrearCotizacionVersion();
   const [motivoVersion, setMotivoVersion] = useState<MotivoVersion | null>(null);
   const [step, setStep] = useState<RequirementStep>(1);
-  const materialesCotizadorQuery = useMaterialesCotizador(true);
-  const { data: tarifasImpresion = [] } = useTarifasImpresion();
-  const { data: margenesCotizador = [] } = useMargenesComerciales();
-  const { data: parametrosCotizador = [] } = useParametrosCotizador();
-  const parametroManoObra = parametrosCotizador.find((item) => item.codigo === "mano_obra");
-  const parametroCostosIndirectos = parametrosCotizador.find((item) => item.codigo === "costos_indirectos");
+  const cotizador = usePrecioCotizador();
+  const { calcular: calcularPrecio, margenes: margenesCotizador, materialesQuery: materialesCotizadorQuery } = cotizador;
   /*
    * Cliente
    */
@@ -303,6 +294,10 @@ export default function RequerimientosPage() {
   const [errorEnvio, setErrorEnvio] = useState("");
   const [ultimaVersionCotizacion, setUltimaVersionCotizacion] = useState<number | null>(null);
   const [lineasCotizacion, setLineasCotizacion] = useState<CotizacionLineaBorrador[]>([]);
+  /** El último que agregó el usuario, para llevarlo a la vista. */
+  const [lineaReciente, setLineaReciente] = useState<string | null>(null);
+  const cambiarLinea = (key: string, cambios: Partial<CotizacionLineaBorrador>) =>
+    setLineasCotizacion((items) => items.map((item) => item.key === key ? { ...item, ...cambios } : item));
   const actualizarPesosLinea = useCallback(
     (lineaKey: string, pesos: PesosProductoResponse | null) => {
       setLineasCotizacion((items) =>
@@ -319,66 +314,20 @@ export default function RequerimientosPage() {
     },
     []
   );
-  // Recalcula el precio unitario con la fórmula del Cotizador. Las versiones
-  // históricas sin relación explícita pueden resolver el material por color y
-  // polímero únicamente si la coincidencia es exacta y no ambigua.
+  // Recalcula el precio por kg cuando cambia el producto, el margen o los costos.
   useEffect(() => {
-    if (!materialesCotizadorQuery.data || !margenesCotizador.length) return;
-
     setLineasCotizacion((actuales) => {
       let huboCambios = false;
       const nuevas = actuales.map((linea) => {
-        const especificacion = linea.especificacion as unknown as Record<string, unknown> | undefined;
-        const material = resolverMaterialCotizador(especificacion, materialesCotizadorQuery.data);
-        const margen = margenesCotizador.find((item) => String(item.id) === String(linea.cotizador_margen_id));
-
-        if (!material || !margen || !kilosDeLinea(linea)) return linea;
-
-        const impresion = especificacion?.impresion === true;
-        const cara = String(especificacion?.cara_impresion ?? "una_cara");
-        const coloresA = Number(especificacion?.colores_cara_a ?? 0);
-        const coloresB = Number(especificacion?.colores_cara_b ?? 0);
-        const tarifaPorColores = (colores: number): number | null => {
-          if (!Number.isFinite(colores) || colores < 1) return null;
-
-          const categoria =
-            colores <= 2 ? "1" :
-              colores === 3 ? "3" :
-                colores === 4 ? "4" :
-                  "FULL";
-
-          const tarifa = tarifasImpresion.find(
-            (item: TarifaImpresion) =>
-              item.activo && item.categoria_colores === categoria
-          );
-
-          return tarifa ? Number(tarifa.costo_por_kg) : null;
-        };
-        const tarifaA = impresion ? tarifaPorColores(coloresA) : 0;
-        const tarifaB = impresion && cara === "dos_caras" ? tarifaPorColores(coloresB) : 0;
-
-        // No calcular un precio parcial si falta una tarifa configurada.
-        if (tarifaA === null || tarifaB === null) return linea;
-        const impresionKg = Number(tarifaA) + Number(tarifaB);
-        const manoObra = Number(linea.cotizador_mano_obra_kg || parametroManoObra?.valor || 0);
-        const indirectos = Number(linea.cotizador_costos_indirectos_kg || parametroCostosIndirectos?.valor || 0);
-        const costoBase = Number(material.costo_por_kg) + impresionKg + manoObra + indirectos;
-
-        let precioKg = costoBase * (1 + Number(margen.porcentaje) / 100);
-        if (linea.cotizador_factura) {
-          const factor = Number(parametrosCotizador.find((item) => item.codigo === "factor_factura")?.valor ?? 1);
-          precioKg *= factor;
-        }
-        // Siempre es Bs por kg: la unidad pedida solo cambia cuántos kilos son.
-        if (!Number.isFinite(precioKg) || precioKg <= 0) return linea;
-        const precioFormateado = precioKg.toFixed(2);
-        if (linea.precio_lista === precioFormateado) return linea;
+        if (!kilosDeLinea(linea)) return linea;
+        const { precio } = calcularPrecio(linea.especificacion, linea);
+        if (!precio || linea.precio_lista === precio) return linea;
         huboCambios = true;
-        return { ...linea, precio_lista: precioFormateado };
+        return { ...linea, precio_lista: precio };
       });
       return huboCambios ? nuevas : actuales;
     });
-  }, [materialesCotizadorQuery.data, tarifasImpresion, margenesCotizador, parametrosCotizador, parametroManoObra?.valor, parametroCostosIndirectos?.valor, lineasCotizacion]);
+  }, [calcularPrecio, lineasCotizacion]);
 
   const [datosCotizacion, setDatosCotizacion] = useState<CotizacionMetaBorrador | null>(null);
 
@@ -792,7 +741,7 @@ export default function RequerimientosPage() {
       setPestañaOferta("productos");
       navigate(`/requerimientos/${solicitudIdDestino}?version=${resultado.cotizacion_version}`);
     } catch (error: unknown) {
-      const response = (error as { response?: { data?: { mensaje?: string; detail?: string } } })?.response?.data;
+      const response = respuestaError(error);
       mostrarToast("No se pudo crear la versión", response?.mensaje || response?.detail || "La cotización no está disponible para versionado.");
     }
   };
@@ -851,6 +800,7 @@ export default function RequerimientosPage() {
     setModoCatalogoExistente(true);
     setEsProductoNuevo(false);
     setProductoSeleccionado(producto);
+    setLineaReciente(`catalogo-${producto.version_id}`);
     setLineasCotizacion((actuales) => [...actuales, {
       key: `catalogo-${producto.version_id}`,
       tipo_producto: producto.especificacion_bobina ? "bobina" : "bolsa",
@@ -874,8 +824,8 @@ export default function RequerimientosPage() {
       venta_por: ventaPorSegunUnidad(producto.unidad_medida, producto.especificacion_bobina ? "bobina" : "bolsa"),
       peso_kg: null,
       cotizador_margen_id: "",
-      cotizador_mano_obra_kg: parametroManoObra?.valor ?? "",
-      cotizador_costos_indirectos_kg: parametroCostosIndirectos?.valor ?? "",
+      cotizador_mano_obra_kg: cotizador.manoObra,
+      cotizador_costos_indirectos_kg: cotizador.costosIndirectos,
       cotizador_factura: false,
       nombre: producto.producto_nombre,
       codigo: producto.producto_codigo,
@@ -1086,8 +1036,8 @@ export default function RequerimientosPage() {
         venta_por: ventaPorSegunUnidad(esProductoNuevo ? (tipoProducto === "bobina" ? "kg" : "unidad") : productoSeleccionado!.unidad_medida, tipoProducto),
         peso_kg: tipoProducto === "bobina" ? (peso || null) : null,
         cotizador_margen_id: "",
-        cotizador_mano_obra_kg: parametroManoObra?.valor ?? "",
-        cotizador_costos_indirectos_kg: parametroCostosIndirectos?.valor ?? "",
+        cotizador_mano_obra_kg: cotizador.manoObra,
+        cotizador_costos_indirectos_kg: cotizador.costosIndirectos,
         cotizador_factura: false,
         nombre: esProductoNuevo
           ? descripcion.trim() || `Producto solicitado (${tipoProducto})`
@@ -1273,14 +1223,14 @@ export default function RequerimientosPage() {
       const recordatorioRegistrado = envio?.recordatorio && resultado.envio?.fecha_recordatorio
         ? ` Recordatorio: ${new Date(resultado.envio.fecha_recordatorio).toLocaleString("es-BO", { dateStyle: "medium", timeStyle: "short" })}.`
         : "";
-      mostrarToast(archivoPendiente ? "Cotización creada; PDF pendiente" : resultado.pendiente_aprobacion_tecnica ? (envio ? "Envío bloqueado por revisión técnica" : "Borrador guardado") : envio ? "Envío comercial registrado" : "Borrador guardado", archivoPendiente ? `Cotización ${resultado.numero} creada, pero no se pudo adjuntar uno o más PDF. Edítala para cargarlos.` : resultado.pendiente_aprobacion_tecnica ? `Cotización ${resultado.numero} V${resultado.version} quedó como borrador. Pendientes: ${(resultado.productos_pendientes_tecnicos ?? []).join(", ") || "productos nuevos"}.` : envio ? `Cotización ${resultado.numero} V${resultado.version} registrada con estado ${resultado.estado}.${recordatorioRegistrado}` : `Cotización ${resultado.numero} V${resultado.version} quedó en estado ${resultado.estado}.`);
+      mostrarToast(archivoPendiente ? "Oferta guardada; falta el diseño" : resultado.pendiente_aprobacion_tecnica ? (envio ? "Envío bloqueado por revisión técnica" : "Borrador guardado") : envio ? "Envío comercial registrado" : "Borrador guardado", archivoPendiente ? `Cotización ${resultado.numero} guardada, pero no se pudo adjuntar el archivo de diseño de uno o más productos. Vuelve a cargarlo.` : resultado.pendiente_aprobacion_tecnica ? `Cotización ${resultado.numero} V${resultado.version} quedó como borrador. Pendientes: ${(resultado.productos_pendientes_tecnicos ?? []).join(", ") || "productos nuevos"}.` : envio ? `Cotización ${resultado.numero} V${resultado.version} registrada con estado ${resultado.estado}.${recordatorioRegistrado}` : `Cotización ${resultado.numero} V${resultado.version} quedó en estado ${resultado.estado}.`);
       if (resultado.solicitud_comercial && resultado.cotizacion_version) {
         navigate(`/requerimientos/${resultado.solicitud_comercial}?version=${resultado.cotizacion_version}`, {
           state: { clienteAsignado: resultado.cliente_asignado === true },
         });
       }
     } catch (error: unknown) {
-      const response = (error as { response?: { data?: { mensaje?: string; detail?: string } } })?.response?.data;
+      const response = respuestaError(error);
       const message = response?.mensaje || response?.detail || (error instanceof Error ? error.message : "");
       if (envio) setErrorEnvio(message || "No se pudo registrar el envío comercial.");
       else mostrarToast("Error", message || "No se pudo guardar la cotización.");
@@ -1318,7 +1268,7 @@ export default function RequerimientosPage() {
       });
       mostrarToast("Línea actualizada", "Se guardaron cantidad, unidad, precio y descuento.");
     } catch (error) {
-      const message = (error as { response?: { data?: { mensaje?: string; detail?: string } } })?.response?.data;
+      const message = respuestaError(error);
       mostrarToast("No se pudo actualizar", message?.mensaje || message?.detail || "Intenta nuevamente.");
     }
   };
@@ -1328,7 +1278,7 @@ export default function RequerimientosPage() {
       if (linea.persistida && linea.backendDetailId) await cotizacionesDetallesApi.remove(linea.backendDetailId);
       setLineasCotizacion((actuales) => actuales.filter((item) => item.key !== linea.key));
     } catch (error) {
-      const message = (error as { response?: { data?: { mensaje?: string; detail?: string } } })?.response?.data;
+      const message = respuestaError(error);
       mostrarToast("No se pudo quitar el producto", message?.mensaje || message?.detail || "Intenta nuevamente.");
     }
   };
@@ -1517,7 +1467,7 @@ export default function RequerimientosPage() {
         }
       } catch (error) {
         if (!controlador.signal.aborted && idSolicitud === solicitudViabilidadPrevia.current) {
-          const respuesta = (error as { response?: { data?: { mensaje?: string; detail?: string } } })?.response?.data;
+          const respuesta = respuestaError(error);
           setErrorViabilidadPrevia(respuesta?.mensaje || respuesta?.detail || (error instanceof Error ? error.message : "No se pudo consultar la viabilidad."));
         }
       } finally {
@@ -1617,7 +1567,7 @@ export default function RequerimientosPage() {
         version={versionEnEdicion ? String(versionEnEdicion.version).padStart(2, "0") : ofertaPersistida ? String(ofertaPersistida.version).padStart(2, "0") : null}
         estado={versionEnEdicion?.estado ?? ofertaPersistida?.estado ?? "Preparación temporal"}
         cantidad={lineasCotizacion.length}
-        total={totalOferta.toLocaleString("es-BO", { minimumFractionDigits: 2 })}
+        total={dinero(totalOferta)}
         evidenciaRegistrada={evidenciaRegistrada}
         pestañaActiva={pestañaOferta}
         allowVersionsTab={false}
@@ -1652,7 +1602,9 @@ export default function RequerimientosPage() {
           : !lineasCotizacion.length
           ? "Antes de enviar: Agrega al menos un producto"
           : lineasSinPeso.length
-            ? `Antes de enviar: falta el peso en kg de ${lineasSinPeso.map((linea) => linea.nombre).join(", ")}. Completa el material, el micraje y las medidas.`
+            ? lineasSinPeso.some((linea) => !(Number(linea.cantidad) > 0))
+              ? "Antes de enviar: escribe la cantidad de los productos marcados en amarillo."
+              : `Antes de enviar: falta el peso en kg de ${lineasSinPeso.map((linea) => linea.nombre).join(", ")}. Completa el material, el micraje y las medidas.`
           : hayProductoNuevoSinViabilidadFavorable
             ? lineasCotizacion
                 .filter((linea) => !linea.producto_version_id && linea.resultado_viabilidad?.trim().toLowerCase() !== "viable")
@@ -1673,91 +1625,45 @@ export default function RequerimientosPage() {
         onSaveDraft={!ofertaAjena && lineasCotizacion.some((linea) => !linea.persistida) ? () => void guardarCotizacion() : undefined}
         onPdf={idVersionConsultada ? () => void descargarPdf(idVersionConsultada) : undefined}
       >
-        {!lineasCotizacion.length ? <div className="py-12 text-center text-sm text-slate-500">Agrega un producto homologado o crea uno comercial nuevo.</div> : <div className="space-y-3">
-          {lineasCotizacion.map((linea) => {
+        {!lineasCotizacion.length ? <div className="py-12 text-center text-sm text-slate-500">Agrega un producto homologado o crea uno comercial nuevo.</div> : <ListaProductos precio="Margen">
+          {lineasCotizacion.map((linea, indice) => {
             const subtotal = importeLineaCotizacion(linea);
-            const especificacionCotizador = linea.especificacion as unknown as Record<string, unknown> | undefined;
-            const materialCotizadorLinea = resolverMaterialCotizador(especificacionCotizador, materialesCotizadorQuery.data ?? []);
-            const margenCotizadorLinea = margenesCotizador.find((item) => String(item.id) === String(linea.cotizador_margen_id));
+            const { motivo } = calcularPrecio(linea.especificacion, linea);
             const pesoUnidad = Number(linea.peso_unitario_kg || 0);
-            const tienePrecio = Number(linea.precio_lista) > 0;
-            const coloresA = Number(especificacionCotizador?.colores_cara_a ?? 0);
-            const coloresB = Number(especificacionCotizador?.colores_cara_b ?? 0);
-            const categoriaTarifaDisponible = (colores: number) => {
-              if (!Number.isFinite(colores) || colores < 1) return false;
-
-              const categoria =
-                colores <= 2 ? "1" :
-                  colores === 3 ? "3" :
-                    colores === 4 ? "4" :
-                      "FULL";
-
-              return tarifasImpresion.some(
-                (tarifa) =>
-                  tarifa.activo &&
-                  tarifa.categoria_colores === categoria
-              );
-            };
-            const impresion = especificacionCotizador?.impresion === true;
-            const caraImpresion = String(especificacionCotizador?.cara_impresion ?? "una_cara");
-            const faltaTarifaImpresion = impresion && (
-              !categoriaTarifaDisponible(coloresA) ||
-              (caraImpresion === "dos_caras" && !categoriaTarifaDisponible(coloresB))
-            );
-            const motivoPrecioPendiente = !materialCotizadorLinea
-              ? "No hay un material de cotización único que coincida con el color y el polímero del producto."
-              : !margenCotizadorLinea
-                ? tienePrecio ? "Precio guardado. Elige un margen si quieres recalcularlo." : "Elige un margen para ver el precio."
-                : !kilosDeLinea(linea)
-                  ? "Ingresa la cantidad y espera el cálculo del peso para obtener el precio."
-                  : faltaTarifaImpresion
-                    ? "Configura las tarifas de impresión por color para cada cara impresa."
-                    : "";
+            const motivoPrecioPendiente = motivo === "margen" && Number(linea.precio_lista) > 0
+              ? "Precio guardado. Elige un margen si quieres recalcularlo."
+              : motivo !== "material" && motivo !== "margen" && !kilosDeLinea(linea)
+                ? "Ingresa la cantidad y espera el cálculo del peso para obtener el precio."
+                : MOTIVO_PRECIO[motivo];
             const bloqueada = versionEnEdicion
               ? versionEnEdicion.estado !== "borrador"
               : ofertaPersistida?.estado === "enviada" || ofertaPersistida?.estado === "aceptada";
-            return <article key={linea.key} className="min-w-0 space-y-4 rounded-lg border border-slate-200 p-3 sm:p-4">
-              <div className="min-w-0"><p className="break-words font-semibold text-slate-900">{linea.nombre}</p><p className="break-words text-xs text-slate-500">{linea.codigo} · {linea.tipo_producto === "bolsa" ? "Bolsa" : "Bobina"}</p></div>
-              <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[1fr_1fr_1.7fr_1.1fr_.8fr]">
-                <label className="min-w-0 text-xs text-slate-500">Cantidad<input type="number" min="0.01" step="0.01" disabled={bloqueada} value={linea.cantidad} onChange={(event) => setLineasCotizacion((items) => items.map((item) => item.key === linea.key ? { ...item, cantidad: event.target.value } : item))} className="mt-1 w-full min-w-0 rounded-lg border border-slate-200 px-2 py-2 text-sm text-slate-800 disabled:bg-slate-100" /></label>
-                <label className="min-w-0 text-xs text-slate-500">El cliente pide en<select disabled={bloqueada} value={linea.unidad_comercial} onChange={(event) => setLineasCotizacion((items) => items.map((item) => item.key === linea.key ? { ...item, unidad_comercial: event.target.value, venta_por: ventaPorSegunUnidad(event.target.value, item.tipo_producto) } : item))} className="mt-1 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm text-slate-800 disabled:bg-slate-100">{opcionesPedido(linea.tipo_producto, linea.unidad_comercial).map(([valor, etiqueta]) => <option key={valor} value={valor}>{etiqueta}</option>)}</select></label>
-                <label className="min-w-0 text-xs text-slate-500">Margen comercial<select disabled={bloqueada} value={linea.cotizador_margen_id ?? ""} onChange={(event) => setLineasCotizacion((items) => items.map((item) => item.key === linea.key ? { ...item, cotizador_margen_id: event.target.value } : item))} className={`mt-1 w-full min-w-0 rounded-lg border bg-white px-2 py-2 text-sm text-slate-800 disabled:bg-slate-100 ${!margenCotizadorLinea && !tienePrecio && !bloqueada ? "border-amber-400" : "border-slate-200"}`}>
-                  <option value="">Elegir margen</option>
-                  {margenesCotizador.filter((margen) => margen.activo).map((margen) => <option key={margen.id} value={String(margen.id)}>{margen.nombre} · {Number(margen.porcentaje)}%</option>)}
-                </select></label>
-                <label className="min-w-0 text-xs text-slate-500">Precio por kg (Bs)<input type="number" min="0" step="0.01" readOnly disabled={bloqueada} value={linea.precio_lista} className="mt-1 w-full min-w-0 rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 text-sm text-slate-800" />{tienePrecio && pesoUnidad > 0 && <span className="mt-1 block text-[11px] text-slate-600">≈ Bs {numero(Number(linea.precio_lista) * pesoUnidad, 4)} por {linea.tipo_producto === "bobina" ? "rollo" : "bolsa"}</span>}{motivoPrecioPendiente && !bloqueada && <span className="mt-1 block text-[11px] text-slate-600">{motivoPrecioPendiente}</span>}</label>
-                <label className="min-w-0 text-xs text-slate-500">Descuento %<input type="number" min="0" max="100" step="0.01" disabled={bloqueada} value={linea.descuento_porcentaje} onChange={(event) => setLineasCotizacion((items) => items.map((item) => item.key === linea.key ? { ...item, descuento_porcentaje: event.target.value } : item))} className="mt-1 w-full min-w-0 rounded-lg border border-slate-200 px-2 py-2 text-sm text-slate-800 disabled:bg-slate-100" /></label>
-              </div>
-              <details className="rounded-lg border border-blue-200 bg-blue-50/50">
-                <summary className="cursor-pointer select-none px-3 py-3 text-sm font-semibold text-blue-900">Costos y factura <span className="ml-1 text-xs font-normal text-blue-700">{linea.cotizador_factura ? "Con factura" : "Sin factura"} · mano de obra {numero(linea.cotizador_mano_obra_kg || parametroManoObra?.valor)} · indirectos {numero(linea.cotizador_costos_indirectos_kg || parametroCostosIndirectos?.valor)}</span></summary>
-                <div className="grid grid-cols-1 gap-3 border-t border-blue-100 p-3 sm:grid-cols-3">
-                  <label className="text-xs text-slate-600">Mano de obra (Bs/kg)
-                    <input type="number" min="0" step="0.0001" disabled={bloqueada} value={linea.cotizador_mano_obra_kg || parametroManoObra?.valor || ""} onChange={(event) => setLineasCotizacion((items) => items.map((item) => item.key === linea.key ? { ...item, cotizador_mano_obra_kg: event.target.value } : item))} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm text-slate-800 disabled:bg-slate-100" placeholder="Bs/kg" />
-                  </label>
-                  <label className="text-xs text-slate-600">Costos indirectos (Bs/kg)
-                    <input type="number" min="0" step="0.0001" disabled={bloqueada} value={linea.cotizador_costos_indirectos_kg || parametroCostosIndirectos?.valor || ""} onChange={(event) => setLineasCotizacion((items) => items.map((item) => item.key === linea.key ? { ...item, cotizador_costos_indirectos_kg: event.target.value } : item))} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm text-slate-800 disabled:bg-slate-100" placeholder="Bs/kg" />
-                  </label>
-                  <label className="flex items-center gap-2 self-end rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs font-medium text-slate-700">
-                    <input type="checkbox" disabled={bloqueada} checked={linea.cotizador_factura ?? false} onChange={(event) => setLineasCotizacion((items) => items.map((item) => item.key === linea.key ? { ...item, cotizador_factura: event.target.checked } : item))} className="h-4 w-4 rounded border-slate-300" />
-                    Incluir factura
-                  </label>
-                </div>
-                <p className="px-3 pb-3 text-[11px] text-slate-500">Los valores iniciales de mano de obra y costos indirectos se toman de los parámetros activos del Cotizador; puedes ajustarlos para esta línea.</p>
-              </details>
-              <div className="flex min-w-0 flex-wrap items-end justify-between gap-4">
-                <div className="min-w-0 flex-1"><p className="text-xs text-slate-500">Importe</p><p className="font-semibold text-slate-900">Bs {dinero(subtotal)}{subtotal > 0 && <span className="ml-2 text-xs font-normal text-slate-500">{numero(kilosDeLinea(linea))} kg × Bs {dinero(Number(linea.precio_lista))}{Number(linea.descuento_porcentaje) > 0 ? ` − ${linea.descuento_porcentaje}%` : ""}</span>}</p>{linea.producto_version_id ? <PesoProductoCatalogo
+            return <LineaCarrito
+              key={linea.key}
+              posicion={indice + 1}
+              linea={linea}
+              margenes={margenesCotizador}
+              importe={subtotal}
+              aviso={motivoPrecioPendiente}
+              bloqueada={bloqueada}
+              ocupada={formalizarCotizacion.isPending}
+              reciente={linea.key === lineaReciente}
+              onCambio={(cambios) => cambiarLinea(linea.key, cambios)}
+              onQuitar={() => void quitarLinea(linea)}
+              onActualizar={linea.persistida ? () => void actualizarLinea(linea) : undefined}
+            >
+              <p className="text-xs font-semibold text-slate-700">Costos y factura</p>
+              <CostosCotizador valor={linea} manoObra={cotizador.manoObra} costosIndirectos={cotizador.costosIndirectos} bloqueada={bloqueada} onCambio={(cambios) => cambiarLinea(linea.key, cambios)} />
+              {linea.producto_version_id ? <PesoProductoCatalogo
                   productoVersionId={linea.producto_version_id}
                   cantidad={linea.cantidad} unidad={linea.unidad_comercial} tipoProducto={linea.tipo_producto}
                   lineaKey={linea.key} onPesosChange={actualizarPesosLinea} /> : linea.especificacion ?
-                  <PesoProductoNuevo tipoProducto={linea.tipo_producto} cantidad={linea.cantidad} unidad={linea.unidad_comercial} especificacion={linea.especificacion} especificacionBolsa={linea.especificacion_bolsa} especificacionBobina={linea.especificacion_bobina} lineaKey={linea.key} onPesosChange={actualizarPesosLinea} /> : null}</div>
-                {/**/}
-                <div className="flex shrink-0 flex-wrap gap-2">
-                  {linea.persistida && <button type="button" disabled={bloqueada || formalizarCotizacion.isPending} onClick={() => void actualizarLinea(linea)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-blue-700 disabled:opacity-50">Actualizar</button>}
-                  <button type="button" disabled={bloqueada || formalizarCotizacion.isPending} onClick={() => void quitarLinea(linea)} className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 disabled:opacity-50">Quitar</button></div>
-              </div>
-            </article>;
+                  <PesoProductoNuevo tipoProducto={linea.tipo_producto} cantidad={linea.cantidad} unidad={linea.unidad_comercial} especificacion={linea.especificacion} especificacionBolsa={linea.especificacion_bolsa} especificacionBobina={linea.especificacion_bobina} lineaKey={linea.key} onPesosChange={actualizarPesosLinea} /> : null}
+              {subtotal > 0 && <p className="text-xs text-slate-600">{numero(kilosDeLinea(linea))} kg × Bs {dinero(Number(linea.precio_lista))}{Number(linea.descuento_porcentaje) > 0 ? ` − ${linea.descuento_porcentaje}%` : ""} = <b>Bs {dinero(subtotal)}</b>{pesoUnidad > 0 && ` · ≈ Bs ${numero(Number(linea.precio_lista) * pesoUnidad, 4)} por ${linea.tipo_producto === "bobina" ? "rollo" : "bolsa"}`}</p>}
+              {motivoPrecioPendiente && !bloqueada && <p className="text-xs text-slate-600">{motivoPrecioPendiente}</p>}
+            </LineaCarrito>;
           })}
-        </div>}
+        </ListaProductos>}
       </OfertaComercialDetalle>}
       {Boolean(accionComercial && idVersionConsultada && solicitudEnEdicion) && <RegistrarComunicacionModal
         open
@@ -2318,14 +2224,10 @@ export default function RequerimientosPage() {
         tipoInicial={product === "roll" ? "bobina" : "bolsa"}
         plantilla={productoBase}
         onClose={() => setMostrarNuevoProducto(false)}
-        onSolicitudCreada={(request, datosCantidad, evaluacionViabilidad) => {
-          const tipoProducto = request.especificacion_bolsa
-            ? "bolsa"
-            : request.especificacion_bobina
-              ? "bobina"
-              : null;
+        onSolicitudCreada={(request, datosCantidad, evaluacionViabilidad, archivoDiseno) => {
+          const solicitado = lineaProductoSolicitado(request, datosCantidad);
 
-          if (!tipoProducto) {
+          if (!solicitado) {
             mostrarToast(
               "Error en la especificación",
               "No se pudo determinar si el producto es una bolsa o una bobina."
@@ -2335,39 +2237,14 @@ export default function RequerimientosPage() {
 
           const nuevaLinea: CotizacionLineaBorrador = {
             key: `solicitud-${Date.now()}`,
-            tipo_producto: tipoProducto,
+            ...solicitado,
 
             // Todavía no existe una versión oficial.
             producto_version_id: undefined,
-
-            // Especificación técnica preliminar.
-            especificacion: {
-              categoria_producto: request.producto.categoria,
-              ...request.version,
-            },
-
-            // Especificaciones particulares.
-            especificacion_bolsa:
-              tipoProducto === "bolsa"
-                ? request.especificacion_bolsa
-                : undefined,
-
-            especificacion_bobina:
-              tipoProducto === "bobina"
-                ? request.especificacion_bobina
-                : undefined,
-
-            cantidad: datosCantidad.cantidad,
+            archivo_color_impresion: archivoDiseno,
             precio_lista: "",
             descuento_porcentaje: "0",
             costo_estimado: null,
-            unidad_comercial: datosCantidad.unidad_comercial,
-            venta_por: ventaPorSegunUnidad(datosCantidad.unidad_comercial, tipoProducto),
-
-            peso_kg:
-              tipoProducto === "bobina"
-                ? String(request.especificacion_bobina?.peso ?? "") || null
-                : null,
 
             nombre: request.producto.nombre,
             codigo: productoBase ? `Basado en ${productoBase.nombre}` : "Pendiente de confirmación",
@@ -2391,6 +2268,7 @@ export default function RequerimientosPage() {
             ...actuales,
             nuevaLinea,
           ]);
+          setLineaReciente(nuevaLinea.key);
 
           // Es un producto nuevo, no uno del catálogo.
           setModoCatalogoExistente(false);
@@ -2413,154 +2291,3 @@ export default function RequerimientosPage() {
     </div>
   );
 }
-
-function ResumenPeso({ pesos, calculando, unidad, tipo }: {
-  pesos: PesosProductoResponse | null;
-  calculando: boolean;
-  unidad: string;
-  tipo: "bolsa" | "bobina";
-}) {
-  const porKg = esPorKg(unidad);
-  const salen = unidadesASalir(pesos?.peso_total_kg, pesos?.peso_unitario_kg);
-  const espera = calculando ? "Calculando…" : pesos ? "Faltan material o medidas" : "—";
-  const dato = (etiqueta: string, valor: string | null) => (
-    <div className="rounded-lg bg-slate-50 px-3 py-2">
-      <dt className="text-xs text-slate-500">{etiqueta}</dt>
-      <dd className={valor ? "text-sm font-semibold text-slate-900" : "text-sm text-slate-500"}>{valor ?? espera}</dd>
-    </div>
-  );
-  return (
-    <dl className="mt-2 grid max-w-md grid-cols-2 gap-2 lg:col-span-2 lg:col-start-2" aria-live="polite">
-      {dato(tipo === "bobina" ? "Peso por rollo" : "Peso por bolsa", pesos?.peso_unitario_kg ? `${numero(pesos.peso_unitario_kg, 6)} kg` : null)}
-      {porKg
-        ? dato("Unidades a salir", salen === null ? null : `≈ ${numero(salen, 0)} ${nombreUnidades(tipo)}`)
-        : dato("Peso total", pesos?.peso_total_kg ? `${numero(pesos.peso_total_kg)} kg` : null)}
-    </dl>
-  );
-}
-
-function PesoProductoCatalogo({
-  productoVersionId,
-  tipoProducto,
-  cantidad,
-  unidad,
-  lineaKey,
-  onPesosChange,
-}: {
-  productoVersionId: number;
-  tipoProducto: "bolsa" | "bobina";
-  cantidad: string;
-  unidad: string;
-  lineaKey: string;
-  onPesosChange: (lineaKey: string, pesos: PesosProductoResponse | null) => void;
-}) {
-  const [pesos, setPesos] = useState<PesosProductoResponse | null>(null);
-  const [calculando, setCalculando] = useState(false);
-  const cantidadNumerica = Number(cantidad);
-
-  useEffect(() => {
-    let vigente = true;
-    const temporizador = window.setTimeout(async () => {
-      if (!cantidad.trim() || !Number.isFinite(cantidadNumerica) || cantidadNumerica <= 0) {
-        setPesos(null);
-        onPesosChange(lineaKey, null);
-        setCalculando(false);
-        return;
-      }
-      setCalculando(true);
-      try {
-        const resultado = await api.post<PesosProductoResponse>(
-          "/comercial/cotizaciones/calcular-peso/",
-          { producto_version_id: productoVersionId, cantidad, unidad_comercial: unidad },
-        );
-        if (vigente) {
-          setPesos(resultado);
-          onPesosChange(lineaKey, resultado);
-        }
-      } catch (error) {
-        if (vigente) {
-          console.error("No se pudo calcular el peso del producto", error);
-          setPesos(null);
-          onPesosChange(lineaKey, null);
-        }
-      } finally {
-        if (vigente) setCalculando(false);
-      }
-    }, 250);
-
-    return () => {
-      vigente = false;
-      window.clearTimeout(temporizador);
-    };
-  }, [productoVersionId, cantidad, unidad, cantidadNumerica, lineaKey, onPesosChange]);
-
-  return <ResumenPeso pesos={pesos} calculando={calculando} unidad={unidad} tipo={tipoProducto} />;
-}
-
-function PesoProductoNuevo({
-  tipoProducto,
-  cantidad,
-  unidad,
-  especificacion,
-  especificacionBolsa,
-  especificacionBobina,
-  lineaKey,
-  onPesosChange,
-}: {
-  tipoProducto: "bolsa" | "bobina";
-  cantidad: string;
-  unidad: string;
-  especificacion: Record<string, unknown>;
-  especificacionBolsa?: Record<string, unknown>;
-  especificacionBobina?: Record<string, unknown>;
-  lineaKey: string;
-  onPesosChange: (lineaKey: string, pesos: PesosProductoResponse | null) => void;
-}) {
-  const [pesos, setPesos] = useState<PesosProductoResponse | null>(null);
-  const [calculando, setCalculando] = useState(false);
-  const especificacionPayload = {
-    tipo_producto: tipoProducto,
-    especificacion,
-    especificacion_bolsa: especificacionBolsa,
-    especificacion_bobina: especificacionBobina,
-  };
-
-  useEffect(() => {
-    let vigente = true;
-    const temporizador = window.setTimeout(async () => {
-      const cantidadNumerica = Number(cantidad);
-      if (!cantidad.trim() || !Number.isFinite(cantidadNumerica) || cantidadNumerica <= 0) {
-        setPesos(null);
-        onPesosChange(lineaKey, null);
-        setCalculando(false);
-        return;
-      }
-      setCalculando(true);
-      try {
-        const resultado = await api.post<PesosProductoResponse>(
-          "/comercial/cotizaciones/calcular-peso/",
-          { cantidad, unidad_comercial: unidad, datos_especificacion: especificacionPayload },
-        );
-        if (vigente) {
-          setPesos(resultado);
-          onPesosChange(lineaKey, resultado);
-        }
-      } catch (error) {
-        if (vigente) {
-          console.error("No se pudo calcular el peso de la especificación nueva", error);
-          setPesos(null);
-          onPesosChange(lineaKey, null);
-        }
-      } finally {
-        if (vigente) setCalculando(false);
-      }
-    }, 250);
-    return () => {
-      vigente = false;
-      window.clearTimeout(temporizador);
-    };
-  }, [cantidad, unidad, tipoProducto, especificacion, especificacionBolsa, especificacionBobina, lineaKey, onPesosChange]);
-
-  return <ResumenPeso pesos={pesos} calculando={calculando} unidad={unidad} tipo={tipoProducto} />;
-}
-

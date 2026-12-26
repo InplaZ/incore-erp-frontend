@@ -51,6 +51,8 @@ export interface ProductoComercialCreate {
     tipo_impresion_cara_b?: "corrida" | "dimensionada" | "";
     denominacion_arte_cara_a?: string;
     denominacion_arte_cara_b?: string;
+    /** Comentarios del diseño; solo en lo que se pide desde una oferta. */
+    referencia_diseno?: string;
     metros?: string | number | null;
     observaciones?: string;
   };
@@ -267,3 +269,9 @@ export interface BuscarCatalogoResponse {
   productos: ProductoCatalogo[];
   cantidad: number;
 }
+
+/** Lo que pidió el cliente al definir el producto. */
+export type DatosCantidadProducto = {
+  cantidad: string;
+  unidad_comercial: "unidad" | "kg" | "bobina";
+};
