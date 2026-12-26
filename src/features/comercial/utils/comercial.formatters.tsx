@@ -1,9 +1,12 @@
 import {
   CalendarClock,
+  FileText,
   Mail,
   MapPin,
   MessageCircle,
   Phone,
+  ShoppingCart,
+  UserRound,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -11,6 +14,7 @@ import {
 import type {
   ActividadComercial,
   CuentaComercial,
+  EventoLineaTiempo,
   Pedido,
   SolicitudComercial,
 } from "../comercial.types";
@@ -334,3 +338,12 @@ export function formatNumber(
     maximumFractionDigits: 2,
   }).format(number);
 }
+
+/** Cómo se muestra cada tipo de hecho del historial. */
+export const CATEGORIAS: Record<EventoLineaTiempo["categoria"], { nombre: string; icono: LucideIcon; color: string }> = {
+  actividad: { nombre: "Actividades", icono: CalendarClock, color: "bg-primary/15 text-primary" },
+  oferta: { nombre: "Ofertas", icono: FileText, color: "bg-sky-500/15 text-sky-600" },
+  pedido: { nombre: "Pedidos", icono: ShoppingCart, color: "bg-emerald-500/15 text-emerald-600" },
+  ficha: { nombre: "Datos del cliente", icono: UserRound, color: "bg-amber-500/15 text-amber-600" },
+};
+export const horaEvento = (fecha: string) => new Date(fecha).toLocaleTimeString("es-BO", { hour: "2-digit", minute: "2-digit", hour12: false });

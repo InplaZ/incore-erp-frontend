@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { CuentaComercial } from "../comercial.types";
 
 const guardar = vi.fn();
+const cerrar = vi.fn();
 vi.mock("../comercial.hooks", () => ({
   useUpdateCuentaComercial: () => ({ mutateAsync: guardar, isPending: false }),
   useEjecutivosComerciales: () => ({ data: [], isLoading: false }),
@@ -17,13 +18,13 @@ const antigua = {
 const escribir = (nombre: string, value: string) => fireEvent.change(screen.getByLabelText(nombre), { target: { value } });
 const enviar = () => fireEvent.click(screen.getByRole("button", { name: "Guardar datos" }));
 
-beforeEach(() => { guardar.mockReset().mockResolvedValue({}); render(<FichaGeneralEditable cuenta={antigua} />); });
+beforeEach(() => { guardar.mockReset().mockResolvedValue({}); cerrar.mockReset(); render(<FichaGeneralEditable cuenta={antigua} onCerrar={cerrar} onGuardado={cerrar} />); });
 afterEach(cleanup);
 
 it("un dato antiguo sin tocar no impide guardar la ficha", async () => {
   escribir("Alias", "Ceibo");
   enviar();
-  await waitFor(() => expect(guardar).toHaveBeenCalledOnce());
+  await waitFor(() => expect(cerrar).toHaveBeenCalledOnce());
   expect(guardar.mock.calls[0][0].data).toMatchObject({ alias: "Ceibo", numero_documento: "123 LP", telefono: "2456789 int. 3" });
 });
 
@@ -36,4 +37,11 @@ it("si se cambia el teléfono, debe cumplir la regla del país", async () => {
   enviar();
   await waitFor(() => expect(guardar).toHaveBeenCalledOnce());
   expect(guardar.mock.calls[0][0].data.telefono).toBe("+591 22456789");
+});
+
+it("si no se puede guardar, lo dice arriba y no cierra la ventana", async () => {
+  guardar.mockRejectedValue(new Error("Ya existe un cliente con este documento"));
+  enviar();
+  expect((await screen.findByRole("alert")).textContent).toMatch(/Ya existe un cliente/);
+  expect(cerrar).not.toHaveBeenCalled();
 });
