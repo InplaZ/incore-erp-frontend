@@ -512,7 +512,7 @@ export default function NuevaOfertaModal({
               onClick={() => setNuevoContacto(true)}
               className="rounded-lg border border-primary/30 px-3 py-2 text-xs font-semibold text-primary hover:bg-primary/5"
             >
-              ＋ Crear contacto
+              ＋ Nuevo cliente
             </button>
           </div>
 
@@ -535,7 +535,7 @@ export default function NuevaOfertaModal({
               disabled={!cuentaId}
               className="rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-50"
             >
-              Crear borrador
+              Continuar
             </button>
           </footer>
         </section>

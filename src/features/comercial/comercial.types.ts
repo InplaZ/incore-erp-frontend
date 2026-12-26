@@ -542,6 +542,7 @@ export interface SolicitudComercial {
   cierre?: CierreOferta | null;
 
   cuenta_comercial: number;
+  contacto?: number | null;
   usuario: number;
 
   codigo_cliente: number | null;
@@ -576,6 +577,8 @@ export interface SolicitudComercial {
 
 export interface SolicitudComercialCreate {
   cuenta_comercial: number;
+  /** Persona con la que se trata la oferta. */
+  contacto?: number | null;
 
   fecha: string;
   descripcion: string;

@@ -6,6 +6,7 @@ import { viabilidadApi } from "@/features/viabilidad/viabilidad.api";
 import type { EvaluarViabilidadPayload, EvaluarViabilidadResponse } from "@/features/viabilidad/viabilidad.types";
 import ViabilidadPreviaPanel from "@/features/viabilidad/requerimientos/ViabilidadPreviaPanel";
 import type { ProductoComercialCreate } from "./productos.types";
+import { nombreUnidades, numero, opcionesPedido, unidadDelPedido, unidadesASalir } from "@/features/comercial/utils/peso";
 import { api } from "@/api/api.config";
 import { useMaterialesCotizador } from "@/features/cotizador/cotizador.hooks";
 import type { MaterialCotizador } from "@/features/cotizador/cotizador.types";
@@ -620,9 +621,8 @@ export default function ProductoComercialWizardModal({
   // Estado de navegación y datos temporales de esta creación.
   const [step, setStep] = useState(0);
   const [form, setForm] = useState<Wizard>(initialForm);
-  const [quantityUnit, setQuantityUnit] = useState<
-    "unidad" | "kg" | "rollos"
-  >("unidad");
+  const [porKilos, setPorKilos] = useState(false);
+  const unidadPedida = unidadDelPedido(porKilos ? "kg" : "", form.productType);
   const [referenceId, setReferenceId] = useState("");
   const [error, setError] = useState("");
   const [feasibility, setFeasibility] = useState<EvaluarViabilidadResponse | null>(null);
@@ -958,7 +958,7 @@ export default function ProductoComercialWizardModal({
     setMaterialSearch("");
     setMaterialSelectorOpen(false);
     setMaterialModalOpen(false);
-    setQuantityUnit("unidad");
+    setPorKilos(false);
 
     // Limpiar referencias y errores
     setReferenceId("");
@@ -1049,6 +1049,7 @@ export default function ProductoComercialWizardModal({
 
   const payloadKey = JSON.stringify(payload);
   const weightPayload = payload?.datos_especificacion ?? null;
+  const salen = unidadesASalir(weights?.peso_total_kg, weights?.peso_unitario_kg);
   const isReadyForFeasibility = Boolean(open && payload && form.material && form.layers && form.micraje);
 
 
@@ -1086,6 +1087,7 @@ export default function ProductoComercialWizardModal({
           "/comercial/cotizaciones/calcular-peso/",
           {
             cantidad: cantidad,
+            unidad_comercial: unidadPedida,
             datos_especificacion: weightPayload,
           },
         );
@@ -1133,7 +1135,7 @@ export default function ProductoComercialWizardModal({
     form.foldLength,
     form.meters,
     form.productType,
-    quantityUnit,
+    unidadPedida,
     weightPayload,
   ]);
 
@@ -1379,8 +1381,7 @@ export default function ProductoComercialWizardModal({
     try {
       const datosCantidad: DatosCantidadProducto = {
         cantidad: form.quantity,
-        unidad_comercial:
-          quantityUnit === "rollos" ? "bobina" : quantityUnit,
+        unidad_comercial: unidadPedida,
       };
 
       // ==========================================
@@ -2451,10 +2452,10 @@ export default function ProductoComercialWizardModal({
 
     if (step === 3) return (
       <div className="space-y-5">
-        {sectionTitle("Cantidad y peso", "Indica la cantidad para consultar el peso con el cálculo existente de INCORE.")}
+        {sectionTitle("Cantidad y peso", "Escribe cuánto pide el cliente y el peso se calcula solo. Luego puedes cambiarlo en la oferta.")}
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block">
-            <span className={labelClass}>Cantidad a calcular *</span>
+            <span className={labelClass}>Cantidad *</span>
 
             <input
               className={inputClass}
@@ -2463,36 +2464,24 @@ export default function ProductoComercialWizardModal({
               step="any"
               value={form.quantity}
               onChange={e => set("quantity", e.target.value)}
-              placeholder={
-                quantityUnit === "kg"
-                  ? "Peso solicitado en kg"
-                  : quantityUnit === "rollos"
-                    ? "Cantidad de rollos"
-                    : "Cantidad de bolsas"
-              }
+              placeholder={`Cantidad de ${porKilos ? "kilos" : nombreUnidades(form.productType)}`}
             />
           </label>
 
           <label className="block">
-            <span className={labelClass}>Unidad para calcular</span>
+            <span className={labelClass}>El cliente pide en</span>
 
             <select
               className={inputClass}
-              value={quantityUnit}
-              onChange={e =>
-                setQuantityUnit(e.target.value as typeof quantityUnit)
-              }
+              value={unidadPedida}
+              onChange={e => setPorKilos(e.target.value === "kg")}
             >
-              <option value="unidad">Unidades</option>
-              <option value="kg">Kg</option>
-              {form.productType === "bobina" && (
-                <option value="rollos">Rollos</option>
-              )}
+              {opcionesPedido(form.productType).map(([valor, etiqueta]) => <option key={valor} value={valor}>{etiqueta}</option>)}
             </select>
           </label>
         </div>
 
-        {form.productType === "bolsa" && (
+        {form.productType === "bolsa" && [form.unitsPerPack, form.packagesPerJaba, form.jabasPerBundle].some((valor) => Number(valor) > 0) && (
           <p className="rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm text-slate-700">
             Presentación configurada en Características físicas: {form.unitsPerPack || "0"} bolsas por paquete/fajo · {form.packagesPerJaba || "0"} paquetes por jaba · {form.jabasPerBundle || "0"} jabas por bulto.
           </p>
@@ -2514,35 +2503,23 @@ export default function ProductoComercialWizardModal({
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
               <p className="text-xs font-semibold text-emerald-800">
-                {quantityUnit === "kg" ? "Peso unitario" : "Peso calculado"}
+                {form.productType === "bobina" ? "Peso por rollo" : "Peso por bolsa"}
               </p>
 
               <p className="mt-1 text-xl font-bold text-emerald-950">
-                {quantityUnit !== "kg"
-                  ? `${Number(form.quantity).toLocaleString("es-BO", {
-                    maximumFractionDigits: 3,
-                  })} kg`
-                  : `${Number(weights.peso_unitario_kg).toLocaleString("es-BO", {
-                    maximumFractionDigits: 6,
-                  })} kg`}
+                {weights.peso_unitario_kg == null ? "—" : `${numero(weights.peso_unitario_kg, 6)} kg`}
               </p>
             </div>
 
             <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
               <p className="text-xs font-semibold text-emerald-800">
-                {quantityUnit === "kg" ? "Peso total" : "Cantidad estimada"}
+                {porKilos ? "Unidades a salir" : "Peso total"}
               </p>
 
               <p className="mt-1 text-xl font-bold text-emerald-950">
-                {quantityUnit !== "kg"
-                  ? `${Math.round(
-                    Number(form.quantity) /
-                    Number(weights.peso_unitario_kg)
-                  ).toLocaleString("es-BO")} ${form.productType === "bobina" ? "rollos" : "unidades"
-                  }`
-                  : `${Number(weights.peso_total_kg).toLocaleString("es-BO", {
-                    maximumFractionDigits: 3,
-                  })} kg`}
+                {!porKilos
+                  ? `${numero(weights.peso_total_kg)} kg`
+                  : salen === null ? "—" : `≈ ${numero(salen, 0)} ${nombreUnidades(form.productType)}`}
               </p>
             </div>
           </div>

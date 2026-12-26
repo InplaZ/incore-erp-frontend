@@ -5,6 +5,7 @@ import OrdenTrabajoStepper, { type OrdenTrabajoStep } from "./components/OrdenTr
 import OrdenTrabajoStepPanel from "./components/OrdenTrabajoStepPanel";
 import OrdenTrabajoStepFooter from "./components/OrdenTrabajoStepFooter";
 import type { PedidoDetalleVista, SnapshotValor } from "@/features/comercial/comercial.types";
+import { cantidadConUnidad } from "@/features/comercial/utils/peso";
 import PdfPreviewModal from "@/features/productos/PDFPreViewModal";
 import ConfirmDialog from "@/components/feedback/ConfirmDialog";
 import type { PedidoHabilitadoConDetalles } from "./ordenes-trabajo-api";
@@ -901,7 +902,7 @@ export default function OrdenTrabajoFormulario({
                         : "No registrada"
                     }
                   />
-                  <Info label="Cantidad en unidades" value={`${line.cantidad} uds`} />
+                  <Info label="Cantidad pedida" value={cantidadConUnidad(line.cantidad, line.unidad_comercial || "unidad")} />
                 </div>
               </div>
             </section>

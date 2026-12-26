@@ -1,0 +1,59 @@
+/** Kilos y unidades de una línea. El precio siempre es por kg: importe = kilos × precio por kg. */
+
+type Numero = string | number | null | undefined;
+type TipoProducto = "bolsa" | "bobina";
+
+export const esPorKg = (unidad?: string | null) => ["kg", "kilo", "kilos"].includes((unidad ?? "").trim().toLowerCase());
+
+/** Kilos que se cobran: los pedidos si compra por kg; si no, el peso calculado de las unidades. */
+export function kilosDeLinea(linea: { unidad_comercial?: string | null; cantidad: Numero; peso_kg?: Numero }) {
+  return Number(esPorKg(linea.unidad_comercial) ? linea.cantidad : linea.peso_kg) || 0;
+}
+
+/** Unidades que salen de esos kilos; null si falta el peso de una unidad. */
+export function unidadesASalir(kilos: Numero, pesoUnitario: Numero) {
+  const total = Number(kilos), unidad = Number(pesoUnitario);
+  return total > 0 && unidad > 0 ? Math.round(total / unidad) : null;
+}
+
+/** Producción lee "venta por": debe decir lo mismo que la unidad pedida. */
+export function ventaPorSegunUnidad(unidad: string, tipo: TipoProducto) {
+  return esPorKg(unidad) ? "kilo" as const : tipo;
+}
+
+export const numero = (valor: Numero, decimales = 3) =>
+  Number(valor ?? 0).toLocaleString("es-BO", { maximumFractionDigits: decimales });
+
+export const dinero = (valor: number) =>
+  valor.toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+export const nombreUnidades = (tipo: TipoProducto) => (tipo === "bobina" ? "rollos" : "bolsas");
+
+const UNIDADES: Record<string, [string, string]> = {
+  unidad: ["unidad", "unidades"], bobina: ["rollo", "rollos"], fajo: ["fajo", "fajos"], metro: ["metro", "metros"],
+};
+
+/** Unidad con la que entra un producto a la oferta: kilos, o bolsas/rollos según lo que sea. */
+export function unidadDelPedido(unidad: string | null | undefined, tipo: TipoProducto) {
+  return esPorKg(unidad) ? "kg" as const : tipo === "bobina" ? "bobina" as const : "unidad" as const;
+}
+
+/** Opciones de «El cliente pide en». Una unidad antigua ya guardada se conserva como opción. */
+export function opcionesPedido(tipo: TipoProducto, actual?: string | null) {
+  const opciones: Array<[valor: string, etiqueta: string]> = [
+    tipo === "bobina" ? ["bobina", "Rollos"] : ["unidad", "Bolsas"],
+    ["kg", "Kilos"],
+  ];
+  if (actual && !opciones.some(([valor]) => valor === actual)) {
+    const etiqueta = UNIDADES[actual]?.[1] ?? actual;
+    opciones.push([actual, etiqueta.charAt(0).toUpperCase() + etiqueta.slice(1)]);
+  }
+  return opciones;
+}
+
+/** "500 kg" o "500 unidades". */
+export function cantidadConUnidad(cantidad: Numero, unidad?: string | null) {
+  const clave = (unidad ?? "").trim().toLowerCase();
+  const etiqueta = esPorKg(clave) ? "kg" : UNIDADES[clave]?.[Number(cantidad) === 1 ? 0 : 1] ?? clave;
+  return `${numero(cantidad)} ${etiqueta}`.trim();
+}
