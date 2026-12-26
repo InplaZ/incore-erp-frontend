@@ -1046,7 +1046,7 @@ export default function RequerimientoDetallePage() {
                 setProductoPendiente({ versionId: producto.version_id, nombre: producto.producto_nombre, codigo: producto.producto_codigo, tipo });
                 setCantidadPendiente("1"); setPrecioPendiente(""); setDescuentoPendiente("0"); setUnidadPendiente(unidadDelPedido(producto.unidad_medida, tipo)); setErrorAgregarProducto("");
             }} />
-            <ProductoComercialWizardModal open={mostrarProductoWizard} onClose={() => setMostrarProductoWizard(false)} onSuccess={(producto: ProductoComercialCreado) => {
+            <ProductoComercialWizardModal tipoInicial={tipoProductoCatalogo === "roll" ? "bobina" : "bolsa"} open={mostrarProductoWizard} onClose={() => setMostrarProductoWizard(false)} onSuccess={(producto: ProductoComercialCreado) => {
                 const version = producto.versiones[0];
                 if (!version) { setErrorAgregarProducto("El producto se creó, pero el backend no devolvió una versión técnica para agregarlo."); return; }
                 const tipo = tipoProductoCatalogo === "bag" ? "bolsa" : "bobina";

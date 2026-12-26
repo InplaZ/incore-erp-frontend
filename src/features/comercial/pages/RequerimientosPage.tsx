@@ -2342,6 +2342,7 @@ export default function RequerimientosPage() {
       <ProductoComercialWizardModal
         open={mostrarNuevoProducto}
         modo="solicitud_comercial"
+        tipoInicial={product === "roll" ? "bobina" : "bolsa"}
         onClose={() => setMostrarNuevoProducto(false)}
         onSolicitudCreada={(request, datosCantidad, evaluacionViabilidad) => {
           const tipoProducto = request.especificacion_bolsa

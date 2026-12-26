@@ -584,6 +584,8 @@ type ProductoComercialWizardModalProps = {
   ) => void;
 
   modo?: ProductoComercialWizardMode;
+  /** Al crear, deja elegida la categoría de este tipo; se puede cambiar. */
+  tipoInicial?: Wizard["productType"];
   producto?: Producto | null;
   /** Producto del que parte uno nuevo: copia sus datos para cambiar la medida u otra característica. */
   plantilla?: Producto | null;
@@ -602,6 +604,7 @@ export default function ProductoComercialWizardModal({
   onSuccess,
   onSolicitudCreada,
   modo = "catalogo",
+  tipoInicial,
   producto,
   plantilla,
 }: ProductoComercialWizardModalProps) {
@@ -962,6 +965,15 @@ export default function ProductoComercialWizardModal({
     setCalculatingWeight(false);
     setWeightError("");
   }, [open, base]);
+
+  // Va después del reinicio. Las categorías pueden llegar con la ventana ya abierta.
+  useEffect(() => {
+    if (!open || base || !tipoInicial) return;
+    const delTipo = categories.filter((c) => c.activo && tipoProductoDesdeCategoria(c.nombre) === tipoInicial);
+    const categoria = delTipo.find((c) => c.nombre.trim().toLowerCase() === `${tipoInicial}s`) ?? delTipo[0];
+    if (!categoria) return;
+    setForm((actual) => actual.categoria ? actual : { ...actual, categoria: String(categoria.id), productType: tipoInicial });
+  }, [open, base, tipoInicial, categories]);
 
   // Vista previa: usa el endpoint y las reglas de viabilidad existentes.
   // La evaluación no guarda producto ni crea registros de evaluación.
