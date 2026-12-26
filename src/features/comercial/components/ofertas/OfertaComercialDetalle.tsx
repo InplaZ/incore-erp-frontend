@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 
 export default function OfertaComercialDetalle({
   cliente,
+  contacto,
   numero,
   version,
   estado,
@@ -33,6 +34,8 @@ export default function OfertaComercialDetalle({
   versionCount,
 }: {
   cliente: string;
+  /** Persona con la que se trata la oferta. */
+  contacto?: string;
   numero: string | null;
   version: string | null;
   estado: string;
@@ -63,7 +66,7 @@ export default function OfertaComercialDetalle({
 }) {
   return <main className="min-h-[calc(100dvh-5rem)] -m-4 space-y-5 bg-slate-100 p-4 sm:-m-6 sm:p-6">
     <header className="flex flex-wrap items-start justify-between gap-3">
-      <div><h1 className="text-2xl font-bold text-slate-900">{numero ? `${numero}${version ? ` · V${version}` : ""}` : "Oferta en preparación"}</h1><p className="mt-1 text-sm text-slate-500">{cliente}</p></div>
+      <div><h1 className="text-2xl font-bold text-slate-900">{numero ? `${numero}${version ? ` · V${version}` : ""}` : "Oferta en preparación"}</h1><p className="mt-1 text-sm text-slate-500">{cliente}{contacto && ` · Contacto: ${contacto}`}</p></div>
       <div className="flex items-center gap-2"><button type="button" onClick={onBack} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700"><ArrowLeft className="h-4 w-4" /> Ofertas comerciales</button><span className={`rounded-full px-3 py-1.5 text-xs font-semibold ${estado.toLocaleLowerCase("es").includes("rechaz") ? "bg-rose-100 text-rose-800" : "bg-slate-200 text-slate-700"}`}>{estado}</span></div>
     </header>
     <nav aria-label="Secciones de la oferta" className="flex flex-wrap gap-2">

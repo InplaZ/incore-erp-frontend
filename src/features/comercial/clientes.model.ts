@@ -76,18 +76,19 @@ export function clienteConDocumento(clientes: CuentaComercial[], documento: Docu
     && (!c.documento_identidad || c.documento_identidad === documento.documento_identidad));
 }
 
-/** Busca todas las palabras, sin importar tildes ni mayúsculas. */
+/** Están todas las palabras buscadas, sin importar tildes ni mayúsculas. */
+export function coincide(datos: (string | number | null | undefined)[], texto: string): boolean {
+  const contenido = normalizar(datos.filter(Boolean).join(" "));
+  return normalizar(texto).split(/\s+/).every((palabra) => contenido.includes(palabra));
+}
+
 export function buscarClientes(clientes: CuentaComercial[], texto: string): CuentaComercial[] {
-  const palabras = normalizar(texto).split(/\s+/).filter(Boolean);
-  if (palabras.length === 0) return clientes;
-  return clientes.filter((c) => {
-    const contenido = normalizar([
-      c.nombre_comercial, c.razon_social, c.alias, c.numero_documento, c.codigo_cliente,
-      c.nombres, c.apellido_paterno, c.apellido_materno, c.telefono, c.correo,
-      ...c.contactos.flatMap((p) => [p.nombres, p.apellido_paterno, p.apellido_materno, p.telefono, p.correo]),
-    ].filter(Boolean).join(" "));
-    return palabras.every((palabra) => contenido.includes(palabra));
-  });
+  if (!texto.trim()) return clientes;
+  return clientes.filter((c) => coincide([
+    c.nombre_comercial, c.razon_social, c.alias, c.numero_documento, c.codigo_cliente,
+    c.nombres, c.apellido_paterno, c.apellido_materno, c.telefono, c.correo,
+    ...c.contactos.flatMap((p) => [p.nombres, p.apellido_paterno, p.apellido_materno, p.telefono, p.correo]),
+  ], texto));
 }
 
 export const filtrarEtapa = (clientes: CuentaComercial[], etapa: FiltroEtapa) =>

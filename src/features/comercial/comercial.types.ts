@@ -542,6 +542,7 @@ export interface SolicitudComercial {
   cierre?: CierreOferta | null;
 
   cuenta_comercial: number;
+  contacto?: number | null;
   usuario: number;
 
   codigo_cliente: number | null;
@@ -576,6 +577,8 @@ export interface SolicitudComercial {
 
 export interface SolicitudComercialCreate {
   cuenta_comercial: number;
+  /** Persona con la que se trata la oferta. */
+  contacto?: number | null;
 
   fecha: string;
   descripcion: string;
@@ -1848,6 +1851,12 @@ export interface EspecificacionBolsaCatalogo {
 // RESPUESTA DE BÚSQUEDA DE CATÁLOGO
 // ============================================================
 
+/** Valor que existe en el catálogo y cuántos productos lo tienen con los demás filtros puestos. */
+export interface OpcionCatalogo {
+  valor: string | number | boolean;
+  total: number;
+}
+
 export interface BuscarCatalogoResponse {
   exito: boolean;
   productos: ProductoBusquedaResultado[];
@@ -1855,6 +1864,7 @@ export interface BuscarCatalogoResponse {
   pagina: number;
   por_pagina: number;
   total_paginas: number;
+  opciones: Record<"material" | "color" | "micraje" | "capas" | "impresion" | "fuelle" | "troquel", OpcionCatalogo[]>;
 }
 
 // ============================================================

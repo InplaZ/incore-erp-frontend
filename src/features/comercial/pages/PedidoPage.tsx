@@ -353,7 +353,7 @@ function ConfirmarPedidoModal({
                 : <div className="space-y-3">{data.detalles.map((line, index) => <article key={line.id} className="rounded-xl border border-border p-4">
                   <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-primary">Producto {index + 1}</p><h4 className="mt-1 font-semibold">{line.especificacion_snapshot?.nombre || line.especificacion_snapshot?.descripcion || line.producto_version?.nombre || line.especificacion_producto_solicitado_version?.categoria || "Producto solicitado"}</h4><ProductIdentification line={line} /></div><span className="rounded-lg bg-primary/10 px-3 py-2 text-sm font-semibold text-primary">{line.cantidad} {line.unidad_comercial}</span></div>
                   <AcceptedSpecification line={line} />
-                  <div className="mt-3 grid gap-2 border-t border-border pt-3 sm:grid-cols-3"><DetailValue label="Peso estimado" value={line.peso_kg != null ? `${line.peso_kg} kg` : "No especificado"} /><DetailValue label="Precio unitario" value={money(line.precio_unitario, currency)} /><DetailValue label="Subtotal" value={money(line.precio_total, currency)} /></div>
+                  <div className="mt-3 grid gap-2 border-t border-border pt-3 sm:grid-cols-3"><DetailValue label="Peso estimado" value={line.peso_kg != null ? `${line.peso_kg} kg` : "No especificado"} /><DetailValue label="Precio por kg" value={money(line.precio_unitario, currency)} /><DetailValue label="Subtotal" value={money(line.precio_total, currency)} /></div>
                   {line.observaciones && <p className="mt-3 whitespace-pre-wrap text-xs text-muted-foreground">Observaciones del producto: {line.observaciones}</p>}
                 </article>)}</div>}
         </section>
@@ -411,7 +411,7 @@ function PedidoDetailModal({ pedidoId, onClose }: { pedidoId: number; onClose: (
                 </div>
                 <div className="mt-4 grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
                   <DetailValue label="Cantidad" value={`${line.cantidad} ${line.unidad_comercial || line.producto_version?.unidad_medida || ""}`} />
-                  <DetailValue label="Precio unitario" value={money(line.precio_unitario, currency)} />
+                  <DetailValue label="Precio por kg" value={money(line.precio_unitario, currency)} />
                   <DetailValue label="Subtotal" value={money(line.precio_total, currency)} />
                   <DetailValue label="Entrega" value={formatDate(line.fecha_entrega_comprometida)} />
                 </div>

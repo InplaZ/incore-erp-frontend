@@ -30,6 +30,7 @@ export interface BuscarCatalogoParams extends ApiQueryParams {
   subcategoria?: number;
   q?: string;
   material?: string;
+  color?: string;
   micraje?: string | number;
   capas?: string;
   impresion?: boolean;
@@ -43,6 +44,11 @@ export interface BuscarCatalogoParams extends ApiQueryParams {
   tipo_sello?: string;
   fuelle?: boolean;
   pestana?: string;
+
+  // Medida de los fuelles en cm (bolsas y bobinas)
+  fuelle_izquierdo?: string | number;
+  fuelle_derecho?: string | number;
+  fuelle_fondo?: string | number;
 
   // Filtros específicos para bobinas
   ancho_bobina_min?: string | number;

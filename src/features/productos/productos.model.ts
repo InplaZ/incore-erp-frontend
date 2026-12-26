@@ -3,6 +3,26 @@ import type { MaterialCotizador } from "@/features/cotizador/cotizador.types";
 
 import type { PrecioProducto, ProductoComercialDetalle } from "./productos.types";
 
+/** Opciones que se registran en un producto; el catálogo ofrece las mismas para filtrar. */
+export const TROQUELES = [
+  { value: "plana", label: "Plana" },
+  { value: "camiseta", label: "Camiseta" },
+  { value: "boutique", label: "Boutique" },
+  { value: "asa", label: "Con asa" },
+  { value: "boutique_reforzada", label: "Boutique reforzada" },
+  { value: "solapa", label: "Solapa" },
+  { value: "adhesiva", label: "Cinta adhesiva" },
+  { value: "cierre_facil", label: "Cinta cierre fácil" },
+  { value: "sello_doble_fondo", label: "Sello doble fondo" },
+  { value: "sobre", label: "Sobre" },
+  { value: "manga", label: "Manga" },
+];
+export const CAPAS = [
+  { value: "monocapa", label: "Monocapa" },
+  { value: "bicapa", label: "Bicapa" },
+  { value: "tricapa", label: "Tricapa" },
+];
+
 const clave = (texto: string) => texto.normalize("NFD").replace(/\p{M}/gu, "").trim().toLowerCase();
 
 /**
