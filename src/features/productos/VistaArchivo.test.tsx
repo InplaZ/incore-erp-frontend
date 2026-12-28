@@ -37,3 +37,14 @@ it("admite hasta seis", () => {
   expect(screen.queryByLabelText("Diseños")).toBeNull();
   expect(screen.getByRole("alert").textContent).toMatch(/hasta 6 archivos/);
 });
+
+it("la miniatura se amplía en la misma pestaña y Escape la cierra", () => {
+  render(<Prueba />);
+  elegir(imagen("a.png"), imagen("b.pdf", "application/pdf"));
+  fireEvent.click(screen.getByRole("button", { name: "Ver a.png en grande" }));
+  expect(screen.getByRole("dialog").querySelector("img")?.alt).toBe("a.png");
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Ver b.pdf en grande" }));
+  expect(screen.getByRole("dialog").querySelector("iframe")?.title).toBe("b.pdf");
+});

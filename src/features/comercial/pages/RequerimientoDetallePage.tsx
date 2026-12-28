@@ -31,6 +31,7 @@ import NuevaVersionModal from "../components/negociacion/NuevaVersionModal";
 import { DetalleCierre } from "../components/ofertas/MotivoCierre";
 import NuevaActividadModal from "../components/actividades/NuevaActividadModal";
 import ProductoComercialWizardModal from "@/features/productos/ProductoComercialWizardModal";
+import VisorArchivo from "@/components/ui/VisorArchivo";
 import { VistaArchivos } from "@/features/productos/VistaArchivo";
 import type { ProductoBase } from "@/features/productos/productos.types";
 import type { DatosNuevaVersion, Moneda, MotivoVersion, ProductoBusquedaResultado, ProductoCotizadoEnSolicitud, ProductType } from "../comercial.types";
@@ -53,11 +54,18 @@ function obtenerNumeroOfertaVisible(numero: string) {
     return `OF-${coincidencia[1].padStart(4, "0")}${coincidencia[2] ?? ""}`;
 }
 
-const enlaceDiseno = (archivo: string, medida: string) => (
-    <a href={archivo} target="_blank" rel="noreferrer" title="Ver el diseño" className={`flex shrink-0 items-center justify-center overflow-hidden rounded-md border border-slate-200 bg-white text-blue-700 ${medida}`}>
-        {/\.pdf($|\?)/i.test(archivo) ? <FileText className="h-1/2 w-1/2" /> : <img src={archivo} alt="Diseño de referencia" className="h-full w-full object-contain" />}
-    </a>
-);
+/** La imagen se amplía aquí mismo; el PDF ya guardado se abre aparte, porque el servidor no permite incrustarlo. */
+function EnlaceDiseno({ archivo, medida }: { archivo: string; medida: string }) {
+    const [ampliado, setAmpliado] = useState(false);
+    const clase = `flex shrink-0 items-center justify-center overflow-hidden rounded-md border border-slate-200 bg-white text-blue-700 ${medida}`;
+    if (/\.pdf($|\?)/i.test(archivo)) {
+        return <a href={archivo} target="_blank" rel="noreferrer" title="Ver el diseño" className={clase}><FileText className="h-1/2 w-1/2" /></a>;
+    }
+    return <>
+        <button type="button" onClick={() => setAmpliado(true)} aria-label="Ampliar diseño" title="Ver en grande" className={`cursor-zoom-in ${clase}`}><img src={archivo} alt="Diseño de referencia" className="h-full w-full object-contain" /></button>
+        {ampliado && <VisorArchivo url={archivo} nombre="Diseño de referencia" onClose={() => setAmpliado(false)} />}
+    </>;
+}
 
 interface LineaEdicionForm extends DatosPedido {
     peso_kg: string;
@@ -932,7 +940,7 @@ export default function RequerimientoDetallePage() {
                         codigo={linea.producto?.codigo || "Producto nuevo"}
                         pendiente={pendiente}
                         reciente={detalle.id === lineaReciente}
-                        miniatura={especificacion?.archivo_color_impresion && enlaceDiseno(especificacion.archivo_color_impresion, "h-9 w-9")}
+                        miniatura={especificacion?.archivo_color_impresion && <EnlaceDiseno archivo={especificacion.archivo_color_impresion} medida="h-9 w-9" />}
                         acciones={esBorrador && <>
                             <button type="button" onClick={() => iniciarEdicionLinea(linea)} aria-label={`Actualizar ${nombreProducto}`} className={ACCION}>Actualizar</button>
                             <button type="button" onClick={() => void eliminarLinea(detalle.id)} aria-label={`Quitar ${nombreProducto}`} className={QUITAR}>Quitar</button>
@@ -942,7 +950,7 @@ export default function RequerimientoDetallePage() {
                     {especificacion?.otras_caracteristicas && <p className="whitespace-pre-wrap text-xs text-slate-500">{especificacion.otras_caracteristicas}</p>}
                     {(especificacion?.archivo_color_impresion || especificacion?.referencia_diseno) && <div className="flex items-center gap-3 text-xs text-slate-600">
                         {especificacion.archivo_color_impresion && <div className="flex flex-wrap gap-2">
-                            {[especificacion.archivo_color_impresion, ...(especificacion.disenos_adicionales ?? [])].map((archivo) => <Fragment key={archivo}>{enlaceDiseno(archivo, "h-16 w-16")}</Fragment>)}
+                            {[especificacion.archivo_color_impresion, ...(especificacion.disenos_adicionales ?? [])].map((archivo) => <EnlaceDiseno key={archivo} archivo={archivo} medida="h-16 w-16" />)}
                         </div>}
                         <div className="min-w-0"><p className="font-semibold text-slate-700">Diseño de referencia</p>{especificacion.referencia_diseno && <p className="whitespace-pre-wrap">{especificacion.referencia_diseno}</p>}</div>
                     </div>}

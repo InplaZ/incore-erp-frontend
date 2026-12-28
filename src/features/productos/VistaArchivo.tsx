@@ -2,6 +2,8 @@
 import { useEffect, useState } from "react";
 import { FileText, ImagePlus, X } from "lucide-react";
 
+import VisorArchivo from "@/components/ui/VisorArchivo";
+
 const MAXIMO_MB = 1.5;
 /** Mismo límite que aplica el servidor. */
 export const MAXIMO_DISENOS = 6;
@@ -20,6 +22,8 @@ const mismo = (a: File, b: File) => a.name === b.name && a.size === b.size && a.
 
 function Miniatura({ archivo, onQuitar }: { archivo: File; onQuitar?: () => void }) {
   const [url, setUrl] = useState("");
+  const [ampliado, setAmpliado] = useState(false);
+  const esImagen = archivo.type.startsWith("image/");
   useEffect(() => {
     const nueva = URL.createObjectURL(archivo);
     setUrl(nueva);
@@ -28,13 +32,14 @@ function Miniatura({ archivo, onQuitar }: { archivo: File; onQuitar?: () => void
 
   return (
     <li className="relative min-w-0 rounded-lg border border-slate-200 bg-slate-50 p-1.5">
-      <a href={url || undefined} target="_blank" rel="noreferrer" title={`Ver ${archivo.name} en grande`} className="relative flex h-16 items-center justify-center overflow-hidden rounded-md border border-slate-200 bg-white text-slate-400">
+      <button type="button" onClick={() => setAmpliado(true)} aria-label={`Ver ${archivo.name} en grande`} title="Ver en grande" className="relative flex h-16 w-full cursor-zoom-in items-center justify-center overflow-hidden rounded-md border border-slate-200 bg-white text-slate-400">
         {/* Si el navegador no puede dibujar el PDF, queda el ícono de atrás. */}
         <FileText className="h-7 w-7" />
-        {url && (archivo.type.startsWith("image/")
+        {url && (esImagen
           ? <img src={url} alt={`Vista previa de ${archivo.name}`} className="absolute inset-0 h-full w-full bg-white object-contain" />
           : <iframe src={`${url}#toolbar=0&navpanes=0&scrollbar=0&view=Fit`} title={`Vista previa de ${archivo.name}`} tabIndex={-1} className="pointer-events-none absolute inset-0 h-full w-full" />)}
-      </a>
+      </button>
+      {ampliado && url && <VisorArchivo url={url} nombre={archivo.name} pdf={!esImagen} onClose={() => setAmpliado(false)} />}
       <p className="mt-1 truncate text-[11px] font-medium leading-4 text-slate-700" title={archivo.name}>{archivo.name}</p>
       {onQuitar && (
         <button type="button" onClick={onQuitar} aria-label={`Quitar ${archivo.name}`} title="Quitar" className="absolute right-0.5 top-0.5 rounded-full border border-slate-200 bg-white p-1 text-slate-600 shadow-sm hover:bg-red-50 hover:text-red-700">
