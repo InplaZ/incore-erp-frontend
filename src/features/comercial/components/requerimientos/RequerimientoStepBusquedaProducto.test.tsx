@@ -100,3 +100,20 @@ it("ofrece todos los troqueles y capas, aunque no tengan productos, y conserva l
   escribir(screen.getByLabelText("Troquel"), "camiseta");
   await waitFor(() => expect(ultima().tipo_troquel).toBe("camiseta"));
 });
+
+it("la foto del detalle se amplía y Escape la cierra sin cerrar el detalle", () => {
+  buscar.mockReturnValue(respuesta({ productos: [{ ...producto, imagen: "/media/foto.jpg" }] }));
+  abrir();
+  tocar(/^Detalles$/);
+  tocar(/Ampliar foto/);
+  expect(screen.getByRole("button", { name: "Cerrar foto" })).toBeTruthy();
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(screen.queryByRole("button", { name: "Cerrar foto" })).toBeNull();
+  expect(screen.getByRole("dialog", { name: "Detalles de BLS NEGRA" })).toBeTruthy();
+});
+
+it("sin foto no ofrece ampliar", () => {
+  abrir();
+  tocar(/^Detalles$/);
+  expect(screen.queryByRole("button", { name: "Ampliar foto" })).toBeNull();
+});

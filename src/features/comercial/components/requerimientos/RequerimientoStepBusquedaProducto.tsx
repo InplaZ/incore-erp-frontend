@@ -1,9 +1,10 @@
-import { FileText, Package, Plus, Search, SlidersHorizontal, X } from "lucide-react";
+import { FileText, Package, Plus, Search, SlidersHorizontal, X, ZoomIn } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useBuscarProductosCatalogo } from "@/features/productos/productos.hooks";
 import { CAPAS, TROQUELES, nombreMaterial } from "@/features/productos/productos.model";
 import SubirFotoButton from "@/features/productos/SubirFotoButton";
+import Modal from "@/components/ui/Modal";
 import Pagination from "@/components/ui/Pagination";
 import type { ProductType } from "./RequerimientoStepProducto"; //Archivo donde se define si es boboina o bolsa
 import type { OpcionCatalogo, ProductoBusquedaResultado } from "@/features/comercial/comercial.types";
@@ -103,6 +104,7 @@ function FotoProducto({ producto, className }: { producto: ProductoBusquedaResul
 }
 
 const claseBoton = "inline-flex flex-1 items-center justify-center whitespace-nowrap rounded-lg border border-border px-2.5 py-2 text-xs font-semibold text-foreground hover:bg-secondary";
+const claseDatos = "grid grid-cols-2 gap-1.5 sm:grid-cols-3";
 const claseCampo = "h-9 w-full min-w-0 rounded-lg border border-border bg-background px-2.5 text-sm text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/15";
 
 /** Una línea del formulario: el nombre a la izquierda y el campo a la derecha. */
@@ -255,6 +257,7 @@ export default function RequerimientoStepBusquedaProducto({
   const [pagina, setPagina] = useState(1);
   const [mostrarFiltros, setMostrarFiltros] = useState(false);
   const [productoDetalle, setProductoDetalle] = useState<ProductoBusquedaResultado | null>(null);
+  const [fotoAmpliada, setFotoAmpliada] = useState(false);
   const [fichaPDF, setFichaPDF] = useState<ProductoBusquedaResultado | null>(null);
   const resultados = useRef<HTMLElement>(null);
 
@@ -523,8 +526,13 @@ export default function RequerimientoStepBusquedaProducto({
               <div className="min-w-0"><p className="text-[11px] font-medium uppercase tracking-wide text-primary">Detalle del producto</p><h2 className="mt-0.5 truncate text-lg font-semibold">{productoDetalle.producto_nombre}</h2><p className="mt-0.5 text-xs text-muted-foreground">Código {productoDetalle.producto_codigo} · Versión {productoDetalle.version_numero}</p></div>
               <button type="button" onClick={() => setProductoDetalle(null)} aria-label="Cerrar detalles" className="ml-3 rounded-lg p-2 text-muted-foreground hover:bg-secondary hover:text-foreground focus:outline-none focus:ring-2 focus:ring-primary"><X className="h-4 w-4" /></button>
             </div>
-            {detalleActual && <div className="flex shrink-0 items-center gap-4 border-b border-border bg-secondary/20 p-4">
-              <FotoProducto producto={detalleActual} className="h-44 min-w-0 flex-1" />
+            {detalleActual && <div className="flex shrink-0 items-center gap-4 border-b border-border bg-secondary/20 px-4 py-2.5">
+              {detalleActual.imagen ? (
+                <button type="button" onClick={() => setFotoAmpliada(true)} aria-label="Ampliar foto" title="Ampliar foto" className="group relative flex min-w-0 flex-1 cursor-zoom-in justify-center rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
+                  <FotoProducto producto={detalleActual} className="h-28 w-full" />
+                  <span className="absolute bottom-1 right-1 rounded-md border border-border bg-card p-1 text-muted-foreground group-hover:text-foreground"><ZoomIn className="h-4 w-4" aria-hidden="true" /></span>
+                </button>
+              ) : <FotoProducto producto={detalleActual} className="h-28 min-w-0 flex-1" />}
               <div className="flex shrink-0 flex-col gap-2">
                 <button type="button" onClick={() => setFichaPDF(detalleActual)} className="inline-flex items-center gap-2 rounded-lg border border-border px-4 py-2 text-sm font-semibold text-foreground hover:bg-secondary">
                   <FileText className="h-4 w-4" /> Ficha PDF
@@ -532,19 +540,19 @@ export default function RequerimientoStepBusquedaProducto({
                 <SubirFotoButton productoId={detalleActual.producto_id} tieneFoto={Boolean(detalleActual.imagen)} />
               </div>
             </div>}
-            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
               {productoDetalle.producto_descripcion && <p className="text-sm text-muted-foreground">{productoDetalle.producto_descripcion}</p>}
               <section aria-label="Características generales">
-                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Características generales</h3>
-                <div className="grid grid-cols-2 gap-2">
+                <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Características generales</h3>
+                <div className={claseDatos}>
                   <Detail label="Categoría" value={productoDetalle.categoria} /><Detail label="Subcategoría" value={productoDetalle.subcategoria} />
                   <Detail label="Material" value={productoDetalle.material} /><Detail label="Micraje" value={productoDetalle.micraje == null ? null : `${Number(productoDetalle.micraje)} µm`} />
                   <Detail label="Capas" value={formatLabel(productoDetalle.capas)} /><Detail label="Impresión" value={productoDetalle.impresion ? formatLabel(productoDetalle.tipo_impresion) || "Sí" : "Sin impresión"} />
                 </div>
               </section>
               {productoDetalle.especificacion_bolsa && <section aria-label="Especificaciones de bolsa">
-                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Especificaciones de bolsa</h3>
-                <div className="grid grid-cols-2 gap-2">
+                <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Especificaciones de bolsa</h3>
+                <div className={claseDatos}>
                   <Detail label="Ancho doblado" value={productoDetalle.especificacion_bolsa.ancho_doblado} unit="cm" /><Detail label="Ancho desdoblado" value={productoDetalle.especificacion_bolsa.ancho_desdoblado} unit="cm" />
                   <Detail label="Largo doblado" value={productoDetalle.especificacion_bolsa.largo_doblado} unit="cm" /><Detail label="Largo desdoblado" value={productoDetalle.especificacion_bolsa.largo_desdoblado} unit="cm" />
                   <Detail label="Tipo de sello" value={formatLabel(productoDetalle.especificacion_bolsa.tipo_sello)} /><Detail label="Tipo de troquel" value={formatLabel(productoDetalle.especificacion_bolsa.tipo_troquel)} />
@@ -555,8 +563,8 @@ export default function RequerimientoStepBusquedaProducto({
                 </div>
               </section>}
               {productoDetalle.especificacion_bobina && <section aria-label="Especificaciones de bobina">
-                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Especificaciones de bobina</h3>
-                <div className="grid grid-cols-2 gap-2">
+                <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Especificaciones de bobina</h3>
+                <div className={claseDatos}>
                   <Detail label="Ancho" value={productoDetalle.especificacion_bobina.ancho} unit="cm" /><Detail label="Diámetro" value={productoDetalle.especificacion_bobina.diametro} unit="cm" />
                   <Detail label="Diámetro núcleo" value={productoDetalle.especificacion_bobina.diametro_nucleo} unit="cm" /><Detail label="Tipo de núcleo" value={productoDetalle.especificacion_bobina.tipo_nucleo} />
                   <Detail label="Peso" value={productoDetalle.especificacion_bobina.peso} unit="kg" /><Detail label="Metros por rollo" value={productoDetalle.especificacion_bobina.longitud} unit="m" />
@@ -571,6 +579,12 @@ export default function RequerimientoStepBusquedaProducto({
             </div>
           </aside>
         </div>
+      )}
+      {detalleActual?.imagen && (
+        <Modal open={fotoAmpliada} onClose={() => setFotoAmpliada(false)} size="xl" closeLabel="Cerrar foto">
+          <p className="truncate px-4 py-3 pr-12 text-sm font-semibold">{detalleActual.producto_nombre}</p>
+          <FotoProducto producto={detalleActual} className="h-[calc(100vh-6rem)] w-full bg-white" />
+        </Modal>
       )}
       {fichaPDF && (
         <Suspense fallback={null}>
@@ -587,5 +601,5 @@ export default function RequerimientoStepBusquedaProducto({
 
 function Detail({ label, value, unit }: { label: string; value: string | number | boolean | null | undefined; unit?: string }) {
   if (value === null || value === undefined || value === "") return null;
-  return <div className="rounded-lg border border-border/70 bg-secondary/20 p-2.5"><p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</p><p className="mt-0.5 break-words text-sm font-medium text-foreground">{String(value)}{unit ? ` ${unit}` : ""}</p></div>;
+  return <div className="rounded-lg border border-border/70 bg-secondary/20 px-2.5 py-1.5"><p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</p><p className="break-words text-sm font-medium text-foreground">{String(value)}{unit ? ` ${unit}` : ""}</p></div>;
 }
