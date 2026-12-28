@@ -73,6 +73,7 @@ export interface ParametrosExtrusionOT {
   diametro: string | null;
   peso_bobina: string | null;
   otras_caracteristicas_bobina: string;
+  observaciones: string;
   created_at: string;
   updated_at: string;
 }
@@ -90,6 +91,8 @@ export interface ParametrosFlexografiaOT {
   tipo_tratado: "interno" | "externo" | "ambas" | "";
   tipo_trabajo: "nuevo" | "repeticion" | "con_cambios" | "";
   modalidad_impresion: "superficie" | "laminacion" | "";
+  /** Cortado y rebobinado: figura 1 a 8 de la hoja. */
+  figura_final: number | null;
   peso_inicial: string | null;
   peso_final: string | null;
   fecha: string | null;
@@ -135,6 +138,7 @@ export interface ParametrosConfeccionOT {
   largo_confeccion: string | null;
   asa: number | null;
   numero_troquel: string;
+  observaciones: string;
   created_at: string;
   updated_at: string;
 }
@@ -232,12 +236,20 @@ export const ordenesTrabajoApi = {
     pedidoDetalleId: number,
     datosRevision: Record<string, any>,
     observaciones = "",
+    cantidad?: number,
   ): Promise<Blob> =>
     api.post<Blob>(
       `/comercial/pedidos-detalles/${pedidoDetalleId}/pdf-requerimiento/`,
-      { datos_revision: datosRevision, observaciones },
+      { datos_revision: datosRevision, observaciones, cantidad },
       { config: { responseType: "blob" } },
     ),
+
+  /** Hoja de la OT con lo que tiene hoy, o la copia que aprobó la ejecutiva. */
+  obtenerHoja: (ordenId: number, aprobada = false): Promise<Blob> =>
+    api.get<Blob>(`/produccion/ordenes-produccion/${ordenId}/hoja-ot/`, {
+      params: aprobada ? { aprobada: 1 } : {},
+      config: { responseType: "blob" },
+    }),
 
   crearDesdePedido: (
     pedidoDetalleId: number,

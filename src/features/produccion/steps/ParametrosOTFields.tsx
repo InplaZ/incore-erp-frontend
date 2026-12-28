@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { TROQUELES } from "@/features/productos/productos.model";
+import FiguraFinalSelector from "../components/FiguraFinalSelector";
 import { useEffect, useState } from "react";
 import {
   ordenesTrabajoApi,
@@ -98,14 +100,25 @@ function ThreeColumnLayout({ children }: { children: ReactNode }) {
   );
 }
 
-function TwoColumnLayout({ children }: { children: ReactNode }) {
-  return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">{children}</div>
-  );
-}
-
 function Column({ children }: { children: ReactNode }) {
   return <div className="min-w-0 space-y-3">{children}</div>;
+}
+
+/** Se imprimen en la línea «Obs.» de cada área de la hoja. */
+function ObservacionesArea({ value, onChange }: { value?: string; onChange: (v: string) => void }) {
+  return (
+    <label className="block space-y-1.5 text-sm">
+      <span className="font-medium">Observaciones del área</span>
+      <textarea
+        value={value ?? ""}
+        onChange={(event) => onChange(event.target.value)}
+        rows={2}
+        maxLength={200}
+        placeholder="Sale en la hoja de la OT"
+        className="w-full rounded-md border border-border bg-background p-3 outline-none focus:border-primary"
+      />
+    </label>
+  );
 }
 
 type ModoFuelle = "ninguno" | "simetrico" | "asimetrico";
@@ -212,6 +225,7 @@ export function ExtrusionOTFields({
   };
 
   return (
+    <div className="space-y-4">
     <ThreeColumnLayout>
       {/* Columna 1: dimensiones y datos principales de extrusión */}
       <Column>
@@ -261,19 +275,14 @@ export function ExtrusionOTFields({
           onChange={(v) => text("tratado", v)}
         />
         <Field
-          label="Refilado"
-          value={value.refilado}
-          onChange={(v) => text("refilado", v)}
-        />
-        <Field
           label="Laminado"
           value={value.laminado}
           onChange={(v) => text("laminado", v)}
         />
         <Field
-          label="Medio"
-          value={value.medio}
-          onChange={(v) => text("medio", v)}
+          label="Refilado"
+          value={value.refilado}
+          onChange={(v) => text("refilado", v)}
         />
       </Column>
 
@@ -289,7 +298,7 @@ export function ExtrusionOTFields({
             onChange={cambiarFuelleLateralSimetrico}
           />
         )}
-        {modoFuelleLateral === "asimetrico" && (
+        {(modoFuelleLateral === "asimetrico" || (sinMedidas && value.fuelle && modoFuelleLateral === "ninguno")) && (
           <>
             <Field
               label="Fuelle 1 (izquierdo)"
@@ -355,6 +364,11 @@ export function ExtrusionOTFields({
           />
         )}
         <Field
+          label="Medio"
+          value={value.medio}
+          onChange={(v) => text("medio", v)}
+        />
+        <Field
           label="Ancho plegado (ancho doblado)"
           value={value.ancho_extrusion}
           type="number"
@@ -363,6 +377,56 @@ export function ExtrusionOTFields({
         />
       </Column>
     </ThreeColumnLayout>
+    <ObservacionesArea value={value.observaciones} onChange={(v) => text("observaciones", v)} />
+    </div>
+  );
+}
+
+/** «400 / 3.5» → lineatura 400 y BCM 3.5. Devuelve null si no se entiende. */
+function leerAnilox(texto: string): { lpi: string; bcm: string } | null {
+  const partes = texto.replace(/lpi|bcm/gi, "").replace(/,/g, ".").split("/").map((parte) => parte.trim());
+  if (partes.length > 2 || partes.some((parte) => parte !== "" && !/^\d+(\.\d{1,2})?$/.test(parte))) return null;
+  return { lpi: partes[0], bcm: partes[1] ?? "" };
+}
+
+/** La hoja lleva lineatura y BCM en una sola casilla; se guardan como dos números. */
+function CampoAnilox({ numero, lpi, bcm, readOnly, className, onChange }: {
+  numero: number;
+  lpi: string | null;
+  bcm: string | null;
+  readOnly: boolean;
+  className: string;
+  onChange: (anilox: { lpi: string; bcm: string }) => void;
+}) {
+  const valor = (medida: string | null) => leerMedida(medida);
+  const guardado = [valor(lpi) ?? "", valor(bcm) ?? ""];
+  const [texto, setTexto] = useState(guardado[1] === "" ? String(guardado[0]) : guardado.join(" / "));
+  const leido = leerAnilox(texto);
+  const [previo, setPrevio] = useState(guardado.join("/"));
+  // Si el dato cambió desde afuera (al recuperar un avance), se muestra el nuevo.
+  if (previo !== guardado.join("/")) {
+    setPrevio(guardado.join("/"));
+    const igual = leido && valor(leido.lpi) === valor(lpi) && valor(leido.bcm) === valor(bcm);
+    if (!igual && (leido || guardado.some((medida) => medida !== ""))) {
+      setTexto(guardado[1] === "" ? String(guardado[0]) : guardado.join(" / "));
+    }
+  }
+  return (
+    <>
+      <input
+        aria-label={`Anilox lineatura y BCM color ${numero}`}
+        aria-invalid={!leido}
+        placeholder="400 / 3.5"
+        readOnly={readOnly}
+        value={texto}
+        onChange={(event) => {
+          setTexto(event.target.value);
+          onChange(leerAnilox(event.target.value) ?? { lpi: "", bcm: "" });
+        }}
+        className={`${className} aria-[invalid=true]:border-destructive`}
+      />
+      {!leido && <span role="alert" className="mt-1 block text-xs text-destructive">No se guardará. Escribe lineatura / BCM, por ejemplo 400 / 3.5</span>}
+    </>
   );
 }
 
@@ -383,25 +447,21 @@ export function FlexografiaOTFields({
   const [rodillos, setRodillos] = useState<CatalogoRodilloFlexografia[]>([]);
   const [disenos, setDisenos] = useState<CatalogoDiseno[]>([]);
   const [pinturas, setPinturas] = useState<CatalogoPintura[]>([]);
+  const [sinCargar, setSinCargar] = useState<string[]>([]);
 
   useEffect(() => {
     let active = true;
 
-    Promise.all([
-      ordenesTrabajoApi.obtenerDisolventes("solvente"),
-      ordenesTrabajoApi.obtenerRodillosFlexografia(),
-      ordenesTrabajoApi.obtenerDisenos(),
-      ordenesTrabajoApi.obtenerPinturas(),
-    ])
-      .then(([s, r, d, p]) => {
-        if (active) {
-          setSolventes(s);
-          setRodillos(r);
-          setDisenos(d);
-          setPinturas(p);
-        }
-      })
-      .catch(() => {});
+    // Cada lista por su cuenta: si falla una, las demás se pueden usar.
+    const listas = [
+      ["Solvente", ordenesTrabajoApi.obtenerDisolventes("solvente").then((datos) => active && setSolventes(datos))],
+      ["Rodillo", ordenesTrabajoApi.obtenerRodillosFlexografia().then((datos) => active && setRodillos(datos))],
+      ["Diseño", ordenesTrabajoApi.obtenerDisenos().then((datos) => active && setDisenos(datos))],
+      ["Tipo de tinta", ordenesTrabajoApi.obtenerPinturas().then((datos) => active && setPinturas(datos))],
+    ] as const;
+    void Promise.allSettled(listas.map(([, carga]) => carga)).then((resultados) => {
+      if (active) setSinCargar(listas.filter((_, indice) => resultados[indice].status === "rejected").map(([nombre]) => nombre));
+    });
 
     return () => {
       active = false;
@@ -489,16 +549,13 @@ export function FlexografiaOTFields({
   };
   const updateColorRow = (
     numero: number,
-    field: keyof ColorParametroFlexografiaOT,
-    raw: string,
+    cambios: Partial<Record<keyof ColorParametroFlexografiaOT, string>>,
   ) => {
-    const current = rowForColor(numero);
-    const numericFields = new Set(["lpi", "bcm", "peso_inicial", "peso_final", "viscosidad"]);
+    const numericos = new Set(["lpi", "bcm", "peso_inicial", "peso_final", "viscosidad"]);
     const nextRow = {
-      ...current,
-      [field]: numericFields.has(field)
-        ? raw === "" ? null : raw
-        : raw,
+      ...rowForColor(numero),
+      ...Object.fromEntries(Object.entries(cambios).map(([campo, texto]) =>
+        [campo, numericos.has(campo) && texto === "" ? null : texto])),
     } as ColorParametroFlexografiaOT;
     const allRows = (value.detalles_color ?? []).filter(
       (row) => !(row.cara === caraTabla && row.numero_color === numero),
@@ -515,9 +572,10 @@ export function FlexografiaOTFields({
     ), nextRow].sort(
       (a, b) => a.cara.localeCompare(b.cara) || a.numero_color - b.numero_color,
     ));
-    if (caraTabla === "cara_a" && field === "color") {
+    const nombre = cambios.color;
+    if (caraTabla === "cara_a" && nombre !== undefined) {
       const names = Array.from({ length: 6 }, (_, index) =>
-        index + 1 === numero ? raw.trim() : rowForColor(index + 1).color.trim(),
+        index + 1 === numero ? nombre.trim() : rowForColor(index + 1).color.trim(),
       ).filter(Boolean);
       onChange("colores_impresion", names);
     }
@@ -525,6 +583,11 @@ export function FlexografiaOTFields({
 
   return (
     <div className="space-y-4">
+      {sinCargar.length > 0 && (
+        <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          No se pudieron cargar estas listas: {sinCargar.join(", ")}. Si al recargar sigue igual, pide al administrador permiso para ver esos catálogos.
+        </p>
+      )}
       <section className="space-y-4 rounded-lg border border-border p-4">
         <div className="grid gap-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)]">
           <div className="space-y-3">
@@ -602,7 +665,7 @@ export function FlexografiaOTFields({
           </div>
         )}
         <table className="w-full min-w-[900px] border-collapse text-sm">
-          <thead className="bg-muted/60 text-left">
+          <thead className="bg-blue-100/70 text-left text-sidebar dark:bg-sidebar/40 dark:text-foreground">
             <tr>
               {["COLOR", "ANILOX LINEATURA Y BCM", "PESO INICIAL", "PESO FINAL", "APLICACIÓN", "VISCOSIDAD"].map((heading) => (
                 <th key={heading} className="border-b border-border px-3 py-2 font-semibold">{heading}</th>
@@ -614,26 +677,46 @@ export function FlexografiaOTFields({
               const numero = index + 1;
               const row = rowForColor(numero);
               const inputClass = "h-9 w-full min-w-0 rounded-md border border-border bg-background px-2 read-only:bg-muted/50";
-              const numberInput = (field: "lpi" | "bcm" | "peso_inicial" | "peso_final" | "viscosidad", label: string) => (
-                <input aria-label={`${label} color ${numero}`} type="number" step="any" min={0} readOnly={readOnly} value={row[field] ?? ""} onChange={(e) => updateColorRow(numero, field, e.target.value)} className={inputClass} />
+              const numberInput = (field: "peso_inicial" | "peso_final" | "viscosidad", label: string) => (
+                <input aria-label={`${label} color ${numero}`} type="number" step="any" min={0} readOnly={readOnly} value={row[field] ?? ""} onChange={(e) => updateColorRow(numero, { [field]: e.target.value })} className={inputClass} />
               );
               return <tr key={numero}>
                 <td className="border-b border-r border-border p-2">
-                  <div className="flex items-center gap-2"><span className="font-semibold">{numero}</span><input aria-label={`Nombre color ${numero}`} readOnly={readOnly} value={row.color} onChange={(e) => updateColorRow(numero, "color", e.target.value)} className={inputClass} /></div>
+                  <div className="flex items-center gap-2"><span className="font-semibold">{numero}</span><input aria-label={`Nombre color ${numero}`} readOnly={readOnly} value={row.color} onChange={(e) => updateColorRow(numero, { color: e.target.value })} className={inputClass} /></div>
                 </td>
-                <td className="border-b border-r border-border p-2"><div className="grid grid-cols-2 gap-2">{numberInput("lpi", "LPI")}{numberInput("bcm", "BCM")}</div></td>
+                <td className="border-b border-r border-border p-2"><CampoAnilox key={caraTabla} numero={numero} lpi={row.lpi} bcm={row.bcm} readOnly={readOnly} className={inputClass} onChange={(anilox) => updateColorRow(numero, anilox)} /></td>
                 <td className="border-b border-r border-border p-2">{numberInput("peso_inicial", "Peso inicial")}</td>
                 <td className="border-b border-r border-border p-2">{numberInput("peso_final", "Peso final")}</td>
-                <td className="border-b border-r border-border p-2"><input aria-label={`Aplicación color ${numero}`} readOnly={readOnly} value={row.aplicacion} onChange={(e) => updateColorRow(numero, "aplicacion", e.target.value)} className={inputClass} /></td>
+                <td className="border-b border-r border-border p-2"><input aria-label={`Aplicación color ${numero}`} readOnly={readOnly} value={row.aplicacion} onChange={(e) => updateColorRow(numero, { aplicacion: e.target.value })} className={inputClass} /></td>
                 <td className="border-b border-border p-2">{numberInput("viscosidad", "Viscosidad")}</td>
               </tr>;
             })}
           </tbody>
         </table>
       </section>
+
+      <FiguraFinalSelector value={value.figura_final ?? null} onChange={(figura) => onChange("figura_final", figura)} />
+      <ObservacionesArea value={value.observaciones} onChange={(v) => txt("observaciones", v)} />
     </div>
   );
 }
+
+const TIPOS_BOLSA = [
+  ...TROQUELES.slice(0, 2),
+  { value: "rinonera", label: "Riñonera" },
+  ...TROQUELES.slice(2),
+];
+const SELLOS = [
+  { value: "lateral", label: "Lateral" },
+  { value: "fondo", label: "Fondo" },
+  { value: "ninguno", label: "Ninguno" },
+];
+
+/** Un valor escrito a mano antes de tener la lista se conserva. */
+const conHistorico = (opciones: { value: string; label: string }[], actual: string) =>
+  !actual || opciones.some((opcion) => opcion.value === actual)
+    ? opciones
+    : [{ value: actual, label: `${actual} (anterior)` }, ...opciones];
 
 export function ConfeccionOTFields({
   value,
@@ -649,22 +732,22 @@ export function ConfeccionOTFields({
     onChange(key, v === "" ? null : Number(v));
 
   return (
-    <TwoColumnLayout>
-      {/* Columna 1: tipo de confección */}
+    <div className="space-y-4">
+    <ThreeColumnLayout>
       <Column>
-        <Field
-          label="Tipo (troquel)"
+        <SelectField
+          label="Tipo"
           value={value.tipo_troquel}
+          options={conHistorico(TIPOS_BOLSA, value.tipo_troquel)}
           onChange={(v) => txt("tipo_troquel", v)}
         />
-        <Field
+        <SelectField
           label="Sello"
           value={value.tipo_sello}
+          options={conHistorico(SELLOS, value.tipo_sello)}
           onChange={(v) => txt("tipo_sello", v)}
         />
       </Column>
-
-      {/* Columna 2: medidas y troquel */}
       <Column>
         <Field
           label="Ancho desdoblado"
@@ -680,18 +763,24 @@ export function ConfeccionOTFields({
           suffix="cm"
           onChange={(v) => num("largo_confeccion", v)}
         />
+      </Column>
+      <Column>
         <Field
-          label="Asa (número de troquel)"
+          label="Asa (agarrador)"
           value={value.asa}
           type="number"
+          min={0}
+          step={1}
           onChange={(v) => num("asa", v)}
         />
         <Field
-          label="Nro. troquel"
+          label="N.º de troquel"
           value={value.numero_troquel}
           onChange={(v) => txt("numero_troquel", v)}
         />
       </Column>
-    </TwoColumnLayout>
+    </ThreeColumnLayout>
+    <ObservacionesArea value={value.observaciones} onChange={(v) => txt("observaciones", v)} />
+    </div>
   );
 }

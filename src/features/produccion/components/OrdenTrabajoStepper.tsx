@@ -23,82 +23,44 @@ export default function OrdenTrabajoStepper({
   onStepChange,
 }: Props) {
   return (
-    <nav aria-label="Progreso de fabricación" className="w-full">
-      <ol className="flex w-full items-start">
+    <nav aria-label="Progreso de fabricación" className="rounded-xl border border-border bg-card px-4 py-2.5">
+      <ol className="flex items-center">
         {steps.map((step, index) => {
           const completed = index < currentStep;
           const active = index === currentStep;
           const Icon = stepIcons[step.id] ?? Factory;
 
           return (
-            <li key={step.id} className="flex min-w-0 flex-1 items-start">
-              <div className="flex w-full flex-col items-center">
-                <div className="flex w-full items-center">
-                  {index > 0 && (
-                    <span
-                      aria-hidden="true"
-                      className={`h-0.5 flex-1 transition-colors ${
-                        completed || active ? "bg-blue-600" : "bg-slate-200"
-                      }`}
-                    />
-                  )}
-
-                  <button
-                    type="button"
-                    disabled={!completed}
-                    onClick={() => onStepChange(index)}
-                    aria-current={active ? "step" : undefined}
-                    aria-label={`Paso ${index + 1}: ${step.label}${
-                      completed ? ", volver a este paso" : ""
-                    }`}
-                    className={`
-                      flex h-11 w-11 shrink-0 items-center justify-center
-                      rounded-2xl border transition-all duration-200
-                      focus-visible:outline-none focus-visible:ring-2
-                      focus-visible:ring-blue-500 focus-visible:ring-offset-2
-                      ${
-                        completed
-                          ? "cursor-pointer border-blue-600 bg-blue-600 text-white shadow-sm hover:bg-blue-700"
-                          : active
-                            ? "border-blue-600 bg-blue-50 text-blue-700 shadow-sm ring-4 ring-blue-100"
-                            : "cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400"
-                      }
-                    `}
-                  >
-                    {completed ? (
-                      <Check className="h-5 w-5" strokeWidth={2.5} />
-                    ) : (
-                      <Icon className="h-5 w-5" strokeWidth={1.9} />
-                    )}
-                  </button>
-
-                  {index < steps.length - 1 && (
-                    <span
-                      aria-hidden="true"
-                      className={`h-0.5 flex-1 transition-colors ${
-                        completed ? "bg-blue-600" : "bg-slate-200"
-                      }`}
-                    />
-                  )}
-                </div>
-
-                <div className="mt-2 max-w-full px-1 text-center">
-                  <p
-                    className={`text-xs font-semibold transition-colors sm:text-sm ${
-                      active
-                        ? "text-blue-700"
-                        : completed
-                          ? "text-slate-700"
-                          : "text-slate-400"
-                    }`}
-                  >
-                    {step.label}
-                  </p>
-                  <p className="mt-1 hidden text-xs text-slate-500 md:block">
-                    {step.description}
-                  </p>
-                </div>
-              </div>
+            <li key={step.id} className={`flex min-w-0 items-center ${index > 0 ? "flex-1" : ""}`}>
+              {index > 0 && (
+                <span aria-hidden="true" className={`mx-3 h-0.5 min-w-4 flex-1 ${completed || active ? "bg-success" : "bg-border"}`} />
+              )}
+              <button
+                type="button"
+                disabled={!completed}
+                onClick={() => onStepChange(index)}
+                aria-current={active ? "step" : undefined}
+                aria-label={`Paso ${index + 1}: ${step.label}${completed ? ", volver a este paso" : ""}`}
+                title={step.description}
+                className="flex min-w-0 items-center gap-2 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary enabled:hover:opacity-80"
+              >
+                <span
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border ${
+                    completed
+                      ? "border-success bg-success text-success-foreground"
+                      : active
+                        ? "border-sidebar bg-sidebar text-sidebar-foreground"
+                        : "border-border bg-background text-muted-foreground"
+                  }`}
+                >
+                  {completed ? <Check className="h-4 w-4" strokeWidth={2.5} /> : <Icon className="h-4 w-4" strokeWidth={1.9} />}
+                </span>
+                <span
+                  className={`truncate text-sm ${active ? "font-semibold text-sidebar dark:text-foreground" : completed ? "hidden font-medium text-foreground sm:inline" : "hidden text-muted-foreground sm:inline"}`}
+                >
+                  {step.label}
+                </span>
+              </button>
             </li>
           );
         })}

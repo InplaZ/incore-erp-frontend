@@ -1,3 +1,4 @@
+import { esPorKg, numero } from "@/features/comercial/utils/peso";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -329,7 +330,7 @@ export default function OrdenesTrabajoPage() {
                           <strong className="font-semibold text-foreground">
                             {line.cantidad} {line.unidad_comercial}
                           </strong>
-                          {line.peso_kg ? ` · ${line.peso_kg} kg` : ""}
+                          {!esPorKg(line.unidad_comercial) && line.peso_kg ? ` · ${numero(line.peso_kg)} kg` : ""}
                         </p>
                         <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
                           {technicalSummary(line).map(([label, value]) => (

@@ -430,4 +430,26 @@ describe("Sidebar", () => {
       }),
     ).toBeInTheDocument();
   });
+
+  it("agrupa los elementos y recuerda los grupos cerrados", async () => {
+    localStorage.clear();
+    const user = userEvent.setup();
+    const agrupados: SidebarItem[] = [
+      { id: "home", label: "Inicio" },
+      { id: "clientes", label: "Clientes", group: "Comercial" },
+      { id: "ordenes", label: "Órdenes", group: "Producción" },
+    ];
+    const { unmount } = render(<Sidebar items={agrupados} />);
+    await user.click(screen.getByRole("button", { name: "Comercial", expanded: true }));
+    expect(screen.queryByRole("button", { name: "Clientes" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Órdenes" })).toBeInTheDocument();
+
+    unmount();
+    const { rerender } = render(<Sidebar items={agrupados} />);
+    expect(screen.queryByRole("button", { name: "Clientes" })).not.toBeInTheDocument();
+    // Contraído no hay títulos: se ven todos los íconos.
+    rerender(<Sidebar items={agrupados} collapsed />);
+    expect(screen.getByRole("button", { name: "Clientes" })).toBeInTheDocument();
+    localStorage.clear();
+  });
 });

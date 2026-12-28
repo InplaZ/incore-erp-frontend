@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
+import { BotonHojaOT } from "../components/BotonHojaOT";
 import { FormMerma } from "../ejecucion/components/Formularios";
 import { ejecucionApi } from "../ejecucion/ejecucion.api";
 import { useAccionEjecucion } from "../ejecucion/ejecucion.hooks";
@@ -72,6 +73,7 @@ function Datos({ hoja: h, onVolver }: { hoja: Hoja; onVolver: () => void }) {
       {o.maquina_programada && o.estado !== "completada" && (
         <p className="reg-nota">En el Plan semanal está en {o.maquina_programada.codigo}. Puedes trabajarlo en {o.equipo.codigo}: también cuenta en Trabajos del día.</p>
       )}
+      <div><BotonHojaOT ordenId={h.orden_produccion.id} numero={h.orden_produccion.numero} /></div>
       <details className="reg-mas">
         <summary>Ver más datos</summary>
         <dl className="reg-datos">{datos.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>

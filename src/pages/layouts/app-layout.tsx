@@ -67,6 +67,7 @@ export function AppLayout() {
   const sidebarItems: SidebarItem[] = visibleNavigationItems.map((item) => ({
     id: item.id,
     label: item.label,
+    group: item.group,
     icon: item.icon,
     disabled: item.disabled,
   }));

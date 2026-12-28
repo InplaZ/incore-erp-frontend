@@ -7,6 +7,8 @@ import type { ApiQueryParams } from "@/api/api.types";
 import { useConfirmarPedido, usePedidoConDetalles, usePedidos, useResumenPedidos } from "../comercial.hooks";
 import type { EstadoPedido, OrdenesPedido, Pedido, PedidoConDetalles, PedidoResumen, SnapshotValor } from "../comercial.types";
 import { getPedidoEstadoLabel } from "../utils/comercial.formatters";
+import { TrianguloAlerta } from "../../produccion/pedidos-ids/RiskSignal";
+import { kilosDeLinea, numero } from "../utils/peso";
 import { pendientesPedido, plazoEntrega } from "../utils/pedidos.model";
 import RevisionComercialOT from "@/features/produccion/components/RevisionComercialOT";
 import RegistrarReclamoBoton from "@/features/reclamos/components/RegistrarReclamoBoton";
@@ -163,14 +165,14 @@ export default function PedidoPage() {
       </div>
 
       <div className={`overflow-x-auto transition-opacity ${buscando ? "opacity-60" : ""}`} aria-busy={buscando}>
-        <table className="w-full text-left text-sm max-[1150px]:block">
-          <thead className="bg-muted/50 text-xs text-muted-foreground max-[1150px]:hidden">
-            <tr>{["Pedido", "Cliente", "Estado y qué falta", "Entrega", "Importe", ""].map((label, index) => <th key={index} className="px-4 py-3 font-medium">{label || <span className="sr-only">Acciones</span>}</th>)}</tr>
+        <table className="w-full text-left text-sm max-[1240px]:block">
+          <thead className="bg-muted/50 text-xs text-muted-foreground max-[1240px]:hidden">
+            <tr>{["Pedido", "Oferta", "Cliente", "Estado y qué falta", "Entrega", "Importe", ""].map((label, index) => <th key={index} className="px-3 py-3 font-medium first:pl-4">{label || <span className="sr-only">Acciones</span>}</th>)}</tr>
           </thead>
-          <tbody className="divide-y divide-border max-[1150px]:block">
-            {isLoading ? <tr><td colSpan={6} className="px-4 py-12 text-center text-muted-foreground">Cargando pedidos…</td></tr>
-              : isError ? <tr><td colSpan={6} role="alert" className="px-4 py-12 text-center text-destructive">No se pudieron cargar los pedidos. {(error as Error)?.message}</td></tr>
-                : orders.length === 0 ? <tr><td colSpan={6} className="px-4 py-12 text-center text-muted-foreground">
+          <tbody className="divide-y divide-border max-[1240px]:block">
+            {isLoading ? <tr><td colSpan={7} className="px-4 py-12 text-center text-muted-foreground">Cargando pedidos…</td></tr>
+              : isError ? <tr><td colSpan={7} role="alert" className="px-4 py-12 text-center text-destructive">No se pudieron cargar los pedidos. {(error as Error)?.message}</td></tr>
+                : orders.length === 0 ? <tr><td colSpan={7} className="px-4 py-12 text-center text-muted-foreground">
                   No hay pedidos comerciales para estos filtros.
                   {appliedFilters.search && appliedFilters.estado && <button type="button" onClick={() => setFilters(current => ({ ...current, estado: "" }))} className="mx-auto mt-2 block font-medium text-primary hover:underline">Buscar en todos los estados</button>}
                 </td></tr>
@@ -213,39 +215,44 @@ function PedidoRow({ pedido, canApprove, isConfirming, onConfirm, onDetail }: { 
   const plazo = plazoEntrega(pedido);
   const gestiona = canApprove && pedido.puede_gestionar;
   const revisarOT = gestiona && (pedido.ordenes?.por_aprobar ?? 0) > 0;
-  const celda = "px-4 py-3 align-top max-[1150px]:p-0";
+  const celda = "px-3 py-3 min-[1240px]:first:pl-4 min-[1240px]:last:pr-4 align-middle max-[1240px]:p-0";
   const detalle = "mt-0.5 block text-xs text-muted-foreground";
   return <tr
     // Toda la fila abre el pedido; los botones hacen lo suyo.
     onClick={event => { if (!(event.target as HTMLElement).closest("button")) onDetail(); }}
-    className="cursor-pointer hover:bg-muted/30 max-[1150px]:grid max-[1150px]:grid-cols-2 max-[1150px]:sm:grid-cols-3 max-[1150px]:gap-x-4 max-[1150px]:gap-y-3 max-[1150px]:p-4"
+    className="cursor-pointer hover:bg-muted/30 max-[1240px]:grid max-[1240px]:grid-cols-2 max-[1240px]:sm:grid-cols-4 max-[1240px]:gap-x-4 max-[1240px]:gap-y-3 max-[1240px]:p-4"
   >
     <td className={`${celda} whitespace-nowrap`}>
       <button type="button" onClick={onDetail} className="font-semibold text-primary hover:underline">{pedido.numero}</button>
       <span className={detalle}>{formatDate(pedido.fecha_pedido)}</span>
-      <span className={detalle}>{pedido.cotizacion_numero} · V{pedido.version_numero}</span>
     </td>
-    <td className={celda}>
-      <span className="block font-medium text-foreground">{pedido.cliente_nombre}</span>
+    <td className={`${celda} whitespace-nowrap`}>
+      {pedido.cotizacion_numero}
+      <span className={detalle}>Versión {pedido.version_numero}</span>
+    </td>
+    <td className={`${celda} max-[1240px]:col-span-2`}>
+      <span title={pedido.cliente_nombre} className="line-clamp-2 font-medium text-foreground">{pedido.cliente_nombre}</span>
       <span className={detalle}>{[pedido.cliente_alias !== pedido.cliente_nombre && pedido.cliente_alias, `${pedido.productos_count} ${pedido.productos_count === 1 ? "producto" : "productos"}`].filter(Boolean).join(" · ")}</span>
     </td>
-    <td className={celda}>
+    <td className={`${celda} max-sm:col-span-2`}>
       <PedidoStatus status={pedido.estado} />
       <Pendientes estado={pedido.estado} ordenes={pedido.ordenes} />
       {pedido.estado === "borrador" && pedido.estado_revision_tecnica && <span className="mt-1 block text-xs text-muted-foreground">Revisión técnica {{ pendiente: "pendiente en Producción", observada: "observada por Producción", aprobada: "aprobada" }[pedido.estado_revision_tecnica]}</span>}
     </td>
     <td className={`${celda} whitespace-nowrap`}>
-      {formatDate(pedido.fecha_entrega_comprometida)}
-      {plazo && <span className={`mt-0.5 block text-xs ${plazo.atrasado ? "font-medium text-destructive" : "text-muted-foreground"}`}>{plazo.texto}</span>}
+      <span className="flex items-center gap-1.5">
+        {formatDate(pedido.fecha_entrega_comprometida)}
+        {plazo?.alerta && <span role="img" aria-label={plazo.alerta.nombre} title={plazo.alerta.nombre} className="shrink-0"><TrianguloAlerta className={`h-4 w-4 ${plazo.alerta.icono}`} /></span>}
+      </span>
+      {plazo && <span className={`mt-0.5 block text-xs ${plazo.alerta?.tono ?? "text-muted-foreground"}`}>{plazo.texto}</span>}
     </td>
     <td className={`${celda} whitespace-nowrap`}>
       <span className="block font-semibold tabular-nums text-foreground">{money(pedido.subtotal, pedido.moneda)}</span>
-      {conAnticipo ? <>
-        <span className={detalle}>Anticipo {money(pedido.anticipo_recibido, pedido.moneda)}</span>
-        <span className={detalle}>{saldo > 0 ? `Saldo ${money(saldo, pedido.moneda)}` : "Sin saldo por cobrar"}</span>
-      </> : <span className={detalle}>Sin anticipo</span>}
+      <span className={detalle} title={conAnticipo ? `Anticipo ${money(pedido.anticipo_recibido, pedido.moneda)}` : undefined}>
+        {!conAnticipo ? "Sin anticipo" : saldo > 0 ? `Saldo ${money(saldo, pedido.moneda)}` : "Pagado"}
+      </span>
     </td>
-    <td className={`${celda} max-[1150px]:self-end`}><div className="flex justify-end">
+    <td className={`${celda} max-[1240px]:self-center max-sm:col-span-2`}><div className="flex justify-end">
       {revisarOT
         ? <button type="button" onClick={onDetail} className="whitespace-nowrap rounded-md bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:opacity-90">Revisar OT</button>
         : gestiona && pedido.estado === "borrador"
@@ -278,6 +285,7 @@ function PedidoStatus({ status }: { status: EstadoPedido }) {
 }
 
 function Pendientes({ estado, ordenes }: { estado: EstadoPedido; ordenes?: OrdenesPedido }) {
+  if (estado === "habilitado_produccion") return <span className="mt-1 block text-xs text-muted-foreground">Listo para programar</span>;
   return pendientesPedido(estado, ordenes).map(texto => <span key={texto} className="mt-1 block text-xs text-muted-foreground">{texto}</span>);
 }
 
@@ -351,7 +359,7 @@ function ConfirmarPedidoModal({
                 : <div className="space-y-3">{data.detalles.map((line, index) => <article key={line.id} className="rounded-xl border border-border p-4">
                   <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-primary">Producto {index + 1}</p><h4 className="mt-1 font-semibold">{line.especificacion_snapshot?.nombre || line.especificacion_snapshot?.descripcion || line.producto_version?.nombre || line.especificacion_producto_solicitado_version?.categoria || "Producto solicitado"}</h4><ProductIdentification line={line} /></div><span className="rounded-lg bg-primary/10 px-3 py-2 text-sm font-semibold text-primary">{line.cantidad} {line.unidad_comercial}</span></div>
                   <AcceptedSpecification line={line} />
-                  <div className="mt-3 grid gap-2 border-t border-border pt-3 sm:grid-cols-3"><DetailValue label="Peso estimado" value={line.peso_kg != null ? `${line.peso_kg} kg` : "No especificado"} /><DetailValue label="Precio por kg" value={money(line.precio_unitario, currency)} /><DetailValue label="Subtotal" value={money(line.precio_total, currency)} /></div>
+                  <div className="mt-3 grid gap-2 border-t border-border pt-3 sm:grid-cols-3"><DetailValue label="Peso estimado" value={kilosDeLinea(line) ? `${numero(kilosDeLinea(line))} kg` : "No especificado"} /><DetailValue label="Precio por kg" value={money(line.precio_unitario, currency)} /><DetailValue label="Subtotal" value={money(line.precio_total, currency)} /></div>
                   {line.observaciones && <p className="mt-3 whitespace-pre-wrap text-xs text-muted-foreground">Observaciones del producto: {line.observaciones}</p>}
                 </article>)}</div>}
         </section>

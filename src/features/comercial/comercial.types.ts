@@ -1501,6 +1501,8 @@ export interface Pedido {
   habilitado_produccion_por?: number | null;
   fecha_habilitacion_produccion?: string | null;
   productos_count: number;
+  /** Alerta de entrega con la misma regla que Seguimiento. null si el pedido terminó. */
+  entrega?: { dias: number; riesgo: "en_plazo" | "riesgo_atraso" | "riesgo_critico" | "atrasado" } | null;
   puede_confirmar_comercialmente: boolean;
   /** Lo decide el backend: el cliente está asignado a este ejecutivo. */
   puede_gestionar: boolean;
@@ -1625,6 +1627,8 @@ export interface OrdenRevisionComercial extends CambiosOT {
   nota_produccion: string;
   /** Respuesta del jefe cuando reenvía sin cambios una OT rechazada. */
   motivo_reenvio: string;
+  /** Fecha de la última hoja aprobada; null si nunca se aprobó. */
+  pdf_aprobado?: string | null;
 }
 
 export interface PedidoDetalleVista {

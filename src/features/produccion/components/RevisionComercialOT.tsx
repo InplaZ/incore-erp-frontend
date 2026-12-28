@@ -5,6 +5,8 @@ import type {
   PedidoDetalleVista,
 } from "@/features/comercial/comercial.types";
 import CambiosProduccion from "./CambiosProduccion";
+import PdfPreviewModal from "@/features/productos/PDFPreViewModal";
+import { ordenesTrabajoApi } from "../ordenes-trabajo-api";
 import { useParametrosOT, useReenviarOT, useRevisarOTComercialmente } from "../ordenes-trabajo.hooks";
 
 const TIPOS = {
@@ -131,7 +133,22 @@ function OrdenRevision({
   const [accion, setAccion] = useState<"aceptar" | "rechazar" | "reenviar" | null>(null);
   const [motivo, setMotivo] = useState("");
   const [verDatos, setVerDatos] = useState(destacada);
+  const [hoja, setHoja] = useState<{ pdf: Blob; aprobada: boolean } | null>(null);
+  const [cargandoHoja, setCargandoHoja] = useState(false);
+  const [errorHoja, setErrorHoja] = useState("");
   const estado = ESTADOS[orden.estado];
+
+  const abrirHoja = async (aprobada: boolean) => {
+    setErrorHoja("");
+    setCargandoHoja(true);
+    try {
+      setHoja({ pdf: await ordenesTrabajoApi.obtenerHoja(orden.id, aprobada), aprobada });
+    } catch {
+      setErrorHoja("No se pudo abrir el PDF de la orden.");
+    } finally {
+      setCargandoHoja(false);
+    }
+  };
 
   const confirmar = () => {
     if (!accion) return;
@@ -169,6 +186,15 @@ function OrdenRevision({
           <Button size="sm" variant="ghost" onClick={() => setVerDatos((ver) => !ver)}>
             {verDatos ? "Ocultar datos" : "Ver datos"}
           </Button>
+          <Button size="sm" variant="outline" disabled={cargandoHoja} onClick={() => void abrirHoja(false)}>
+            Ver PDF
+          </Button>
+          {orden.pdf_aprobado && (
+            <Button size="sm" variant="ghost" disabled={cargandoHoja} onClick={() => void abrirHoja(true)}
+              title={`Copia tal como se aprobó el ${new Date(orden.pdf_aprobado).toLocaleString("es-BO")}`}>
+              PDF aprobado
+            </Button>
+          )}
           {onEditar && orden.editable && (
             <Button size="sm" variant="outline" onClick={() => onEditar(orden.id)}>
               {orden.estado === "aceptada" ? "Corregir error" : "Editar parámetros"}
@@ -191,6 +217,16 @@ function OrdenRevision({
           )}
         </div>
       </div>
+
+      {errorHoja && <p role="alert" className="mt-2 text-xs text-destructive">{errorHoja}</p>}
+      {hoja && (
+        <PdfPreviewModal
+          pdf={hoja.pdf}
+          nombreArchivo={`${orden.numero}${hoja.aprobada ? "-aprobada" : ""}.pdf`}
+          descripcion={hoja.aprobada ? "Copia tal como la aprobó la ejecutiva" : "Hoja de la orden con los datos actuales"}
+          onClose={() => setHoja(null)}
+        />
+      )}
 
       {orden.modificados && <CambiosProduccion cambios={orden} nota={orden.nota_produccion} />}
 
