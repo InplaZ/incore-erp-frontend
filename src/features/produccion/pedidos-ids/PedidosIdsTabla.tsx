@@ -2,6 +2,7 @@ import { Fragment } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Link } from "react-router-dom";
 
+import { BotonHojaOT } from "../components/BotonHojaOT";
 import { RiskSignal } from "./RiskSignal";
 import {
   ESTADO_LABEL,
@@ -366,6 +367,7 @@ export function AvanceAreas({ id, producto, onPdf, canCrearRuta, creandoRuta, on
             <button type="button" className="pid-btn mini blue" disabled={creandoRuta} onClick={() => onCrearRuta(id)}>Crear ruta</button>
           )}
           <Link className="pid-btn mini" to={`/produccion/ejecucion?id=${id.id}`}>Ejecución</Link>
+          <BotonHojaOT ordenId={id.id} numero={id.numero} />
           <button type="button" className="pid-btn mini" onClick={onPdf}>PDF seguimiento</button>
         </span>
       </div>

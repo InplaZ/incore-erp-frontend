@@ -19,6 +19,9 @@
 
 @import "tailwindcss";
 
+/* `dark:` sigue al tema elegido en INCORE, no al del sistema operativo. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /**
  * ============================================================================
  * TAILWIND THEME

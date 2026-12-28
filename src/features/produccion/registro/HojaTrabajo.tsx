@@ -2,6 +2,7 @@ import { AvisoBloqueo } from "../ejecucion/components/AvisoBloqueo";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 
+import { BotonHojaOT } from "../components/BotonHojaOT";
 import { AvisoMezcla } from "../ejecucion/components/AvisoMezcla";
 import { FormFinalizar, FormMerma } from "../ejecucion/components/Formularios";
 import { ejecucionApi } from "../ejecucion/ejecucion.api";
@@ -88,15 +89,16 @@ export function HojaTrabajo({ etapa, area }: { etapa: number; area: AreaRegistro
             <h2>{h.orden_produccion.numero} · {h.producto?.nombre ?? "Producto"}</h2>
             <p className="prg-note">{[h.pedido?.numero, h.pedido?.cliente].filter(Boolean).join(" · ")}</p>
           </div>
-          {enProceso && h.puede_ejecutar && (
-            <div className="prg-row">
+          <div className="prg-row">
+            <BotonHojaOT ordenId={h.orden_produccion.id} numero={h.orden_produccion.numero} />
+            {enProceso && h.puede_ejecutar && <>
               {o.detenida
                 ? <button type="button" className="pid-btn mini blue" disabled={ocupado} onClick={() => void ejecutar(() => registroApi.reanudar(etapa))}>Reanudar máquina</button>
                 : <button type="button" className={`pid-btn mini${panel === "detener" ? " sel" : ""}`} aria-expanded={panel === "detener"} onClick={() => alternar("detener")}>Detener máquina</button>}
               <button type="button" className={`pid-btn mini${panel === "scrap" ? " sel" : ""}`} aria-expanded={panel === "scrap"} onClick={() => alternar("scrap")}>Scrap aparte</button>
               <button type="button" className={`pid-btn mini${panel === "finalizar" ? " sel" : ""}`} aria-expanded={panel === "finalizar"} disabled={!o.registros || o.detenida} onClick={() => alternar("finalizar")}>Finalizar</button>
-            </div>
-          )}
+            </>}
+          </div>
         </div>
         <dl className="reg-datos">{datos.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
 

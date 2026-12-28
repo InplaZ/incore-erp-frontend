@@ -1627,6 +1627,8 @@ export interface OrdenRevisionComercial extends CambiosOT {
   nota_produccion: string;
   /** Respuesta del jefe cuando reenvía sin cambios una OT rechazada. */
   motivo_reenvio: string;
+  /** Fecha de la última hoja aprobada; null si nunca se aprobó. */
+  pdf_aprobado?: string | null;
 }
 
 export interface PedidoDetalleVista {

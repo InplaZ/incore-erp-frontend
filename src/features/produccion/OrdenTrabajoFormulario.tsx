@@ -5,7 +5,7 @@ import OrdenTrabajoStepper, { type OrdenTrabajoStep } from "./components/OrdenTr
 import OrdenTrabajoStepPanel from "./components/OrdenTrabajoStepPanel";
 import OrdenTrabajoStepFooter from "./components/OrdenTrabajoStepFooter";
 import type { PedidoDetalleVista, SnapshotValor } from "@/features/comercial/comercial.types";
-import { cantidadConUnidad } from "@/features/comercial/utils/peso";
+import { cantidadConUnidad, esPorKg, kilosDeLinea, numero, unidadesASalir } from "@/features/comercial/utils/peso";
 import PdfPreviewModal from "@/features/productos/PDFPreViewModal";
 import ConfirmDialog from "@/components/feedback/ConfirmDialog";
 import type { PedidoHabilitadoConDetalles } from "./ordenes-trabajo-api";
@@ -263,6 +263,7 @@ function crearParametrosInicialesRevision(values: DatosRevisionOT) {
       diametro: textoOT(values.diametro) || null,
       peso_bobina: textoOT(values.peso_bobina) || null,
       otras_caracteristicas_bobina: textoOT(values.otras_caracteristicas_bobina),
+      observaciones: "",
       created_at: "", updated_at: "",
     } as ParametrosExtrusionOT,
     flexografia: {
@@ -286,6 +287,7 @@ function crearParametrosInicialesRevision(values: DatosRevisionOT) {
       tipo_tratado: "",
       tipo_trabajo: "",
       modalidad_impresion: "",
+      figura_final: null,
       peso_inicial: null,
       peso_final: null,
       observaciones: "",
@@ -298,7 +300,7 @@ function crearParametrosInicialesRevision(values: DatosRevisionOT) {
       id: 0, orden_produccion: 0, tipo_troquel: textoOT(values.tipo_troquel),
       tipo_sello: textoOT(values.tipo_sello), ancho_confeccion: textoOT(values.ancho_desdoblado) || null,
       largo_confeccion: textoOT(values.largo_desdoblado) || null, asa: null,
-      numero_troquel: "", created_at: "", updated_at: "",
+      numero_troquel: "", observaciones: "", created_at: "", updated_at: "",
     } as ParametrosConfeccionOT,
   };
 }
@@ -402,6 +404,14 @@ export default function OrdenTrabajoFormulario({
   // Un producto se puede repartir en varias OT; por defecto, todo lo que falta.
   const [cantidadOT, setCantidadOT] = useState(String(line.cantidad_sin_orden));
   const cantidadValida = Number(cantidadOT) > 0 && Number(cantidadOT) <= line.cantidad_sin_orden;
+  // Los kilos son los de este producto, en proporción a lo que lleva esta OT.
+  const porKg = esPorKg(line.unidad_comercial);
+  const kilosPedidos = kilosDeLinea(line);
+  const unidadesDe = (kilos: number) => unidadesASalir(kilos, line.peso_unitario_kg);
+  const kilosOT = Number(line.cantidad) > 0 ? kilosPedidos * Number(cantidadOT) / Number(line.cantidad) : 0;
+  const equivalenteOT = porKg
+    ? unidadesDe(kilosOT) && `≈ ${numero(unidadesDe(kilosOT))} unidades`
+    : kilosOT > 0 && `${numero(kilosOT)} kg`;
   const generacionOTEnCurso = useRef(false);
   const [guardandoBorrador, setGuardandoBorrador] = useState(false);
   const [cargandoBorrador, setCargandoBorrador] = useState(!esModoEdicion);
@@ -696,6 +706,7 @@ export default function OrdenTrabajoFormulario({
         line.id,
         datosRevisionPdf,
         observaciones,
+        cantidadValida ? Number(cantidadOT) : undefined,
       );
       setPreviewPdf(blob);
     } catch (previewError) {
@@ -816,103 +827,36 @@ export default function OrdenTrabajoFormulario({
   return (
     <>
       <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-3 sm:p-6">
-        <section role="dialog" aria-modal="true" aria-label="Revisión técnica para orden de trabajo" className="flex max-h-[95vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-2xl">
-          <header className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
+        <section role="dialog" aria-modal="true" aria-label="Revisión técnica para orden de trabajo" className="flex max-h-[95vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-border bg-secondary shadow-2xl">
+          <header className="flex items-center justify-between gap-3 bg-sidebar px-5 py-3.5 text-sidebar-foreground">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <FileText className="h-5 w-5 text-primary" />
+                <FileText className="h-5 w-5" />
                 <h2 className="font-semibold">{esModoEdicion ? "Edición de parámetros de fabricación" : "Revisión técnica de fabricación"}</h2>
               </div>
-              <p className="mt-1 truncate text-sm text-muted-foreground">{pedido.pedido.numero} · {productName} · {productCode}</p>
+              <p className="mt-1 truncate text-sm text-sidebar-foreground/80">{[esModoEdicion && (parametrosOT?.numero ?? `OT ${ordenProduccionId}`), pedido.pedido.numero, productName, productCode].filter(Boolean).join(" · ")}</p>
             </div>
-            <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-md p-2 text-muted-foreground hover:bg-muted"><X className="h-5 w-5" /></button>
+            <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-md p-2 hover:bg-sidebar-hover"><X className="h-5 w-5" /></button>
           </header>
 
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
-            {esModoEdicion && (
-              <section className="rounded-xl border border-primary/20 bg-primary/5 p-4">
-                <h3 className="font-semibold">Parámetros de la OT cargados</h3>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Orden: {parametrosOT?.numero ?? ordenProduccionId} · Estado: {parametrosOT?.estado ?? "No disponible"}
-                </p>
-                <p className="mt-2 text-xs text-muted-foreground">
-                  Extrusión: {parametrosExtrusion ? "Disponible" : "No configurada"} · Flexografía: {parametrosFlexografia ? "Disponible" : "No configurada"} · Confección: {parametrosConfeccion ? "Disponible" : "No configurada"}
-                </p>
-              </section>
-            )}
-
-
-            <section className="rounded-xl border border-border p-4">
-              <h3 className="mb-3 text-sm font-semibold">Información General</h3>
-
-              <div className="grid gap-4 md:grid-cols-3">
-                {/* Primera columna */}
-                <div className="grid gap-3">
-                  <Info
-                    label="Lote"
-                    value={loteActual || (line.orden_produccion_id ? "Sin lote asignado" : "Pendiente de asignación")}
-                  />
-                  <Info label="Producto" value={productName} />
-                  <Info
-                    label="Venta por"
-                    value={
-                      line.venta_por === "kilo"
-                        ? "Kilo"
-                        : line.venta_por === "bobina"
-                          ? "Bobina"
-                          : line.venta_por === "bolsa"
-                            ? "Bolsa"
-                            : "No especificado"
-                    }
-                  />
-                </div>
-
-                {/* Segunda columna */}
-                <div className="grid gap-3">
-                  <Info label="Doc. autorizado" value={pedido.pedido.numero || "No disponible"} />
-                  <Info
-                    label="Peso por unidad"
-                    value={
-                      line.peso_unitario_kg !== null && line.peso_unitario_kg !== undefined
-                        ? `${line.peso_unitario_kg} kg`
-                        : "No registrado en la cotización"
-                    }
-                  />
-                  <Info
-                    label="Peso en kilos"
-                    value={
-                      line.peso_kg !== null && line.peso_kg !== undefined
-                        ? `${line.peso_kg} kg`
-                        : "No registrado"
-                    }
-                  />
-                </div>
-
-                {/* Tercera columna */}
-                <div className="grid gap-3">
-                  <Info
-                    label="Fecha de emisión"
-                    value={
-                      pedido.pedido.fecha_pedido
-                        ? new Date(pedido.pedido.fecha_pedido).toLocaleDateString("es-BO")
-                        : "No registrada"
-                    }
-                  />
-                  <Info
-                    label="Fecha de entrega"
-                    value={
-                      line.fecha_entrega_comprometida
-                        ? new Date(line.fecha_entrega_comprometida).toLocaleDateString("es-BO")
-                        : "No registrada"
-                    }
-                  />
-                  <Info label="Cantidad pedida" value={cantidadConUnidad(line.cantidad, line.unidad_comercial || "unidad")} />
-                </div>
-              </div>
+            <section aria-label="Información general" className="overflow-hidden rounded-xl border border-border bg-card">
+              <dl className="grid px-4 py-3 grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4 lg:grid-cols-7">
+                <Info label="Lote" value={loteActual || (line.orden_produccion_id ? "Sin lote asignado" : "Pendiente de asignación")} />
+                <Info label="Venta por" value={{ kilo: "Kilo", bobina: "Bobina", bolsa: "Bolsa" }[line.venta_por as string] ?? "No especificado"} />
+                <Info label="Cantidad pedida" value={cantidadConUnidad(line.cantidad, line.unidad_comercial || "unidad")} />
+                {porKg
+                  ? <Info label="Unidades a salir" value={unidadesDe(kilosPedidos) ? `≈ ${numero(unidadesDe(kilosPedidos))}` : "Falta el peso por unidad"} />
+                  : <Info label="Peso en kilos" value={kilosPedidos ? `${numero(kilosPedidos)} kg` : "No registrado"} />}
+                <Info label="Peso por unidad" value={line.peso_unitario_kg != null ? `${Number(line.peso_unitario_kg)} kg` : "No registrado"} />
+                <Info label="Fecha de emisión" value={fechaCorta(pedido.pedido.fecha_pedido)} />
+                <Info label="Fecha de entrega" value={fechaCorta(line.fecha_entrega_comprometida)} />
+              </dl>
               {!esModoEdicion && (
-                <label className="mt-4 block max-w-xs text-xs text-muted-foreground">
-                  Cantidad de esta OT ({line.unidad_comercial || "unidad"})
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border bg-accent px-4 py-2.5 text-sm text-accent-foreground">
+                  <label htmlFor="cantidad-ot" className="font-medium">Cantidad de esta OT ({line.unidad_comercial || "unidad"})</label>
                   <input
+                    id="cantidad-ot"
                     type="number"
                     min="0.01"
                     step="0.01"
@@ -920,25 +864,20 @@ export default function OrdenTrabajoFormulario({
                     value={cantidadOT}
                     onChange={(event) => setCantidadOT(event.target.value)}
                     aria-invalid={!cantidadValida}
-                    className="mt-1 h-10 w-full rounded-md border border-border bg-background px-3 text-sm font-semibold text-foreground"
+                    aria-describedby="cantidad-ot-ayuda"
+                    className="h-9 w-32 rounded-md border border-border bg-card px-3 font-semibold text-foreground aria-[invalid=true]:border-destructive"
                   />
-                  <span className={`mt-1 block ${cantidadValida ? "" : "text-destructive"}`}>
+                  {cantidadValida && equivalenteOT && <strong>{equivalenteOT}</strong>}
+                  <span id="cantidad-ot-ayuda" className={`text-xs ${cantidadValida ? "text-muted-foreground" : "text-destructive"}`}>
                     {cantidadValida
                       ? "Pon menos para repartir el producto en varias OT."
                       : `Debe ser mayor que 0 y no pasar de ${line.cantidad_sin_orden}.`}
                   </span>
-                </label>
+                </div>
               )}
             </section>
 
-
-            <div className="rounded-xl border border-border bg-muted/20 p-4 sm:p-5">
-              <OrdenTrabajoStepper
-                steps={stepItems}
-                currentStep={currentStep}
-                onStepChange={setCurrentStep}
-              />
-            </div>
+            {stepItems.length > 1 && <OrdenTrabajoStepper steps={stepItems} currentStep={currentStep} onStepChange={setCurrentStep} />}
 
             {activeStep?.id === "extrusion" && (
               esModoEdicion ? (
@@ -1021,7 +960,7 @@ export default function OrdenTrabajoFormulario({
               </p>
             )}
 
-            <section className="space-y-2 rounded-xl border border-border p-4">
+            <section className="space-y-2 rounded-xl border border-border bg-card p-4">
               <label htmlFor="observaciones-jp" className="block text-sm font-semibold">{ordenAceptada ? "Motivo de la corrección *" : esModoEdicion ? "Observación del cambio (para el historial)" : "Observaciones"}</label>
               <textarea id="observaciones-jp" value={observaciones} onChange={(event) => { setObservaciones(event.target.value); setGuardadoExitoso(false); }} rows={3} maxLength={2000} placeholder="Indicaciones adicionales para fabricación…" className="w-full rounded-md border border-border bg-background p-3 text-sm outline-none focus:border-primary" />
             </section>
@@ -1037,7 +976,7 @@ export default function OrdenTrabajoFormulario({
             )}
             {guardadoExitoso && esModoEdicion && (
               <p role="status" className="rounded-md border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-800">
-                Los parámetros de Extrusión se guardaron correctamente.
+                Los cambios se guardaron correctamente.
               </p>
             )}
             <p className="text-xs text-muted-foreground">
@@ -1047,7 +986,7 @@ export default function OrdenTrabajoFormulario({
             </p>
           </div>
 
-          <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border p-4">
+          <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-card p-4">
             <Button variant="outline" onClick={onClose} disabled={generandoOT || guardandoBorrador || actualizarParametros.isPending}>
               Cancelar
             </Button>
@@ -1129,6 +1068,9 @@ export default function OrdenTrabajoFormulario({
   );
 }
 
+const fechaCorta = (valor?: string | null) =>
+  valor ? new Date(valor).toLocaleDateString("es-BO") : "No registrada";
+
 function Info({ label, value }: { label: string; value: string }) {
-  return <div className="min-w-0"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 truncate text-sm font-semibold" title={value}>{value}</p></div>;
+  return <div className="min-w-0"><dt className="text-xs text-muted-foreground">{label}</dt><dd className="truncate text-sm font-semibold" title={value}>{value}</dd></div>;
 }

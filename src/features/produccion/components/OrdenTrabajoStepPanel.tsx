@@ -31,24 +31,19 @@ export default function OrdenTrabajoStepPanel({
   const AreaIcon = getAreaIcon(title);
 
   return (
-    <section className="space-y-4 rounded-2xl border border-blue-100 bg-white p-4 shadow-sm sm:p-5">
-      <div className="flex items-start gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-blue-50 text-blue-600">
-          <AreaIcon className="h-5 w-5" strokeWidth={1.9} />
+    <section className="overflow-hidden rounded-xl border border-border bg-card">
+      <div className="flex items-center gap-3 border-b border-border bg-blue-100/70 px-4 py-2.5 dark:bg-sidebar/40 sm:px-5">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sidebar text-sidebar-foreground">
+          <AreaIcon className="h-4 w-4" strokeWidth={1.9} />
         </span>
-        <div className="min-w-0 pt-0.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="font-semibold text-slate-800">{title}</h3>
-            <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700">
-              Paso {stepNumber}
-            </span>
-          </div>
-          <p className="mt-1 text-xs leading-relaxed text-slate-500 sm:text-sm">
-            {description}
-          </p>
+        <div className="min-w-0">
+          <h3 className="font-semibold text-sidebar dark:text-foreground">
+            {title} <span className="ml-1 text-xs font-medium text-muted-foreground">Paso {stepNumber}</span>
+          </h3>
+          <p className="text-xs text-muted-foreground">{description}</p>
         </div>
       </div>
-      {children}
+      <div className="space-y-4 p-4 sm:p-5">{children}</div>
     </section>
   );
 }
