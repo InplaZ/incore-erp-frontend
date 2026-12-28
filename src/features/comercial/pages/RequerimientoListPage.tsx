@@ -22,6 +22,7 @@ import type {
 import type { ApiQueryParams } from "@/api/api.types";
 import { getClientName, getSolicitudEstadoLabel } from "../utils/comercial.formatters";
 import MotivoCierre from "../components/ofertas/MotivoCierre";
+import ResumenOfertas from "../components/ofertas/ResumenOfertas";
 import MenuAcciones, { Opcion } from "../components/MenuAcciones";
 import TablaCliente from "../components/TablaCliente";
 import VentanaActividad from "../components/actividades/VentanaActividad";
@@ -180,11 +181,11 @@ export default function RequerimientosListPage() {
         ? cargandoImportesAceptados
           ? "Cargando importes aceptados…"
           : importesAceptados.join(" · ") || (coincidencias.length ? "Sin aceptación verificable" : "Sin importe")
-        : Object.entries(importesPorMoneda)
-          .map(([moneda, total]) => `${moneda === "BOB" ? "Bs" : moneda} ${total.toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)
-          .join(" · ") || "Sin importe";
+        : textoImportes(importesPorMoneda);
       return {
         ...estado,
+        label: estado.codigo === "cerrada" ? "Sin respuesta" : estado.label,
+        importes: importesPorMoneda,
         cantidad: coincidencias.length,
         detalle: detalleImportes,
       };
@@ -192,11 +193,15 @@ export default function RequerimientosListPage() {
   }, [ofertas, resumenAceptadas, cargandoImportesAceptados]);
 
   const otras = ofertas.filter((item) => item.estado.codigo === null).length;
-  const pestañas = [
-    { codigo: "", label: "Todas", cantidad: ofertas.length, detalle: "Todos los estados" },
-    ...summary,
-    ...(otras ? [{ codigo: "otras", label: "Otras", cantidad: otras, detalle: "Convertidas o canceladas" }] : []),
+  const enCurso = summary.filter((item) => EN_CURSO.has(item.codigo));
+  const cerradas = [
+    ...summary.filter((item) => !EN_CURSO.has(item.codigo)),
+    ...(otras ? [{ codigo: "otras", label: "Otras", className: "bg-slate-100 text-slate-700", cantidad: otras, detalle: "Convertidas o canceladas" }] : []),
   ];
+  const importeEnCurso = textoImportes(enCurso.flatMap((item) => Object.entries(item.importes)).reduce<Record<string, number>>(
+    (totales, [moneda, monto]) => ({ ...totales, [moneda]: (totales[moneda] ?? 0) + monto }), {},
+  ));
+  const pestañas = [{ codigo: "", label: "Todas" }, ...enCurso, ...cerradas];
   const pestaña = pestañas.find((item) => item.codigo === (parametros.get("estado") ?? "")) ?? pestañas[0];
   const visibles = ofertas.filter((item) => pestaña.codigo === "" || (item.estado.codigo ?? "otras") === pestaña.codigo);
   const elegirPestaña = (codigo: string) => {
@@ -251,39 +256,29 @@ export default function RequerimientosListPage() {
           <h1 className="text-2xl font-bold text-foreground">Ofertas comerciales</h1>
           <p className="mt-1 text-sm text-muted-foreground">Haz clic en una oferta para abrirla.</p>
         </div>
-        <button
-          type="button"
-          onClick={() => navigate("/requerimientos/")}
-          className="inline-flex items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-        >
-          <Plus className="h-4 w-4" />
-          Nueva oferta
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            aria-pressed={pestaña.codigo === ""}
+            onClick={() => elegirPestaña("")}
+            className={`inline-flex items-center gap-2 rounded-md border px-4 py-2.5 text-sm font-medium transition-colors ${pestaña.codigo === "" ? "border-primary bg-primary/5 text-primary" : "border-border bg-card text-foreground hover:bg-secondary"}`}
+          >
+            Todas <span className="font-bold tabular-nums">{cargando ? "–" : ofertas.length}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate("/requerimientos/")}
+            className="inline-flex items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+          >
+            <Plus className="h-4 w-4" />
+            Nueva oferta
+          </button>
+        </div>
       </div>
 
-      <section className="overflow-hidden rounded-xl border border-border bg-card">
-        <div role="group" aria-label="Ver ofertas por estado" className="flex overflow-x-auto border-b border-border px-2">
-          {pestañas.map((item) => {
-            const activa = item.codigo === pestaña.codigo;
-            return (
-              <button
-                key={item.codigo}
-                type="button"
-                aria-pressed={activa}
-                onClick={() => elegirPestaña(item.codigo)}
-                title={item.codigo === "confirmada" ? "Importe de las ofertas con aceptación registrada" : undefined}
-                className={`shrink-0 border-b-2 px-3 py-2.5 text-left xl:flex-1 ${activa ? "border-primary bg-primary/5" : "border-transparent hover:bg-secondary/50"}`}
-              >
-                <span className={`flex items-center gap-2 whitespace-nowrap text-sm font-medium ${activa || item.cantidad ? "text-foreground" : "text-muted-foreground"}`}>
-                  {item.codigo === "cerrada" ? "Sin respuesta" : item.label}
-                  <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${activa ? "bg-primary text-primary-foreground" : "bg-secondary"}`}>{cargando ? "–" : item.cantidad}</span>
-                </span>
-                <span className="mt-0.5 block whitespace-nowrap text-xs text-muted-foreground">{cargando ? "Cargando…" : item.detalle}</span>
-              </button>
-            );
-          })}
-        </div>
+      <ResumenOfertas enCurso={enCurso} importeEnCurso={importeEnCurso} cerradas={cerradas} elegido={pestaña.codigo} cargando={cargando} onElegir={elegirPestaña} />
 
+      <section className="overflow-hidden rounded-xl border border-border bg-card">
         {datosIncompletos && !cargando && (
           <p role="alert" className="border-b border-border bg-destructive/10 px-5 py-3 text-sm text-destructive">
             No se pudieron cargar {datosIncompletos}. Los datos de esta lista están incompletos; actualiza la página.
@@ -445,6 +440,13 @@ const ESTADOS_OFERTA: { codigo: CodigoEstadoOferta; label: string; className: st
   { codigo: "rechazada", label: "Rechazada", className: "bg-rose-100 text-rose-800" },
   { codigo: "cerrada", label: "Cerrada sin respuesta", className: "bg-slate-100 text-slate-700" },
 ];
+
+/** Las que todavía necesitan trabajo; las demás ya terminaron. */
+const EN_CURSO = new Set<CodigoEstadoOferta>(["recibida", "negociacion", "esperando"]);
+
+const textoImportes = (importes: Record<string, number>) => Object.entries(importes)
+  .map(([moneda, total]) => `${moneda === "BOB" ? "Bs" : moneda} ${total.toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)
+  .join(" · ") || "Sin importe";
 
 function obtenerEstadoOferta(
   solicitud: SolicitudComercial,
