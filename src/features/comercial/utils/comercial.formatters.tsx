@@ -1,6 +1,7 @@
 import {
   CalendarClock,
   FileText,
+  MessageSquareWarning,
   Mail,
   MapPin,
   MessageCircle,
@@ -244,13 +245,16 @@ export function getPedidoEstadoLabel(
 ): string {
   switch (estado) {
     case "borrador":
-      return "Borrador";
+      return "Por confirmar";
 
     case "confirmado":
-      return "Confirmado";
+      return "En revisión de OT";
+
+    case "pendiente_homologacion":
+      return "Pendiente de homologación";
 
     case "habilitado_produccion":
-      return "Habilitado para Producción";
+      return "Oficial";
 
     case "en_produccion":
       return "En producción";
@@ -344,5 +348,6 @@ export const CATEGORIAS: Record<EventoLineaTiempo["categoria"], { nombre: string
   actividad: { nombre: "Actividades", icono: CalendarClock, color: "bg-primary/15 text-primary" },
   oferta: { nombre: "Ofertas", icono: FileText, color: "bg-sky-500/15 text-sky-600" },
   pedido: { nombre: "Pedidos", icono: ShoppingCart, color: "bg-emerald-500/15 text-emerald-600" },
+  reclamo: { nombre: "Reclamos", icono: MessageSquareWarning, color: "bg-destructive/10 text-destructive" },
   ficha: { nombre: "Datos del cliente", icono: UserRound, color: "bg-amber-500/15 text-amber-600" },
 };

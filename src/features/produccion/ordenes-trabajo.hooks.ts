@@ -1,5 +1,5 @@
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import {
   ordenesTrabajoApi,
   type ActualizarParametrosOTRequest,
@@ -17,6 +17,13 @@ export const ordenesTrabajoQueryKeys = {
   historialParametrosOT: (ordenId: number) =>
     [...ordenesTrabajoQueryKeys.all, "historial-parametros", ordenId] as const,
 };
+
+/** Aprobar o rechazar una OT cambia el estado de su pedido y lo que ve Producción. */
+function refrescarOrdenes(queryClient: QueryClient) {
+  for (const queryKey of [ordenesTrabajoQueryKeys.all, ["comercial", "pedidos"], ["produccion"]]) {
+    queryClient.invalidateQueries({ queryKey });
+  }
+}
 
 export function usePedidosHabilitadosParaOT() {
   return useQuery({
@@ -121,10 +128,18 @@ export function useRevisarOTComercialmente() {
     }) =>
       ordenesTrabajoApi.revisarComercialmente(ordenId, decision, observaciones),
 
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ordenesTrabajoQueryKeys.all });
-      queryClient.invalidateQueries({ queryKey: ["comercial", "pedidos"] });
-    },
+    onSuccess: () => refrescarOrdenes(queryClient),
+  });
+}
+
+/** El Jefe de Producción devuelve a la ejecutiva, sin cambiarla, una OT rechazada. */
+export function useReenviarOT() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ ordenId, motivo }: { ordenId: number; motivo: string }) =>
+      ordenesTrabajoApi.reenviarARevision(ordenId, motivo),
+    onSuccess: () => refrescarOrdenes(queryClient),
   });
 }
 

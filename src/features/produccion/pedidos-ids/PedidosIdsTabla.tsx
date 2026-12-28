@@ -142,7 +142,7 @@ export function PedidosIdsTabla(props: PedidosIdsTablaProps) {
                   <td className="num divider">{fmt(pedido.importe_bs)}</td>
                   <td>
                     <div className="pid-actions">
-                      <button type="button" className="pid-btn mini" onClick={() => onAgregarId(pedido)}>+ ID</button>
+                      {pedido.productos.some(p => Number(p.cantidad_ids_pendientes) > 0) && <button type="button" className="pid-btn mini" onClick={() => onAgregarId(pedido)}>+ ID</button>}
                       <button type="button" className="pid-btn mini" onClick={() => onPdf(pedido)}>PDF</button>
                     </div>
                   </td>

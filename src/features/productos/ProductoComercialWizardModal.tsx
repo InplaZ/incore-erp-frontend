@@ -12,7 +12,7 @@ import { api } from "@/api/api.config";
 import { useMaterialesCotizador } from "@/features/cotizador/cotizador.hooks";
 import type { MaterialCotizador } from "@/features/cotizador/cotizador.types";
 import ColorProductoField from "./ColorProductoField";
-import { CampoArchivo, VistaArchivo } from "./VistaArchivo";
+import { CampoArchivos, VistaArchivos } from "./VistaArchivo";
 import { CAPAS, TROQUELES, nombreMaterial, resolverMaterialCotizador } from "./productos.model";
 import MaterialCotizadorModal from "@/features/cotizador/components/MaterialCotizadorModal";
 import "./productos-oscuro.css";
@@ -61,7 +61,7 @@ type Wizard = {
   printArtNameFaceA: string;
   printArtNameFaceB: string;
   designReference: string;
-  referenceFile: File | null;
+  referenceFiles: File[];
   printColors: string;
   colorsFaceA: string;
   colorsFaceB: string;
@@ -110,7 +110,7 @@ const initialForm: Wizard = {
   printArtNameFaceA: "",
   printArtNameFaceB: "",
   designReference: "",
-  referenceFile: null,
+  referenceFiles: [],
   colorsFaceA: "",
   colorsFaceB: "",
   printColors: "",
@@ -627,8 +627,8 @@ type ProductoComercialWizardModalProps = {
     datos: ProductoComercialCreate,
     datosCantidad: DatosCantidadProducto,
     resultadoViabilidad: EvaluarViabilidadResponse | null,
-    /** Logo o diseño de referencia: se sube al guardar la oferta. */
-    archivoDiseno: File | null
+    /** Logos o diseños de referencia: se suben al guardar la oferta. */
+    disenos: File[]
   ) => void;
 
   modo?: ProductoComercialWizardMode;
@@ -1263,6 +1263,7 @@ export default function ProductoComercialWizardModal({
   const categoryOptions = base && !activeCategories.some(c => c.id === base.categoria)
     ? [...activeCategories, ...categories.filter(c => c.id === base.categoria)]
     : activeCategories;
+  const carasImpresas = form.printFace === "dos_caras" ? (["A", "B"] as const) : (["A"] as const);
   const field = (label: string, key: keyof Wizard, props: { type?: string; required?: boolean; placeholder?: string; options?: string[] } = {}) => (
     <label className="block"><span className={labelClass}>{label}{props.required && <b className="text-red-500"> *</b>}</span>
       {props.options ? <select className={inputClass} value={String(form[key])} required={props.required} onChange={e => set(key, e.target.value as never)}><option value="">Seleccionar</option>{props.options.map(v => <option key={v} value={v}>{v}</option>)}</select> :
@@ -1482,7 +1483,7 @@ export default function ProductoComercialWizardModal({
         // resultado anterior ni considerar viable una evaluación pendiente.
         const resultadoActual =
           !checking && evaluatedKey === payloadKey ? feasibility : null;
-        onSolicitudCreada(request, datosCantidad, resultadoActual, form.impression ? form.referenceFile : null);
+        onSolicitudCreada(request, datosCantidad, resultadoActual, form.impression ? form.referenceFiles : []);
 
         onClose();
         return;
@@ -2299,198 +2300,88 @@ export default function ProductoComercialWizardModal({
     </div >;
 
     if (step === 2) return (
-      <div className="space-y-5">
+      <div className="space-y-4">
         {sectionTitle(
           "Impresión",
           "Define los datos de impresión guardados en la versión técnica"
         )}
 
-        {toggle(
-          "Producto con impresión",
-          form.impression,
-          (value) => {
-            setForm((current) => ({
-              ...current,
-              impression: value,
-              printFace: value ? current.printFace : "una_cara",
-              colorsFaceA: value ? current.colorsFaceA : "",
-              colorsFaceB: "",
-            }));
-          }
-        )}
+        <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
+          {toggle(
+            "Producto con impresión",
+            form.impression,
+            (value) => {
+              setForm((current) => ({
+                ...current,
+                impression: value,
+                printFace: value ? current.printFace : "una_cara",
+                colorsFaceA: value ? current.colorsFaceA : "",
+                colorsFaceB: "",
+              }));
+            }
+          )}
+          {form.impression && (
+            <div role="radiogroup" aria-label="Número de caras" className="flex gap-5">
+              {[["una_cara", "Una cara"], ["dos_caras", "Dos caras"]].map(([value, label]) => (
+                <label key={value} className="flex items-center gap-2 text-sm text-slate-700">
+                  <input
+                    type="radio"
+                    name="printFace"
+                    value={value}
+                    checked={form.printFace === value}
+                    onChange={() => setForm((current) => ({
+                      ...current,
+                      printFace: value,
+                      colorsFaceB: value === "una_cara" ? "" : current.colorsFaceB,
+                    }))}
+                    className="h-4 w-4 accent-blue-600"
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
 
         {form.impression && (
-          <div className="space-y-4">
-            <div>
-              <label className={labelClass}>
-                Número de caras
-              </label>
-
-              <div className="flex flex-wrap gap-5">
-                {[
-                  ["una_cara", "Una cara"],
-                  ["dos_caras", "Dos caras"],
-                ].map(([value, label]) => (
-                  <label
-                    key={value}
-                    className="flex items-center gap-2 text-sm text-slate-700"
-                  >
-                    <input
-                      type="radio"
-                      name="printFace"
-                      value={value}
-                      checked={form.printFace === value}
-                      onChange={() =>
-                        setForm((current) => ({
-                          ...current,
-                          printFace: value,
-                          colorsFaceB:
-                            value === "una_cara"
-                              ? ""
-                              : current.colorsFaceB,
-                        }))
-                      }
-                      className="h-4 w-4 accent-blue-600"
-                    />
-                    {label}
-                  </label>
-                ))}
-              </div>
-            </div>
-
-            <div
-              className={`grid gap-4 ${form.printFace === "dos_caras"
-                ? "sm:grid-cols-2"
-                : "sm:grid-cols-1"
-                }`}
-            >
-              {field("Colores cara A", "colorsFaceA", {
-                type: "number",
-                required: true,
-                placeholder: "Cantidad de colores",
-              })}
-
-              {form.printFace === "dos_caras" &&
-                field("Colores cara B", "colorsFaceB", {
-                  type: "number",
-                  required: true,
-                  placeholder: "Cantidad de colores",
-                })}
-            </div>
-            {/* Datos técnicos de impresión por cara */}
-            <div
-              className={`grid gap-4 ${form.printFace === "dos_caras"
-                ? "sm:grid-cols-2"
-                : "sm:grid-cols-1"
-                }`}
-            >
-              <div className="space-y-4 rounded-xl border border-slate-200 p-4">
-                <h4 className="text-sm font-semibold text-slate-800">
-                  Cara A
-                </h4>
-
-                <label className="block">
-                  <span className={labelClass}>N.º de rodillo cara A</span>
-                  <input
-                    className={inputClass}
-                    value={form.printRollerFaceA}
-                    onChange={e => set("printRollerFaceA", e.target.value)}
-                    placeholder="Número o código del rodillo"
-                  />
-                </label>
-
-                <label className="block">
-                  <span className={labelClass}>Tipo de impresión cara A</span>
-                  <select
-                    className={inputClass}
-                    value={form.printTypeFaceA}
-                    onChange={e => set("printTypeFaceA", e.target.value)}
-                  >
-                    <option value="">Selecciona...</option>
-                    <option value="corrida">Corrida</option>
-                    <option value="dimensionada">Dimensionada</option>
-                  </select>
-                </label>
-
-                <label className="block">
-                  <span className={labelClass}>Denominación arte cara A</span>
-                  <input
-                    className={inputClass}
-                    value={form.printArtNameFaceA}
-                    onChange={e => set("printArtNameFaceA", e.target.value)}
-                    placeholder="Nombre del arte"
-                  />
-                </label>
-              </div>
-
-              {form.printFace === "dos_caras" && (
-                <div className="space-y-4 rounded-xl border border-slate-200 p-4">
-                  <h4 className="text-sm font-semibold text-slate-800">
-                    Cara B
-                  </h4>
-
+          <>
+            {carasImpresas.map((cara) => (
+              <fieldset key={cara} className="rounded-xl border border-slate-200 px-4 pb-4 pt-2">
+                <legend className="px-1.5 text-sm font-semibold text-slate-800">Cara {cara}</legend>
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[7rem_1fr_1fr_1.4fr]">
+                  {field("Colores", `colorsFace${cara}`, { type: "number", required: true, placeholder: "Cantidad" })}
+                  {field("N.º de rodillo", `printRollerFace${cara}`, { placeholder: "Número o código" })}
                   <label className="block">
-                    <span className={labelClass}>N.º de rodillo cara B</span>
-                    <input
-                      className={inputClass}
-                      value={form.printRollerFaceB}
-                      onChange={e => set("printRollerFaceB", e.target.value)}
-                      placeholder="Número o código del rodillo"
-                    />
-                  </label>
-
-                  <label className="block">
-                    <span className={labelClass}>Tipo de impresión cara B</span>
-                    <select
-                      className={inputClass}
-                      value={form.printTypeFaceB}
-                      onChange={e => set("printTypeFaceB", e.target.value)}
-                    >
+                    <span className={labelClass}>Tipo de impresión</span>
+                    <select className={inputClass} value={form[`printTypeFace${cara}`]} onChange={e => set(`printTypeFace${cara}`, e.target.value)}>
                       <option value="">Selecciona...</option>
                       <option value="corrida">Corrida</option>
                       <option value="dimensionada">Dimensionada</option>
                     </select>
                   </label>
-
-                  <label className="block">
-                    <span className={labelClass}>Denominación arte cara B</span>
-                    <input
-                      className={inputClass}
-                      value={form.printArtNameFaceB}
-                      onChange={e => set("printArtNameFaceB", e.target.value)}
-                      placeholder="Nombre del arte"
-                    />
-                  </label>
+                  {field("Denominación del arte", `printArtNameFace${cara}`, { placeholder: "Nombre del arte" })}
                 </div>
-              )}
-            </div>
+              </fieldset>
+            ))}
 
-            {/* Referencia del diseño */}
-            <div className="space-y-3 border-t border-slate-200 pt-4">
+            <div className={`grid gap-4 ${modo === "solicitud_comercial" ? "md:grid-cols-2" : ""}`}>
               {modo === "solicitud_comercial" && (
-                <CampoArchivo etiqueta="Logo o diseño de referencia" archivo={form.referenceFile} onCambio={(archivo) => set("referenceFile", archivo)} />
+                <CampoArchivos etiqueta="Logos o diseños de referencia" archivos={form.referenceFiles} onCambio={(archivos) => set("referenceFiles", archivos)} />
               )}
-
-              <label className="block">
-                <span className={labelClass}>
-                  Referencia / comentarios de diseño
-                </span>
+              <label className="flex flex-col">
+                <span className={labelClass}>Comentarios de diseño</span>
                 <textarea
-                  className={inputClass}
-                  rows={3}
+                  className={`${inputClass} min-h-[6.5rem] flex-1`}
                   value={form.designReference}
                   onChange={e => set("designReference", e.target.value)}
                   placeholder="Indicaciones adicionales del diseño..."
                 />
               </label>
-
-              <p className="rounded-lg border border-blue-100 bg-blue-50 p-3 text-xs text-slate-600">
-                En homologación será obligatorio el arte definitivo con medidas
-                proporcionadas por el proveedor de clichés.
-              </p>
             </div>
-
-          </div>
+            <p className="text-xs text-slate-500">
+              En homologación será obligatorio el arte definitivo, con las medidas del proveedor de clichés.
+            </p>
+          </>
         )}
         {/* Arte y diseño integrado */}
       </div>
@@ -2605,7 +2496,7 @@ export default function ProductoComercialWizardModal({
             </div>
           ))}
         </dl>
-        {modo === "solicitud_comercial" && form.impression && form.referenceFile && <div className="mt-3"><VistaArchivo archivo={form.referenceFile} /></div>}
+        {modo === "solicitud_comercial" && form.impression && form.referenceFiles.length > 0 && <div className="mt-3"><VistaArchivos archivos={form.referenceFiles} /></div>}
       </div>
     </div>
   };
@@ -2670,7 +2561,8 @@ export default function ProductoComercialWizardModal({
             setStep(i);
           }}
           className={`shrink-0 rounded-full border px-3 py-2 text-[11px] font-bold ${i === step ? "border-blue-600 bg-blue-50 text-blue-700" : i < step ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-slate-200 bg-slate-100 text-slate-500"}`}>{i < step && <Check className="mr-1 inline h-3 w-3" />}{i + 1}. {name}</button>)}</nav>
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_285px]"><div className="min-h-[330px] rounded-xl border border-slate-200 bg-white p-4 sm:p-5">{stepBody()}</div><aside className="rounded-xl border border-slate-200 bg-slate-50 p-3"><ViabilidadPreviaPanel resultado={evaluatedKey === payloadKey ? feasibility : null} cargando={checking || (isReadyForFeasibility && evaluatedKey !== payloadKey)} error={evaluatedKey === payloadKey ? feasibilityError : null} /></aside></div>
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_285px]"><div className="min-h-[330px] rounded-xl border border-slate-200 bg-white p-4 sm:p-5">{stepBody()}</div>{/* En pantalla ancha acompaña al formulario y se desplaza aparte: no lo alarga. */}
+        <aside className="relative"><div className="lg:absolute lg:inset-0 lg:overflow-y-auto"><ViabilidadPreviaPanel resultado={evaluatedKey === payloadKey ? feasibility : null} cargando={checking || (isReadyForFeasibility && evaluatedKey !== payloadKey)} error={evaluatedKey === payloadKey ? feasibilityError : null} /></div></aside></div>
       </div>
       <footer className="flex flex-col-reverse gap-2 border-t border-slate-200 px-4 py-3 sm:flex-row sm:justify-end">
         <button type="button" onClick={onClose} disabled={create.isPending || update.isPending} className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700">Cancelar</button>

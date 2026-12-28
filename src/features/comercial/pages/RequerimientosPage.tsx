@@ -94,7 +94,8 @@ type CotizacionLineaBorrador = NonNullable<FormalizarCotizacionWizardPayload["de
   key: string;
   nombre: string;
   codigo: string;
-  archivo_color_impresion?: File | null;
+  /** Logos o diseños de referencia: se suben después de guardar la oferta. */
+  disenos?: File[];
   persistida?: boolean;
   backendDetailId?: number;
   // Resultado de la preevaluación local. Solo se usa para controlar acciones
@@ -1023,7 +1024,7 @@ export default function RequerimientosPage() {
           colores_cara_a: productoSeleccionado!.colores_cara_a ?? null,
           colores_cara_b: productoSeleccionado!.colores_cara_b ?? null,
         },
-        archivo_color_impresion: esProductoNuevo && impresion ? archivoColorImpresion : null,
+        disenos: esProductoNuevo && impresion && archivoColorImpresion ? [archivoColorImpresion] : [],
         especificacion_bolsa: especificacionBolsa,
         especificacion_bobina: especificacionBobina,
         cantidad: data.cantidad,
@@ -1161,7 +1162,7 @@ export default function RequerimientosPage() {
             key: _key,
             nombre: _nombre,
             codigo: _codigo,
-            archivo_color_impresion: _archivo,
+            disenos: _disenos,
             persistida: _persistida,
             cotizador_margen_id: _margen,
             cotizador_mano_obra_kg: _manoObra,
@@ -1192,15 +1193,9 @@ export default function RequerimientosPage() {
       const resultado = await formalizarCotizacion.mutateAsync(envio ? { data: payload, evidencia } : payload);
       let archivoPendiente = false;
       for (const [index, linea] of lineasPendientes.entries()) {
-        const archivo = linea.archivo_color_impresion;
         const versionId = resultado.detalles[index]?.especificacion_version;
-        if (archivo && versionId) {
-          try {
-            await especificacionesProductoApi.subirArchivoColorImpresion(archivo, { versionId });
-          } catch {
-            archivoPendiente = true;
-          }
-        }
+        if (!versionId) continue;
+        if ((await especificacionesProductoApi.subirDisenos(linea.disenos ?? [], versionId)).length > 0) archivoPendiente = true;
       }
       setVersionActivaId(resultado.cotizacion_version);
       setOfertaPersistida({ numero: resultado.numero || numeroOfertaDesdeSolicitud(resultado.solicitud_comercial), version: resultado.version, estado: resultado.estado, cotizacion: resultado.cotizacion });
@@ -1223,7 +1218,7 @@ export default function RequerimientosPage() {
       const recordatorioRegistrado = envio?.recordatorio && resultado.envio?.fecha_recordatorio
         ? ` Recordatorio: ${new Date(resultado.envio.fecha_recordatorio).toLocaleString("es-BO", { dateStyle: "medium", timeStyle: "short" })}.`
         : "";
-      mostrarToast(archivoPendiente ? "Oferta guardada; falta el diseño" : resultado.pendiente_aprobacion_tecnica ? (envio ? "Envío bloqueado por revisión técnica" : "Borrador guardado") : envio ? "Envío comercial registrado" : "Borrador guardado", archivoPendiente ? `Cotización ${resultado.numero} guardada, pero no se pudo adjuntar el archivo de diseño de uno o más productos. Vuelve a cargarlo.` : resultado.pendiente_aprobacion_tecnica ? `Cotización ${resultado.numero} V${resultado.version} quedó como borrador. Pendientes: ${(resultado.productos_pendientes_tecnicos ?? []).join(", ") || "productos nuevos"}.` : envio ? `Cotización ${resultado.numero} V${resultado.version} registrada con estado ${resultado.estado}.${recordatorioRegistrado}` : `Cotización ${resultado.numero} V${resultado.version} quedó en estado ${resultado.estado}.`);
+      mostrarToast(archivoPendiente ? "Oferta guardada; falta el diseño" : resultado.pendiente_aprobacion_tecnica ? (envio ? "Envío bloqueado por revisión técnica" : "Borrador guardado") : envio ? "Envío comercial registrado" : "Borrador guardado", archivoPendiente ? `Cotización ${resultado.numero} guardada, pero no se pudo adjuntar uno o más archivos de diseño. Vuelve a cargarlo.` : resultado.pendiente_aprobacion_tecnica ? `Cotización ${resultado.numero} V${resultado.version} quedó como borrador. Pendientes: ${(resultado.productos_pendientes_tecnicos ?? []).join(", ") || "productos nuevos"}.` : envio ? `Cotización ${resultado.numero} V${resultado.version} registrada con estado ${resultado.estado}.${recordatorioRegistrado}` : `Cotización ${resultado.numero} V${resultado.version} quedó en estado ${resultado.estado}.`);
       if (resultado.solicitud_comercial && resultado.cotizacion_version) {
         navigate(`/requerimientos/${resultado.solicitud_comercial}?version=${resultado.cotizacion_version}`, {
           state: { clienteAsignado: resultado.cliente_asignado === true },
@@ -2224,7 +2219,7 @@ export default function RequerimientosPage() {
         tipoInicial={product === "roll" ? "bobina" : "bolsa"}
         plantilla={productoBase}
         onClose={() => setMostrarNuevoProducto(false)}
-        onSolicitudCreada={(request, datosCantidad, evaluacionViabilidad, archivoDiseno) => {
+        onSolicitudCreada={(request, datosCantidad, evaluacionViabilidad, disenos) => {
           const solicitado = lineaProductoSolicitado(request, datosCantidad);
 
           if (!solicitado) {
@@ -2241,7 +2236,7 @@ export default function RequerimientosPage() {
 
             // Todavía no existe una versión oficial.
             producto_version_id: undefined,
-            archivo_color_impresion: archivoDiseno,
+            disenos,
             precio_lista: "",
             descuento_porcentaje: "0",
             costo_estimado: null,

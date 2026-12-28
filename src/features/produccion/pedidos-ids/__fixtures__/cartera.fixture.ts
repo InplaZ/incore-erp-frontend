@@ -142,7 +142,7 @@ export const carteraFixture: PedidoIdsPedido[] = [
   ]),
   pedido(4, "PED-2026-0004", "Empaques del Sur", "2027-01-10", 20, { en_plazo: true }, [
     producto(41, "Bolsa natural con fuelle", 2250, []),
-  ], { estado_pedido: "confirmado", cantidad_ids: 0 }),
+  ], { estado_pedido: "habilitado_produccion", cantidad_ids: 0 }),
   pedido(5, "PED-2026-0005", "Mercado Industrial", "2026-12-15", -6, { finalizado: true }, [
     producto(51, "Bolsa negra industrial", 240, [id("ID-099", 240, [240, 240, 240])]),
   ], { estado_pedido: "finalizado", kg_terminado: "240", kg_pendiente: "0" }),

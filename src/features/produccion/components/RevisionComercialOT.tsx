@@ -5,7 +5,7 @@ import type {
   PedidoDetalleVista,
 } from "@/features/comercial/comercial.types";
 import CambiosProduccion from "./CambiosProduccion";
-import { useParametrosOT, useRevisarOTComercialmente } from "../ordenes-trabajo.hooks";
+import { useParametrosOT, useReenviarOT, useRevisarOTComercialmente } from "../ordenes-trabajo.hooks";
 
 const TIPOS = {
   homologado: "Producto homologado: solo requiere la aprobación de la ejecutiva",
@@ -14,9 +14,9 @@ const TIPOS = {
 };
 
 const ESTADOS = {
-  pendiente: { label: "Pendiente de Comercial", className: "bg-amber-100 text-amber-800" },
-  aceptada: { label: "Aceptada por Comercial", className: "bg-emerald-100 text-emerald-800" },
-  rechazada: { label: "Rechazada por Comercial", className: "bg-red-100 text-red-800" },
+  pendiente: { label: "Por aprobar", className: "bg-amber-100 text-amber-800" },
+  aceptada: { label: "Aprobada por la ejecutiva", className: "bg-emerald-100 text-emerald-800" },
+  rechazada: { label: "Rechazada por la ejecutiva", className: "bg-red-100 text-red-800" },
 };
 
 const OCULTOS = new Set(["id", "orden_produccion", "created_at", "updated_at"]);
@@ -127,23 +127,24 @@ function OrdenRevision({
   onEditar?: (ordenId: number) => void;
 }) {
   const revisar = useRevisarOTComercialmente();
-  const [accion, setAccion] = useState<"aceptar" | "rechazar" | null>(null);
+  const reenviar = useReenviarOT();
+  const [accion, setAccion] = useState<"aceptar" | "rechazar" | "reenviar" | null>(null);
   const [motivo, setMotivo] = useState("");
   const [verDatos, setVerDatos] = useState(destacada);
   const estado = ESTADOS[orden.estado];
 
   const confirmar = () => {
     if (!accion) return;
-    revisar.mutate(
-      { ordenId: orden.id, decision: accion, observaciones: motivo.trim() },
-      {
-        onSuccess: () => {
-          setAccion(null);
-          setMotivo("");
-        },
+    const opciones = {
+      onSuccess: () => {
+        setAccion(null);
+        setMotivo("");
       },
-    );
+    };
+    if (accion === "reenviar") reenviar.mutate({ ordenId: orden.id, motivo: motivo.trim() }, opciones);
+    else revisar.mutate({ ordenId: orden.id, decision: accion, observaciones: motivo.trim() }, opciones);
   };
+  const envio = accion === "reenviar" ? reenviar : revisar;
 
   return (
     <div
@@ -173,13 +174,18 @@ function OrdenRevision({
               {orden.estado === "aceptada" ? "Corregir error" : "Editar parámetros"}
             </Button>
           )}
+          {onEditar && orden.estado === "rechazada" && !accion && (
+            <Button size="sm" variant="outline" onClick={() => setAccion("reenviar")}>
+              Reenviar sin cambios
+            </Button>
+          )}
           {canReview && orden.estado === "pendiente" && !accion && (
             <>
               <Button size="sm" variant="outline" onClick={() => setAccion("rechazar")}>
                 Rechazar
               </Button>
               <Button size="sm" onClick={() => setAccion("aceptar")}>
-                Aceptar
+                Aprobar
               </Button>
             </>
           )}
@@ -192,7 +198,7 @@ function OrdenRevision({
 
       {orden.observaciones && (
         <p className="mt-2 text-xs text-muted-foreground">
-          {orden.estado === "pendiente" ? "Motivo del rechazo anterior" : "Observaciones"}: {orden.observaciones}
+          {{ pendiente: "Motivo del rechazo anterior", rechazada: "Motivo del rechazo", aceptada: "Observaciones" }[orden.estado]}: {orden.observaciones}
         </p>
       )}
       {orden.estado === "pendiente" && orden.motivo_reenvio && (
@@ -205,11 +211,11 @@ function OrdenRevision({
         <div className="mt-3 space-y-2">
           {accion === "aceptar" ? (
             <p className="text-sm">
-              ¿Aceptar la orden {orden.numero}? Quedará cerrada y lista para producción. Si Producción corrige un error, volverás a revisarla.
+              ¿Aprobar la orden {orden.numero}? Quedará cerrada. Si Producción corrige un error, volverás a revisarla.
             </p>
           ) : (
             <label className="block text-xs font-medium text-muted-foreground">
-              Motivo del rechazo *
+              {accion === "rechazar" ? "Motivo del rechazo *" : "¿Por qué no hace falta corregirla? *"}
               <textarea
                 value={motivo}
                 onChange={(event) => setMotivo(event.target.value)}
@@ -218,10 +224,10 @@ function OrdenRevision({
               />
             </label>
           )}
-          {revisar.isError && (
+          {envio.isError && (
             <p role="alert" className="text-sm text-destructive">
-              {revisar.error instanceof Error
-                ? revisar.error.message
+              {envio.error instanceof Error
+                ? envio.error.message
                 : "No se pudo registrar la revisión."}
             </p>
           )}
@@ -229,10 +235,10 @@ function OrdenRevision({
             <Button
               size="sm"
               variant="outline"
-              disabled={revisar.isPending}
+              disabled={envio.isPending}
               onClick={() => {
                 setAccion(null);
-                revisar.reset();
+                envio.reset();
               }}
             >
               Cancelar
@@ -240,11 +246,11 @@ function OrdenRevision({
             <Button
               size="sm"
               variant={accion === "rechazar" ? "destructive" : "primary"}
-              loading={revisar.isPending}
-              disabled={accion === "rechazar" && !motivo.trim()}
+              loading={envio.isPending}
+              disabled={accion !== "aceptar" && !motivo.trim()}
               onClick={confirmar}
             >
-              {accion === "aceptar" ? "Confirmar aceptación" : "Confirmar rechazo"}
+              {{ aceptar: "Confirmar aprobación", rechazar: "Confirmar rechazo", reenviar: "Reenviar a la ejecutiva" }[accion]}
             </Button>
           </div>
         </div>

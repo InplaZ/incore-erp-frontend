@@ -1,27 +1,33 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { BadgeCheck, ChevronLeft, ChevronRight, CircleDollarSign, Eye, LoaderCircle, PackageCheck, RotateCcw, Search, Wallet, type LucideIcon } from "lucide-react";
 
 import { Card } from "@/components/ui";
 import type { ApiQueryParams } from "@/api/api.types";
 import { useConfirmarPedido, usePedidoConDetalles, usePedidos, useResumenPedidos } from "../comercial.hooks";
-import type { EstadoPedido, Pedido, PedidoConDetalles, PedidoResumen, SnapshotValor } from "../comercial.types";
+import type { EstadoPedido, OrdenesPedido, Pedido, PedidoConDetalles, PedidoResumen, SnapshotValor } from "../comercial.types";
+import { getPedidoEstadoLabel } from "../utils/comercial.formatters";
+import { pendientesPedido, plazoEntrega } from "../utils/pedidos.model";
+import RevisionComercialOT from "@/features/produccion/components/RevisionComercialOT";
+import RegistrarReclamoBoton from "@/features/reclamos/components/RegistrarReclamoBoton";
 import { useAuthStore } from "@/app/store/auth.store";
 
 const PAGE_SIZE = 10;
-const EMPTY_FILTERS = { search: "", estado: "comercial", desde: "", hasta: "" };
+const EMPTY_FILTERS = { search: "", estado: "activos", desde: "", hasta: "" };
 type PedidoFilters = typeof EMPTY_FILTERS;
-type EstadoFiltro = "comercial" | "confirmados" | EstadoPedido;
+type EstadoFiltro = "" | "activos" | "confirmados" | EstadoPedido;
 
 const ESTADOS_PEDIDO: Array<[EstadoFiltro, string]> = [
-  ["comercial", "Borrador y confirmados"],
-  ["borrador", "Borrador"],
-  ["confirmado", "Confirmado"],
-  ["habilitado_produccion", "Habilitado para Producción"],
+  ["activos", "Sin finalizar"],
+  ["", "Todos los estados"],
+  ["borrador", getPedidoEstadoLabel("borrador")],
+  ["confirmado", getPedidoEstadoLabel("confirmado")],
+  ["pendiente_homologacion", getPedidoEstadoLabel("pendiente_homologacion")],
+  ["habilitado_produccion", getPedidoEstadoLabel("habilitado_produccion")],
+  ["en_produccion", getPedidoEstadoLabel("en_produccion")],
+  ["finalizado", getPedidoEstadoLabel("finalizado")],
+  ["cancelado", getPedidoEstadoLabel("cancelado")],
   ["confirmados", "Confirmados y posteriores"],
-  ["en_produccion", "En producción"],
-  ["finalizado", "Finalizado"],
-  ["cancelado", "Cancelado"],
 ];
 
 function money(value: string | number | undefined, currency: "BOB" | "USD") {
@@ -42,18 +48,6 @@ function displayMoneyByCurrency(summary?: PedidoResumen, key: "valor_comprometid
   return currencies.map(currency => <span key={currency} className="block">{money(summary?.por_moneda?.[currency]?.[key], currency)}</span>);
 }
 
-function statusLabel(status: EstadoPedido) {
-  return ({
-    borrador: "Borrador",
-    confirmado: "Confirmado",
-    habilitado_produccion: "Habilitado para Producción",
-    en_produccion: "En producción",
-    finalizado: "Finalizado",
-    cancelado: "Cancelado",
-
-  } satisfies Record<EstadoPedido, string>)[status];
-}
-
 export default function PedidoPage() {
   const [searchParams] = useSearchParams();
   const requestedPedidoId = Number(searchParams.get("pedido"));
@@ -64,7 +58,6 @@ export default function PedidoPage() {
   const [approvalPedidoId, setApprovalPedidoId] = useState<number | null>(null);
   const [approvalPedido, setApprovalPedido] = useState<Pedido | null>(null);
   const currentUser = useAuthStore(state => state.user);
-  const [filterError, setFilterError] = useState("");
   const [confirmationFeedback, setConfirmationFeedback] = useState<{ kind: "success" | "warning" | "error"; message: string } | null>(null);
   // /usuarios/me/ serializa el codename Django sin el prefijo de aplicación.
   const canApproveCommercially = useAuthStore(state => state.hasPermission("approve_pedido_comercial"));
@@ -74,15 +67,30 @@ export default function PedidoPage() {
     if (requestedPedidoId > 0) setSelectedPedidoId(requestedPedidoId);
   }, [requestedPedidoId]);
 
+  const filterError = filters.desde && filters.hasta && filters.desde > filters.hasta
+    ? "La fecha inicial debe ser anterior o igual a la fecha final."
+    : "";
+  // Busca al hacer una pausa, no en cada letra; con las fechas invertidas conserva lo anterior.
+  useEffect(() => {
+    if (filterError) return;
+    const espera = window.setTimeout(() => {
+      if (JSON.stringify(filters) === JSON.stringify(appliedFilters)) return;
+      setAppliedFilters(filters);
+      setPage(1);
+    }, 300);
+    return () => window.clearTimeout(espera);
+  }, [filters, filterError, appliedFilters]);
+  const conFiltros = JSON.stringify(filters) !== JSON.stringify(EMPTY_FILTERS);
+
   const activeParams = useMemo(() => {
     const params: ApiQueryParams = {};
     for (const [key, value] of Object.entries(appliedFilters)) {
-      if (value !== "") params[key] = value;
+      if (value.trim() !== "") params[key] = value.trim();
     }
     return params;
   }, [appliedFilters]);
   const listParams = useMemo(() => ({ ...activeParams, page, page_size: PAGE_SIZE }), [activeParams, page]);
-  const { data, isLoading, isError, error } = usePedidos(listParams);
+  const { data, isLoading, isError, error, isPlaceholderData: buscando } = usePedidos(listParams, { conservar: true });
   const { data: summary, isLoading: isSummaryLoading, isError: isSummaryError } = useResumenPedidos(activeParams);
   const orders = data?.results ?? [];
   const pageCount = Math.max(1, Math.ceil((data?.count ?? 0) / PAGE_SIZE));
@@ -104,14 +112,6 @@ export default function PedidoPage() {
       setApprovalPedido(null);
       const avisoAsignacion = result.cliente_asignado ? " Este cliente quedó asignado a ti." : "";
 
-      if (result.estado === "habilitado_produccion") {
-        setConfirmationFeedback({
-          kind: "success",
-          message: `${pedido.numero} fue confirmado comercialmente y quedó habilitado para producción. El Jefe de Producción podrá revisar cada producto y generar sus órdenes de trabajo individualmente.${avisoAsignacion}`,
-        });
-        return;
-      }
-
       setConfirmationFeedback(
         result.notificacion_jefe_produccion_enviada
           ? {
@@ -129,29 +129,11 @@ export default function PedidoPage() {
     }
   };
 
-  const applyFilters = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (filters.desde && filters.hasta && filters.desde > filters.hasta) {
-      setFilterError("La fecha inicial debe ser anterior o igual a la fecha final.");
-      return;
-    }
-    setFilterError("");
-    setAppliedFilters({ ...filters });
-    setPage(1);
-  };
-
-  const clearFilters = () => {
-    setFilters(EMPTY_FILTERS);
-    setAppliedFilters(EMPTY_FILTERS);
-    setFilterError("");
-    setPage(1);
-  };
-
   return <main className="mx-auto w-full max-w-[1500px] space-y-5 text-foreground">
     <header>
       <p className="text-xs font-medium uppercase tracking-wider text-primary">Comercial</p>
       <h1 className="mt-1 text-2xl font-semibold tracking-tight">Pedidos comerciales</h1>
-      <p className="mt-1 text-sm text-muted-foreground">Ofertas aceptadas, revisiones técnicas y pedidos confirmados comercialmente.</p>
+      <p className="mt-1 text-sm text-muted-foreground">Confirma los pedidos que aceptó el cliente y aprueba sus órdenes de trabajo para que pasen a producción.</p>
     </header>
 
     <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Resumen financiero de pedidos">
@@ -165,40 +147,40 @@ export default function PedidoPage() {
     {confirmationFeedback && <div role={confirmationFeedback.kind === "error" ? "alert" : "status"} className={`fixed right-5 top-5 z-[70] flex max-w-md items-start gap-3 rounded-xl border p-4 text-sm shadow-xl ${confirmationFeedback.kind === "error" ? "border-destructive/30 bg-background text-destructive" : confirmationFeedback.kind === "warning" ? "border-amber-300 bg-amber-50 text-amber-950" : "border-emerald-200 bg-background text-emerald-800"}`}><BadgeCheck className="mt-0.5 h-5 w-5 shrink-0" /><span>{confirmationFeedback.message}</span><button type="button" aria-label="Cerrar notificación" onClick={() => setConfirmationFeedback(null)} className="ml-2 text-muted-foreground hover:text-foreground">×</button></div>}
 
     <Card className="overflow-hidden">
-      <form onSubmit={applyFilters} className="grid gap-3 border-b border-border p-4 sm:grid-cols-2 lg:grid-cols-[minmax(220px,1.5fr)_minmax(190px,1fr)_minmax(145px,1fr)_minmax(145px,1fr)_auto] lg:items-end">
+      <div role="search" aria-label="Filtrar pedidos" className="grid gap-3 border-b border-border p-4 sm:grid-cols-2 xl:grid-cols-[minmax(220px,1.5fr)_minmax(190px,1fr)_minmax(145px,1fr)_minmax(145px,1fr)_auto] xl:items-end">
         <label className="space-y-1 text-xs font-medium text-muted-foreground">
           Buscar pedido o cliente
           <span className="flex h-10 items-center gap-2 rounded-md border border-border bg-background px-3">
             <Search className="h-4 w-4" />
-            <input value={filters.search} onChange={event => setFilters(current => ({ ...current, search: event.target.value }))} placeholder="N.º pedido, nombre o alias" className="w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground" />
+            <input type="search" autoComplete="off" value={filters.search} onChange={event => setFilters(current => ({ ...current, search: event.target.value }))} placeholder="N.º pedido, nombre o alias" className="w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground" />
           </span>
         </label>
         <label className="space-y-1 text-xs font-medium text-muted-foreground">Estado<select value={filters.estado} onChange={event => setFilters(current => ({ ...current, estado: event.target.value }))} className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground">{ESTADOS_PEDIDO.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
         <label className="space-y-1 text-xs font-medium text-muted-foreground">Desde · fecha de pedido<input type="date" value={filters.desde} onChange={event => setFilters(current => ({ ...current, desde: event.target.value }))} className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground" /></label>
         <label className="space-y-1 text-xs font-medium text-muted-foreground">Hasta · fecha de pedido<input type="date" value={filters.hasta} onChange={event => setFilters(current => ({ ...current, hasta: event.target.value }))} className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground" /></label>
-        <div className="flex gap-2">
-          <button type="submit" className="h-10 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:opacity-90">Aplicar</button>
-          <button type="button" onClick={clearFilters} aria-label="Limpiar filtros" title="Limpiar filtros" className="inline-flex h-10 items-center justify-center rounded-md border border-border px-3 text-muted-foreground hover:bg-muted"><RotateCcw className="h-4 w-4" /></button>
-        </div>
-        {filterError && <p role="alert" className="text-sm text-destructive lg:col-span-5">{filterError}</p>}
-      </form>
+        <button type="button" disabled={!conFiltros} onClick={() => setFilters(EMPTY_FILTERS)} className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-border px-3 text-sm font-medium text-foreground hover:bg-muted disabled:cursor-default disabled:opacity-40"><RotateCcw className="h-4 w-4" />Limpiar</button>
+        {filterError && <p role="alert" className="text-sm text-destructive xl:col-span-5">{filterError}</p>}
+      </div>
 
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[1250px] text-left text-sm">
-          <thead className="bg-muted/50 text-[11px] uppercase tracking-wide text-muted-foreground">
-            <tr>{["N.º pedido", "Cliente / alias", "Oferta / versión", "Fecha del pedido", "Fecha de entrega", "Subtotal", "Anticipo", "Saldo", "Estado comercial", "Revisión técnica", "Productos", "Acciones"].map(label => <th key={label} className="px-3 py-3 font-semibold">{label}</th>)}</tr>
+      <div className={`overflow-x-auto transition-opacity ${buscando ? "opacity-60" : ""}`} aria-busy={buscando}>
+        <table className="w-full text-left text-sm max-[1150px]:block">
+          <thead className="bg-muted/50 text-xs text-muted-foreground max-[1150px]:hidden">
+            <tr>{["Pedido", "Cliente", "Estado y qué falta", "Entrega", "Importe", ""].map((label, index) => <th key={index} className="px-4 py-3 font-medium">{label || <span className="sr-only">Acciones</span>}</th>)}</tr>
           </thead>
-          <tbody className="divide-y divide-border">
-            {isLoading ? <tr><td colSpan={12} className="px-4 py-12 text-center text-muted-foreground">Cargando pedidos…</td></tr>
-              : isError ? <tr><td colSpan={12} role="alert" className="px-4 py-12 text-center text-destructive">No se pudieron cargar los pedidos. {(error as Error)?.message}</td></tr>
-                : orders.length === 0 ? <tr><td colSpan={12} className="px-4 py-12 text-center text-muted-foreground">No hay pedidos comerciales para estos filtros.</td></tr>
+          <tbody className="divide-y divide-border max-[1150px]:block">
+            {isLoading ? <tr><td colSpan={6} className="px-4 py-12 text-center text-muted-foreground">Cargando pedidos…</td></tr>
+              : isError ? <tr><td colSpan={6} role="alert" className="px-4 py-12 text-center text-destructive">No se pudieron cargar los pedidos. {(error as Error)?.message}</td></tr>
+                : orders.length === 0 ? <tr><td colSpan={6} className="px-4 py-12 text-center text-muted-foreground">
+                  No hay pedidos comerciales para estos filtros.
+                  {appliedFilters.search && appliedFilters.estado && <button type="button" onClick={() => setFilters(current => ({ ...current, estado: "" }))} className="mx-auto mt-2 block font-medium text-primary hover:underline">Buscar en todos los estados</button>}
+                </td></tr>
                   : orders.map(order => <PedidoRow key={order.id} pedido={order} canApprove={canApproveCommercially} isConfirming={confirmOrder.isPending} onConfirm={() => { setApprovalPedido(order); setApprovalPedidoId(order.id); }} onDetail={() => setSelectedPedidoId(order.id)} />)}
           </tbody>
         </table>
       </div>
 
       <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3 text-xs text-muted-foreground">
-        <span>{data?.count ?? 0} pedidos · Página {Math.min(page, pageCount)} de {pageCount}</span>
+        <span aria-live="polite">{data?.count ?? 0} {data?.count === 1 ? "pedido" : "pedidos"} · Página {Math.min(page, pageCount)} de {pageCount}</span>
         <div className="flex items-center gap-2">
           <button type="button" disabled={page <= 1 || isLoading} onClick={() => setPage(value => Math.max(1, value - 1))} className="inline-flex h-8 items-center gap-1 rounded-md border border-border px-2.5 disabled:opacity-40"><ChevronLeft className="h-4 w-4" />Anterior</button>
           <button type="button" disabled={page >= pageCount || isLoading} onClick={() => setPage(value => Math.min(pageCount, value + 1))} className="inline-flex h-8 items-center gap-1 rounded-md border border-border px-2.5 disabled:opacity-40">Siguiente<ChevronRight className="h-4 w-4" /></button>
@@ -226,61 +208,77 @@ function SummaryCard({ icon: Icon, title, children, loading }: { icon: LucideIco
 }
 
 function PedidoRow({ pedido, canApprove, isConfirming, onConfirm, onDetail }: { pedido: Pedido; canApprove: boolean; isConfirming: boolean; onConfirm: () => void; onDetail: () => void }) {
-  return <tr className="hover:bg-muted/30">
-    <td className="whitespace-nowrap px-3 py-3 font-semibold text-primary">{pedido.numero}</td>
-    <td className="px-3 py-3"><span className="block font-medium">{pedido.cliente_nombre}</span>{pedido.cliente_alias && <span className="text-xs text-muted-foreground">{pedido.cliente_alias}</span>}</td>
-    <td className="whitespace-nowrap px-3 py-3">{pedido.cotizacion_numero} / V{String(pedido.version_numero).padStart(2, "0")}</td>
-    <td className="whitespace-nowrap px-3 py-3">{formatDate(pedido.fecha_pedido)}</td>
-    <td className="whitespace-nowrap px-3 py-3">{formatDate(pedido.fecha_entrega_comprometida)}</td>
-    <td className="whitespace-nowrap px-3 py-3 font-medium">{money(pedido.subtotal, pedido.moneda)}</td>
-    <td className="whitespace-nowrap px-3 py-3">{money(pedido.anticipo_recibido, pedido.moneda)}</td>
-    <td className="whitespace-nowrap px-3 py-3">{money(Math.max(0, Number(pedido.subtotal) - Number(pedido.anticipo_recibido)), pedido.moneda)}</td>
-    <td className="px-3 py-3"><PedidoStatus status={pedido.estado} /></td>
-    <td className="px-3 py-3"><RevisionStatus status={pedido.estado_revision_tecnica ?? null} /></td>
-    <td className="px-3 py-3 text-center">{pedido.productos_count}</td>
-    <td className="px-3 py-3"><div className="flex flex-wrap gap-2">
-      <button type="button" onClick={onDetail} className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-2 text-xs font-medium hover:bg-muted"><Eye className="h-3.5 w-3.5" />Ver</button>
-      {canApprove && pedido.puede_gestionar && pedido.estado === "borrador" && (
-        <button
-          type="button"
-          onClick={onConfirm}
-          disabled={
-            isConfirming ||
-            !pedido.puede_confirmar_comercialmente
-          }
-          title={
-            !pedido.puede_confirmar_comercialmente
-              ? "Los productos deben estar homologados o contar con aprobación técnica."
-              : "Confirmar comercialmente"
-          }
-          className="inline-flex items-center gap-1.5 rounded-md bg-primary px-2.5 py-2 text-xs font-medium text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {isConfirming && (
-            <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
-          )}
-          Confirmar
-        </button>
-      )}
+  const saldo = Math.max(0, Number(pedido.subtotal) - Number(pedido.anticipo_recibido));
+  const conAnticipo = Number(pedido.anticipo_recibido) > 0;
+  const plazo = plazoEntrega(pedido);
+  const gestiona = canApprove && pedido.puede_gestionar;
+  const revisarOT = gestiona && (pedido.ordenes?.por_aprobar ?? 0) > 0;
+  const celda = "px-4 py-3 align-top max-[1150px]:p-0";
+  const detalle = "mt-0.5 block text-xs text-muted-foreground";
+  return <tr
+    // Toda la fila abre el pedido; los botones hacen lo suyo.
+    onClick={event => { if (!(event.target as HTMLElement).closest("button")) onDetail(); }}
+    className="cursor-pointer hover:bg-muted/30 max-[1150px]:grid max-[1150px]:grid-cols-2 max-[1150px]:sm:grid-cols-3 max-[1150px]:gap-x-4 max-[1150px]:gap-y-3 max-[1150px]:p-4"
+  >
+    <td className={`${celda} whitespace-nowrap`}>
+      <button type="button" onClick={onDetail} className="font-semibold text-primary hover:underline">{pedido.numero}</button>
+      <span className={detalle}>{formatDate(pedido.fecha_pedido)}</span>
+      <span className={detalle}>{pedido.cotizacion_numero} · V{pedido.version_numero}</span>
+    </td>
+    <td className={celda}>
+      <span className="block font-medium text-foreground">{pedido.cliente_nombre}</span>
+      <span className={detalle}>{[pedido.cliente_alias !== pedido.cliente_nombre && pedido.cliente_alias, `${pedido.productos_count} ${pedido.productos_count === 1 ? "producto" : "productos"}`].filter(Boolean).join(" · ")}</span>
+    </td>
+    <td className={celda}>
+      <PedidoStatus status={pedido.estado} />
+      <Pendientes estado={pedido.estado} ordenes={pedido.ordenes} />
+      {pedido.estado === "borrador" && pedido.estado_revision_tecnica && <span className="mt-1 block text-xs text-muted-foreground">Revisión técnica {{ pendiente: "pendiente en Producción", observada: "observada por Producción", aprobada: "aprobada" }[pedido.estado_revision_tecnica]}</span>}
+    </td>
+    <td className={`${celda} whitespace-nowrap`}>
+      {formatDate(pedido.fecha_entrega_comprometida)}
+      {plazo && <span className={`mt-0.5 block text-xs ${plazo.atrasado ? "font-medium text-destructive" : "text-muted-foreground"}`}>{plazo.texto}</span>}
+    </td>
+    <td className={`${celda} whitespace-nowrap`}>
+      <span className="block font-semibold tabular-nums text-foreground">{money(pedido.subtotal, pedido.moneda)}</span>
+      {conAnticipo ? <>
+        <span className={detalle}>Anticipo {money(pedido.anticipo_recibido, pedido.moneda)}</span>
+        <span className={detalle}>{saldo > 0 ? `Saldo ${money(saldo, pedido.moneda)}` : "Sin saldo por cobrar"}</span>
+      </> : <span className={detalle}>Sin anticipo</span>}
+    </td>
+    <td className={`${celda} max-[1150px]:self-end`}><div className="flex justify-end">
+      {revisarOT
+        ? <button type="button" onClick={onDetail} className="whitespace-nowrap rounded-md bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:opacity-90">Revisar OT</button>
+        : gestiona && pedido.estado === "borrador"
+          ? <button
+            type="button"
+            onClick={onConfirm}
+            disabled={isConfirming || !pedido.puede_confirmar_comercialmente}
+            title={!pedido.puede_confirmar_comercialmente ? "Los productos deben estar homologados o contar con aprobación técnica." : "Confirmar comercialmente"}
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {isConfirming && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
+            Confirmar
+          </button>
+          : <button type="button" onClick={onDetail} className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-2 text-xs font-medium hover:bg-muted"><Eye className="h-3.5 w-3.5" />Ver</button>}
     </div></td>
   </tr>;
-}
-
-function RevisionStatus({ status }: { status: Pedido["estado_revision_tecnica"] }) {
-  const labels = { pendiente: "Pendiente", observada: "Observada", aprobada: "Aprobada" } as const;
-  const classes = { pendiente: "bg-amber-100 text-amber-800", observada: "bg-orange-100 text-orange-800", aprobada: "bg-emerald-100 text-emerald-800" } as const;
-  return <span className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${status ? classes[status] : "bg-muted text-muted-foreground"}`}>{status ? labels[status] : "Sin revisión"}</span>;
 }
 
 function PedidoStatus({ status }: { status: EstadoPedido }) {
   const styles: Record<EstadoPedido, string> = {
     borrador: "bg-amber-100 text-amber-800",
-    confirmado: "bg-emerald-100 text-emerald-800",
-    habilitado_produccion: "bg-blue-100 text-blue-800",
+    confirmado: "bg-orange-100 text-orange-800",
+    pendiente_homologacion: "bg-violet-100 text-violet-800",
+    habilitado_produccion: "bg-emerald-100 text-emerald-800",
     en_produccion: "bg-blue-100 text-blue-800",
     finalizado: "bg-slate-100 text-slate-800",
     cancelado: "bg-rose-100 text-rose-800",
   };
-  return <span className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${styles[status]}`}>{statusLabel(status)}</span>;
+  return <span className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${styles[status]}`}>{getPedidoEstadoLabel(status)}</span>;
+}
+
+function Pendientes({ estado, ordenes }: { estado: EstadoPedido; ordenes?: OrdenesPedido }) {
+  return pendientesPedido(estado, ordenes).map(texto => <span key={texto} className="mt-1 block text-xs text-muted-foreground">{texto}</span>);
 }
 
 function ProductIdentification({ line }: { line: PedidoConDetalles["detalles"][number] }) {
@@ -380,12 +378,21 @@ function PedidoDetailModal({ pedidoId, onClose }: { pedidoId: number; onClose: (
   const anticipoRegistrado = Number(order?.anticipo_recibido ?? 0);
   const saldoPorCobrar = Math.max(0, valorComprometido - anticipoRegistrado);
   const excedenteAnticipo = Math.max(0, anticipoRegistrado - valorComprometido);
+  const pendientes = order ? pendientesPedido(order.estado, order.ordenes) : [];
+  // Al abrir, muestra la primera OT que le toca revisar a la ejecutiva.
+  const ordenPorAprobar = order?.puede_aprobar_ordenes
+    ? data?.detalles.flatMap(line => line.ordenes_revision ?? []).find(orden => orden.estado === "pendiente")?.id ?? null
+    : null;
+  const esOficial = order && ["habilitado_produccion", "en_produccion", "finalizado"].includes(order.estado);
 
   return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
     <section role="dialog" aria-modal="true" aria-labelledby="pedido-detail-title" className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-xl border border-border bg-background shadow-xl">
       <header className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-border bg-background px-5 py-4">
-        <div><h2 id="pedido-detail-title" className="text-lg font-semibold">{order ? `Pedido ${order.numero}` : "Detalle del pedido"}</h2><p className="mt-1 text-sm text-muted-foreground">Productos y condiciones de la versión aceptada vigente.</p></div>
-        <button type="button" onClick={onClose} className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted">Cerrar</button>
+        <div><div className="flex flex-wrap items-center gap-2"><h2 id="pedido-detail-title" className="text-lg font-semibold">{order ? `Pedido ${order.numero}` : "Detalle del pedido"}</h2>{order && <PedidoStatus status={order.estado} />}</div><p className="mt-1 text-sm text-muted-foreground">Productos y condiciones de la versión aceptada vigente.</p></div>
+        <div className="flex shrink-0 gap-2">
+          {order && <RegistrarReclamoBoton cliente={order.cuenta_comercial.id} pedido={{ id: pedidoId, numero: order.numero }} className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted" />}
+          <button type="button" onClick={onClose} className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted">Cerrar</button>
+        </div>
       </header>
       {isLoading ? <p className="p-8 text-center text-sm text-muted-foreground">Cargando detalle…</p>
         : isError || !data ? <p role="alert" className="p-8 text-center text-sm text-destructive">No se pudo cargar el detalle del pedido.</p>
@@ -398,8 +405,15 @@ function PedidoDetailModal({ pedidoId, onClose }: { pedidoId: number; onClose: (
               <DetailValue label="Valor comprometido vigente" value={money(valorComprometido, currency)} />
               <DetailValue label="Anticipo registrado" value={money(anticipoRegistrado, currency)} />
               <DetailValue label="Saldo por cobrar" value={money(saldoPorCobrar, currency)} />
-              <DetailValue label="Estado" value={order ? statusLabel(order.estado) : "—"} />
+              <DetailValue label="Estado" value={order ? getPedidoEstadoLabel(order.estado) : "—"} />
             </div>
+            {order && (pendientes.length > 0 || esOficial) && <div role="status" className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm ${pendientes.length ? "border-amber-300 bg-amber-50 text-amber-950" : "border-emerald-200 bg-emerald-50 text-emerald-900"}`}>
+              <span>
+                {esOficial ? "Pedido oficial: órdenes de trabajo aprobadas y productos homologados." : "Será oficial con todas sus órdenes de trabajo aprobadas y sus productos homologados."}
+                {pendientes.length > 0 && <strong className="ml-1">Falta: {pendientes.join(" · ")}.</strong>}
+              </span>
+              {esOficial && <Link to={`/produccion/pedidos-ids/${pedidoId}`} className="font-medium underline">Ver seguimiento de producción</Link>}
+            </div>}
             {currentAcceptedVersion && <CommercialConditions conditions={currentAcceptedVersion.condiciones_comerciales} />}
             {excedenteAnticipo > 0 && <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
               El anticipo registrado supera el importe de la versión vigente por {money(excedenteAnticipo, currency)}. Requiere gestión manual.
@@ -419,8 +433,11 @@ function PedidoDetailModal({ pedidoId, onClose }: { pedidoId: number; onClose: (
                 <div className="mt-3 flex flex-wrap items-start justify-between gap-2 border-t border-border pt-3 text-sm">
                   <span>Revisión técnica: <TechnicalStatus status={line.estado_revision_tecnica} /></span>
                   {line.observacion_tecnica && <p className="max-w-xl whitespace-pre-wrap text-orange-800">{line.observacion_tecnica}</p>}
-                  {line.produccion_asociada && <span className="text-xs text-muted-foreground">Tiene producción asociada</span>}
                 </div>
+                {(line.ordenes_revision ?? []).length > 0 && <section aria-label="Órdenes de trabajo" className="mt-3 border-t border-border pt-3">
+                  <h4 className="mb-2 text-sm font-semibold">Órdenes de trabajo</h4>
+                  <RevisionComercialOT line={line} canReview={Boolean(order?.puede_aprobar_ordenes)} ordenDestacada={ordenPorAprobar} />
+                </section>}
               </article>)}</div> : <p className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">El pedido no tiene productos asociados.</p>}
             </div>
             <OrderVersionHistory versions={data.historial_versiones} currency={currency} />

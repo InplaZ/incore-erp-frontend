@@ -149,8 +149,12 @@ export default function ViabilidadPreviaPanel({
             </p>
           )}
 
+        </div>
+      </div>
+
+          {/* A todo el ancho del panel, no bajo el título. */}
           {resultado && (
-            <div className="mt-4 space-y-3">
+            <div className="mt-3 space-y-2">
               {resultado.ruta.map((proceso) => {
                 const detalle = resultado.resultados_por_proceso?.[proceso];
                 const maquinas = obtenerMaquinas(detalle);
@@ -297,8 +301,6 @@ export default function ViabilidadPreviaPanel({
               })}
             </div>
           )}
-        </div>
-      </div>
     </section>
   );
 }

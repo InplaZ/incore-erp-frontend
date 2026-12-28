@@ -8,15 +8,11 @@ const ORDENES = "/produccion/ordenes-produccion/";
 
 export const liberacionApi = {
   listar: () => api.get<LiberacionListado>("/produccion/liberacion/"),
-  revisar: (ordenId: number, decision: "aceptar" | "rechazar", observaciones = "") =>
-    api.post<Respuesta>(`${ORDENES}${ordenId}/revisar-comercialmente/`, { decision, observaciones }),
-  reenviar: (ordenId: number, motivo: string) =>
-    api.post<Respuesta>(`${ORDENES}${ordenId}/reenviar-revision-comercial/`, { motivo }),
   homologar: (ordenId: number, datos: DatosHomologacion) =>
     api.post<Respuesta>(`${ORDENES}${ordenId}/homologar/`, datos),
 };
 
-// Bajo ["produccion"]: useAccionEjecucion la refresca junto con Ejecución y Pedidos e IDs.
+// Bajo ["produccion"]: useAccionEjecucion la refresca junto con Ejecución y Seguimiento.
 export function useLiberacion() {
   return useQuery({ queryKey: ["produccion", "liberacion"], queryFn: liberacionApi.listar, refetchInterval: 30_000 });
 }

@@ -58,7 +58,7 @@ describe("PedidosIdsPage (prototipo INCORE)", () => {
 
   it("muestra encabezado, tarjetas de estado y riesgo y la cartera", async () => {
     renderPage();
-    expect(await screen.findByRole("heading", { name: "Pedidos e IDs" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Seguimiento de producción" })).toBeInTheDocument();
     const estados = screen.getByRole("region", { name: "Pedidos por estado" });
     expect(within(estados).getByRole("button", { name: /Pedidos\s*6/ })).toHaveAttribute("aria-pressed", "true");
     expect(within(estados).getByRole("button", { name: /Atrasados\s*1/ })).toBeInTheDocument();
@@ -131,7 +131,7 @@ describe("PedidosIdsPage (prototipo INCORE)", () => {
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: "Generar ID" }));
     expect(await within(dialog).findByRole("status")).toHaveTextContent("Se generó el ID OP-050");
-    expect(ordenesTrabajoApi.crearDesdePedido).toHaveBeenCalledWith(41, "ID creado desde Pedidos e IDs", 2250);
+    expect(ordenesTrabajoApi.crearDesdePedido).toHaveBeenCalledWith(41, "ID creado desde Seguimiento de producción", 2250);
   });
 
   it("marca «Cortar a medida» con un ancho menor que el de la bobina", async () => {
@@ -167,7 +167,7 @@ describe("PedidosIdsPage (prototipo INCORE)", () => {
 
   it("con /:id muestra solo ese pedido expandido", async () => {
     renderPage("/produccion/pedidos-ids/3");
-    expect(await screen.findByRole("heading", { name: "Detalle de pedido e IDs" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Detalle del pedido" })).toBeInTheDocument();
     expect(screen.getByText("PED-2026-0003")).toBeInTheDocument();
     expect(screen.queryByText("PED-2026-0001")).not.toBeInTheDocument();
     expect(screen.getByText("1 ID · detalle del pedido")).toBeInTheDocument();

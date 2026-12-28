@@ -31,7 +31,8 @@ import NuevaVersionModal from "../components/negociacion/NuevaVersionModal";
 import { DetalleCierre } from "../components/ofertas/MotivoCierre";
 import NuevaActividadModal from "../components/actividades/NuevaActividadModal";
 import ProductoComercialWizardModal from "@/features/productos/ProductoComercialWizardModal";
-import { VistaArchivo } from "@/features/productos/VistaArchivo";
+import VisorArchivo from "@/components/ui/VisorArchivo";
+import { VistaArchivos } from "@/features/productos/VistaArchivo";
 import type { ProductoBase } from "@/features/productos/productos.types";
 import type { DatosNuevaVersion, Moneda, MotivoVersion, ProductoBusquedaResultado, ProductoCotizadoEnSolicitud, ProductType } from "../comercial.types";
 import { cotizacionesDetallesApi, cotizacionesVersionesApi, especificacionesProductoApi } from "../comercial.api";
@@ -53,11 +54,18 @@ function obtenerNumeroOfertaVisible(numero: string) {
     return `OF-${coincidencia[1].padStart(4, "0")}${coincidencia[2] ?? ""}`;
 }
 
-const enlaceDiseno = (archivo: string, medida: string) => (
-    <a href={archivo} target="_blank" rel="noreferrer" title="Ver el diseño" className={`flex shrink-0 items-center justify-center overflow-hidden rounded-md border border-slate-200 bg-white text-blue-700 ${medida}`}>
-        {/\.pdf($|\?)/i.test(archivo) ? <FileText className="h-1/2 w-1/2" /> : <img src={archivo} alt="Diseño de referencia" className="h-full w-full object-contain" />}
-    </a>
-);
+/** La imagen se amplía aquí mismo; el PDF ya guardado se abre aparte, porque el servidor no permite incrustarlo. */
+function EnlaceDiseno({ archivo, medida }: { archivo: string; medida: string }) {
+    const [ampliado, setAmpliado] = useState(false);
+    const clase = `flex shrink-0 items-center justify-center overflow-hidden rounded-md border border-slate-200 bg-white text-blue-700 ${medida}`;
+    if (/\.pdf($|\?)/i.test(archivo)) {
+        return <a href={archivo} target="_blank" rel="noreferrer" title="Ver el diseño" className={clase}><FileText className="h-1/2 w-1/2" /></a>;
+    }
+    return <>
+        <button type="button" onClick={() => setAmpliado(true)} aria-label="Ampliar diseño" title="Ver en grande" className={`cursor-zoom-in ${clase}`}><img src={archivo} alt="Diseño de referencia" className="h-full w-full object-contain" /></button>
+        {ampliado && <VisorArchivo url={archivo} nombre="Diseño de referencia" onClose={() => setAmpliado(false)} />}
+    </>;
+}
 
 interface LineaEdicionForm extends DatosPedido {
     peso_kg: string;
@@ -104,7 +112,7 @@ export default function RequerimientoDetallePage() {
     const [productoPendiente, setProductoPendiente] = useState<{
         nombre: string; codigo: string; tipo: "bolsa" | "bobina";
         /** Del catálogo, o nuevo: este queda solo en la oferta hasta que el cliente acepte. */
-        versionId?: number; solicitado?: LineaProductoSolicitado; archivo?: File | null;
+        versionId?: number; solicitado?: LineaProductoSolicitado; disenos?: File[];
         /** Características de las que sale el precio por kg. */
         especificacion: Record<string, unknown>;
     } | null>(null);
@@ -595,7 +603,7 @@ export default function RequerimientoDetallePage() {
         version: { id: number; moneda: Moneda },
         solicitado: LineaProductoSolicitado,
         pedido: DatosPedido,
-        archivo?: File | null,
+        disenos: File[] = [],
     ) => {
         const resultado = await formalizarCotizacion.mutateAsync({
             cotizacion_version_id: version.id,
@@ -603,15 +611,12 @@ export default function RequerimientoDetallePage() {
             detalles: [{ ...solicitado, ...pedido, venta_por: ventaPorSegunUnidad(pedido.unidad_comercial, solicitado.tipo_producto) }],
         });
         const especificacionId = resultado.detalles[0]?.especificacion_version;
-        if (archivo && especificacionId) {
-            try {
-                await especificacionesProductoApi.subirArchivoColorImpresion(archivo, { versionId: especificacionId });
-            } catch {
-                // El producto ya quedó guardado: repetirlo lo duplicaría.
-                const aviso = "El producto se agregó, pero no se pudo subir su diseño. Quítalo y agrégalo otra vez para adjuntarlo.";
-                setErrorAccionOferta(aviso);
-                setToast({ title: "Falta el diseño", description: aviso });
-            }
+        const sinSubir = especificacionId ? await especificacionesProductoApi.subirDisenos(disenos, especificacionId) : [];
+        if (sinSubir.length > 0) {
+            // El producto ya quedó guardado: repetirlo lo duplicaría.
+            const aviso = `El producto se agregó, pero no se pudo subir: ${sinSubir.join(", ")}. Quítalo y agrégalo otra vez para adjuntarlo.`;
+            setErrorAccionOferta(aviso);
+            setToast({ title: "Falta el diseño", description: aviso });
         }
         return resultado.detalles[0];
     };
@@ -633,7 +638,7 @@ export default function RequerimientoDetallePage() {
                 descuento_porcentaje: pedidoPendiente.descuento_porcentaje || "0",
             };
             const agregado = productoPendiente.solicitado
-                ? await agregarProductoNuevo(versionSeleccionada, productoPendiente.solicitado, pedido, productoPendiente.archivo)
+                ? await agregarProductoNuevo(versionSeleccionada, productoPendiente.solicitado, pedido, productoPendiente.disenos)
                 : await cotizacionesVersionesApi.agregarDetalle(versionSeleccionada.id, { producto_version_id: productoPendiente.versionId, ...pedido });
             await Promise.all([
                 queryClient.invalidateQueries({ queryKey: comercialQueryKeys.solicitud(solicitudId) }),
@@ -935,7 +940,7 @@ export default function RequerimientoDetallePage() {
                         codigo={linea.producto?.codigo || "Producto nuevo"}
                         pendiente={pendiente}
                         reciente={detalle.id === lineaReciente}
-                        miniatura={especificacion?.archivo_color_impresion && enlaceDiseno(especificacion.archivo_color_impresion, "h-9 w-9")}
+                        miniatura={especificacion?.archivo_color_impresion && <EnlaceDiseno archivo={especificacion.archivo_color_impresion} medida="h-9 w-9" />}
                         acciones={esBorrador && <>
                             <button type="button" onClick={() => iniciarEdicionLinea(linea)} aria-label={`Actualizar ${nombreProducto}`} className={ACCION}>Actualizar</button>
                             <button type="button" onClick={() => void eliminarLinea(detalle.id)} aria-label={`Quitar ${nombreProducto}`} className={QUITAR}>Quitar</button>
@@ -944,7 +949,9 @@ export default function RequerimientoDetallePage() {
                     <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-600"><span>{esPorKg(detalle.unidad_comercial) ? `Unidades a salir: ${salen === null ? "no disponible" : `≈ ${numero(salen, 0)} ${nombreUnidades(esBobinaLinea ? "bobina" : "bolsa")}`}` : `Peso total: ${detalle.peso_kg ? `${numero(detalle.peso_kg)} kg` : "No disponible"}`}</span>{especificacion && <span>Especificación técnica V{especificacion.version}{especificacion.especificacionBolsa ? ` · Bolsa ${especificacion.especificacionBolsa.ancho_doblado} × ${especificacion.especificacionBolsa.largo_doblado} cm` : especificacion.especificacionBobina ? ` · Bobina ${especificacion.especificacionBobina.ancho_desdoblado || especificacion.especificacionBobina.ancho_doblado} cm` : ""}</span>}{linea.productoVersion && <span>Versión de catálogo V{linea.productoVersion.numero_version}</span>}</div>
                     {especificacion?.otras_caracteristicas && <p className="whitespace-pre-wrap text-xs text-slate-500">{especificacion.otras_caracteristicas}</p>}
                     {(especificacion?.archivo_color_impresion || especificacion?.referencia_diseno) && <div className="flex items-center gap-3 text-xs text-slate-600">
-                        {especificacion.archivo_color_impresion && enlaceDiseno(especificacion.archivo_color_impresion, "h-16 w-16")}
+                        {especificacion.archivo_color_impresion && <div className="flex flex-wrap gap-2">
+                            {[especificacion.archivo_color_impresion, ...(especificacion.disenos_adicionales ?? [])].map((archivo) => <EnlaceDiseno key={archivo} archivo={archivo} medida="h-16 w-16" />)}
+                        </div>}
                         <div className="min-w-0"><p className="font-semibold text-slate-700">Diseño de referencia</p>{especificacion.referencia_diseno && <p className="whitespace-pre-wrap">{especificacion.referencia_diseno}</p>}</div>
                     </div>}
                         </>}
@@ -1002,7 +1009,7 @@ export default function RequerimientoDetallePage() {
                 <div className="hidden">{productoPendiente.solicitado
                     ? <PesoProductoNuevo tipoProducto={productoPendiente.tipo} cantidad={pedidoPendiente.cantidad} unidad={pedidoPendiente.unidad_comercial} especificacion={productoPendiente.solicitado.especificacion} especificacionBolsa={productoPendiente.solicitado.especificacion_bolsa} especificacionBobina={productoPendiente.solicitado.especificacion_bobina} lineaKey="pendiente" onPesosChange={recibirPesoPendiente} />
                     : <PesoProductoCatalogo productoVersionId={productoPendiente.versionId!} tipoProducto={productoPendiente.tipo} cantidad={pedidoPendiente.cantidad} unidad={pedidoPendiente.unidad_comercial} lineaKey="pendiente" onPesosChange={recibirPesoPendiente} />}</div>
-                {productoPendiente.archivo && <VistaArchivo archivo={productoPendiente.archivo} />}
+                {productoPendiente.disenos && productoPendiente.disenos.length > 0 && <VistaArchivos archivos={productoPendiente.disenos} />}
             </VentanaActividad>}
         </>;
 
@@ -1083,10 +1090,10 @@ export default function RequerimientoDetallePage() {
                 setProductoPendiente({ especificacion: { ...producto }, versionId: producto.version_id, nombre: producto.producto_nombre, codigo: producto.producto_codigo, tipo });
                 setPedidoPendiente({ cantidad: "", unidad_comercial: unidadDelPedido(producto.unidad_medida, tipo), precio_lista: "", descuento_porcentaje: "0" }); setErrorAgregarProducto("");
             }} />
-            <ProductoComercialWizardModal modo="solicitud_comercial" plantilla={productoBase} tipoInicial={tipoProductoCatalogo === "roll" ? "bobina" : "bolsa"} open={mostrarProductoWizard} onClose={() => setMostrarProductoWizard(false)} onSolicitudCreada={(request, datosCantidad, _viabilidad, archivo) => {
+            <ProductoComercialWizardModal modo="solicitud_comercial" plantilla={productoBase} tipoInicial={tipoProductoCatalogo === "roll" ? "bobina" : "bolsa"} open={mostrarProductoWizard} onClose={() => setMostrarProductoWizard(false)} onSolicitudCreada={(request, datosCantidad, _viabilidad, disenos) => {
                 const solicitado = lineaProductoSolicitado(request, datosCantidad);
                 if (!solicitado) { setErrorAgregarProducto("No se pudo determinar si el producto es una bolsa o una bobina."); return; }
-                setProductoPendiente({ especificacion: solicitado.especificacion, solicitado, archivo, nombre: request.producto.nombre, tipo: solicitado.tipo_producto, codigo: "Producto nuevo: entra al catálogo cuando el cliente acepte" });
+                setProductoPendiente({ especificacion: solicitado.especificacion, solicitado, disenos, nombre: request.producto.nombre, tipo: solicitado.tipo_producto, codigo: "Producto nuevo: entra al catálogo cuando el cliente acepte" });
                 setPedidoPendiente({ cantidad: solicitado.cantidad, unidad_comercial: solicitado.unidad_comercial, precio_lista: "", descuento_porcentaje: "0" }); setErrorAgregarProducto("");
             }} />
             {pdfVersionPreview && (

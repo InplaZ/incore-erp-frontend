@@ -8,6 +8,7 @@ import { ejecucionApi } from "../ejecucion.api";
 import { useAccionEjecucion, useIdEjecucion } from "../ejecucion.hooks";
 import { leToca, nombreProducto, tareaDe, TONO_GRUPO } from "../ejecucion.model";
 import type { IdEjecucionDetalle, OperacionDetalle, Respuesta } from "../ejecucion.types";
+import { AvisoBloqueo } from "./AvisoBloqueo";
 import { Datos } from "./Datos";
 import { Etapa } from "./Etapa";
 import { SelectMaquina } from "./SelectMaquina";
@@ -127,7 +128,7 @@ export function DetalleId({ id, onVolver, onReporte }: { id: number; onVolver: (
               <button type="button" className="reg-boton verde" disabled={ocupado} onClick={() => void ejecutar(() => ejecucionApi.aprobarRuta(id))}>Aprobar ruta</button>
             </>
           ) : <p className="reg-nota">La aprueba el Jefe de Producción.</p>)}
-          {sinEmpezar && d.bloqueo && <p className="eje-atencion">Antes de iniciar también falta esto: {d.bloqueo} <Link className="pid-link" to={`/produccion/liberacion?id=${id}`}>Aceptar y homologar</Link></p>}
+          {sinEmpezar && <AvisoBloqueo bloqueo={d.bloqueo} ordenId={id} pedidoId={d.pedido?.id} />}
         </section>
       )}
 

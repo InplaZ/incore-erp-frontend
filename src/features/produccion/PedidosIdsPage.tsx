@@ -1,5 +1,5 @@
 /**
- * Pedidos e IDs — vista replicada del prototipo INCORE V0.52-T.1.
+ * Seguimiento de producción (antes «Pedidos e IDs») — vista replicada del prototipo INCORE V0.52-T.1.
  *
  * Datos: `/comercial/pedidos/seguimiento-produccion/` (sin cambios en backend).
  * Se trae la cartera completa del rango de entrega elegido y el resto
@@ -148,8 +148,8 @@ export default function PedidosIdsPage() {
       <header className="pid-top">
         <div>
           <div className="pid-eyebrow">INCORE / Trazabilidad y control</div>
-          <h1 className="pid-title">{pedidoRuta ? "Detalle de pedido e IDs" : "Pedidos e IDs"}</h1>
-          <p className="pid-subtitle">Seguimiento comercial: productos, cantidades, entrega y avance por áreas</p>
+          <h1 className="pid-title">{pedidoRuta ? "Detalle del pedido" : "Seguimiento de producción"}</h1>
+          <p className="pid-subtitle">Pedidos oficiales: productos, IDs, entrega y avance por áreas</p>
         </div>
         <div className="pid-top-actions">
           {rolPrincipal && <span className="pid-chip">{rolPrincipal}</span>}
@@ -286,7 +286,7 @@ export default function PedidosIdsPage() {
         {pagina.length === 0 ? (
           <div className="pid-scroll">
             <table className="pid-table"><tbody><tr><td className="pid-empty">
-              {cartera.length === 0 ? "No hay pedidos confirmados en este rango de entrega." : "No hay pedidos para estos filtros."}
+              {cartera.length === 0 ? "No hay pedidos oficiales en este rango de entrega. Aparecen con sus órdenes de trabajo aprobadas y sus productos homologados." : "No hay pedidos para estos filtros."}
             </td></tr></tbody></table>
           </div>
         ) : (

@@ -1,6 +1,6 @@
 /**
  * Ejecución: qué le falta a cada ID, a quién le toca y el botón de ese paso, desde crear su ruta hasta que Almacenes lo recibe.
- * Lo registrado aquí mueve los avances de Pedidos e IDs, Plan semanal y Trabajos del día.
+ * Lo registrado aquí mueve los avances de Seguimiento, Plan semanal y Trabajos del día.
  */
 import { useMemo, useState } from "react";
 import { ChevronRight } from "lucide-react";
@@ -51,7 +51,7 @@ export default function EjecucionPage() {
             ))}
           </div>
           <input className="pid-input" type="search" placeholder="Buscar ID, cliente, producto o máquina" aria-label="Buscar ID, pedido, cliente, producto o máquina" value={busqueda} onChange={e => setBusqueda(e.target.value)} />
-          {visibles.length === 0 && <p className="pid-empty">{ids.length ? "No hay trabajos aquí." : "No hay IDs en seguimiento. Genéralos en Pedidos e IDs."}</p>}
+          {visibles.length === 0 && <p className="pid-empty">{ids.length ? "No hay trabajos aquí." : "No hay IDs en seguimiento. Aparecen cuando el pedido es oficial."}</p>}
           <div ref={lista} className="eje-filas lista-filas">
             {visibles.map(id => {
               const orden = id.orden_produccion;

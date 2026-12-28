@@ -175,7 +175,7 @@ export function AvanceProductivoModal({ linea, hoy, onCerrar }: {
       pie={(
         <>
           {linea.pedido && (
-            <Link className="pid-btn" to={`/produccion/pedidos-ids/${linea.pedido.id}`}>Ver en Pedidos e IDs</Link>
+            <Link className="pid-btn" to={`/produccion/pedidos-ids/${linea.pedido.id}`}>Ver en Seguimiento</Link>
           )}
           <button type="button" className="pid-btn" onClick={() => construirPdfAvance(linea, consulta).guardar(`Avance_${linea.orden_produccion.numero}`)}>
             <FileDown /> Imprimir / PDF

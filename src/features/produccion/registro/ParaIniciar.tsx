@@ -19,8 +19,10 @@ interface Requisito {
 
 function requisitos(h: Hoja): Requisito[] {
   const o = h.operacion;
+  // La orden la aprueba la ejecutiva en el pedido; el producto lo homologa Almacenes.
+  const porAprobar = h.bloqueo?.startsWith("Orden de trabajo");
   const lista: Requisito[] = [
-    { titulo: "Producto aprobado", falta: h.bloqueo, boton: ["Ir a Aceptar y homologar", `/produccion/liberacion?id=${h.orden_produccion.id}`] },
+    { titulo: "Producto aprobado", falta: h.bloqueo, boton: porAprobar ? ["Ver pedido", `/pedido?pedido=${h.pedido?.id ?? ""}`] : ["Ir a Homologación", `/produccion/liberacion?id=${h.orden_produccion.id}`] },
     { titulo: "Aprobado por el Jefe de Producción", falta: h.ruta_aprobada ? null : "Avísale que falta aprobar la ruta." },
   ];
   if (o.mezcla) {

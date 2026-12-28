@@ -399,6 +399,9 @@ export default function OrdenTrabajoFormulario({
   const [previewLoading, setPreviewLoading] = useState(false);
   const [generandoOT, setGenerandoOT] = useState(false);
   const [confirmarGeneracionOT, setConfirmarGeneracionOT] = useState(false);
+  // Un producto se puede repartir en varias OT; por defecto, todo lo que falta.
+  const [cantidadOT, setCantidadOT] = useState(String(line.cantidad_sin_orden));
+  const cantidadValida = Number(cantidadOT) > 0 && Number(cantidadOT) <= line.cantidad_sin_orden;
   const generacionOTEnCurso = useRef(false);
   const [guardandoBorrador, setGuardandoBorrador] = useState(false);
   const [cargandoBorrador, setCargandoBorrador] = useState(!esModoEdicion);
@@ -714,6 +717,7 @@ export default function OrdenTrabajoFormulario({
       const respuesta = await ordenesTrabajoApi.crearDesdePedido(
         line.id,
         observaciones,
+        Number(cantidadOT),
       );
 
       const ordenId = respuesta.orden_produccion_id;
@@ -905,6 +909,26 @@ export default function OrdenTrabajoFormulario({
                   <Info label="Cantidad pedida" value={cantidadConUnidad(line.cantidad, line.unidad_comercial || "unidad")} />
                 </div>
               </div>
+              {!esModoEdicion && (
+                <label className="mt-4 block max-w-xs text-xs text-muted-foreground">
+                  Cantidad de esta OT ({line.unidad_comercial || "unidad"})
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    max={line.cantidad_sin_orden}
+                    value={cantidadOT}
+                    onChange={(event) => setCantidadOT(event.target.value)}
+                    aria-invalid={!cantidadValida}
+                    className="mt-1 h-10 w-full rounded-md border border-border bg-background px-3 text-sm font-semibold text-foreground"
+                  />
+                  <span className={`mt-1 block ${cantidadValida ? "" : "text-destructive"}`}>
+                    {cantidadValida
+                      ? "Pon menos para repartir el producto en varias OT."
+                      : `Debe ser mayor que 0 y no pasar de ${line.cantidad_sin_orden}.`}
+                  </span>
+                </label>
+              )}
             </section>
 
 
@@ -1031,9 +1055,11 @@ export default function OrdenTrabajoFormulario({
             <div className="flex flex-wrap items-center justify-end gap-2">
               {!esModoEdicion ? (
                 <>
-                  <Button variant="outline" onClick={() => void handleGuardarAvance()} disabled={cargandoBorrador || guardandoBorrador || generandoOT || previewLoading}>
-                    {guardandoBorrador ? "Guardando avance…" : "Guardar avance"}
-                  </Button>
+                  {!line.produccion_asociada && (
+                    <Button variant="outline" onClick={() => void handleGuardarAvance()} disabled={cargandoBorrador || guardandoBorrador || generandoOT || previewLoading}>
+                      {guardandoBorrador ? "Guardando avance…" : "Guardar avance"}
+                    </Button>
+                  )}
                   {currentStep < stepItems.length - 1 ? (
                     <OrdenTrabajoStepFooter
                       currentStep={currentStep}
@@ -1053,7 +1079,7 @@ export default function OrdenTrabajoFormulario({
                         <Eye className="h-4 w-4" />
                         {previewLoading ? "Generando PDF…" : "Previsualizar PDF"}
                       </Button>
-                      <Button onClick={() => setConfirmarGeneracionOT(true)} disabled={generandoOT || previewLoading || guardandoBorrador || cargandoBorrador}>
+                      <Button onClick={() => setConfirmarGeneracionOT(true)} disabled={!cantidadValida || generandoOT || previewLoading || guardandoBorrador || cargandoBorrador}>
                         {generandoOT ? "Generando OT…" : "Generar OT"}
                       </Button>
                     </>
@@ -1089,7 +1115,7 @@ export default function OrdenTrabajoFormulario({
       <ConfirmDialog
         open={confirmarGeneracionOT}
         title="Confirmar generación de OT"
-        description="¿Está seguro de generar la Orden de Trabajo?"
+        description="Se avisará a la ejecutiva para que la apruebe."
         confirmText="Sí, generar OT"
         cancelText="Cancelar"
         loading={generandoOT}

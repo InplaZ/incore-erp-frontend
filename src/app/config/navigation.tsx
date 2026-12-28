@@ -1,4 +1,4 @@
-import { Home, PanelsTopLeft, BriefcaseBusiness, Package, Users, PhoneCallIcon, ShoppingCart, Workflow, Factory, CalculatorIcon, HandCoins, ClipboardList, Tags, CalendarRange, ListOrdered, CirclePlay, BadgeCheck, Blend, ArrowRightLeft, MonitorPlay, NotebookPen, PackageCheck } from "lucide-react";
+import { Home, PanelsTopLeft, BriefcaseBusiness, Package, Users, PhoneCallIcon, ShoppingCart, Workflow, Factory, CalculatorIcon, HandCoins, ClipboardList, Tags, CalendarRange, ListOrdered, CirclePlay, BadgeCheck, Blend, ArrowRightLeft, MonitorPlay, NotebookPen, PackageCheck, MessageSquareWarning } from "lucide-react";
 
 import type { SidebarItem } from "../../components/navigation";
 
@@ -66,8 +66,14 @@ export const navigationItems: NavigationItem[] = [
     icon: <ShoppingCart className="size-5" />,
   },
   {
+    id: "reclamos",
+    label: "Reclamos",
+    href: "/reclamos",
+    icon: <MessageSquareWarning className="size-5" />,
+  },
+  {
     id: "pedidos-ids",
-    label: "Pedidos e IDs",
+    label: "Seguimiento",
     href: "/produccion/pedidos-ids",
     icon: <Tags className="size-5" />,
   },
@@ -97,9 +103,10 @@ export const navigationItems: NavigationItem[] = [
   },
   {
     id: "liberacion",
-    label: "Aceptar y homologar",
+    label: "Homologación",
     href: "/produccion/liberacion",
     icon: <BadgeCheck className="size-5" />,
+    requiredRoles: ["Almacenes"],
   },
   {
     id: "ejecucion",
@@ -136,7 +143,7 @@ export const navigationItems: NavigationItem[] = [
     label: "Órdenes de trabajo",
     href: "/produccion/ordenes-trabajo",
     icon: <ClipboardList className="size-5" />,
-    requiredRoles: ["Jefe de Producción", "Ejecutivo Comercial"],
+    requiredRoles: ["Jefe de Producción"],
   },
   {
     id: "productos",

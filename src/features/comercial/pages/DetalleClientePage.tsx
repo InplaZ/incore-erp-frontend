@@ -81,6 +81,7 @@ const OFERTA_TERMINADA = new Set<SolicitudComercial["estado"]>([
 import MotivoCierre, { ETIQUETA_CIERRE } from "@/features/comercial/components/ofertas/MotivoCierre";
 import NuevaActividadModal from "@/features/comercial/components/actividades/NuevaActividadModal";
 import AvisoCancelada from "@/features/comercial/components/actividades/AvisoCancelada";
+import ReclamosCliente from "@/features/reclamos/components/ReclamosCliente";
 import HistorialCliente from "@/features/comercial/components/HistorialCliente";
 import ActividadMenu from "@/features/comercial/components/actividades/ActividadMenu";
 import RegistrarComunicacionModal from "@/features/comercial/components/RegistrarComunicacionModal";
@@ -446,6 +447,7 @@ function DetallesCliente() {
               ))}
             </div>
           )}
+          <ReclamosCliente clienteId={clienteId} />
           <div className="grid gap-5 lg:grid-cols-2">
             {/* Sin un contacto se muestran los datos principales del cliente. */}
             <Panel
@@ -1413,8 +1415,9 @@ function PedidosCliente({ clienteId }: { clienteId: number }) {
             <select value={estado} onChange={(event) => { setEstado(event.target.value); setPagina(1); }} aria-label="Estado del pedido" className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground">
               <option value="">Todos los estados</option>
               <option value="borrador">{getPedidoEstadoLabel("borrador")}</option>
-              {/* El servidor incluye también los confirmados en este filtro. */}
-              <option value="habilitado_produccion">Confirmado o habilitado</option>
+              <option value="confirmado">{getPedidoEstadoLabel("confirmado")}</option>
+              <option value="pendiente_homologacion">{getPedidoEstadoLabel("pendiente_homologacion")}</option>
+              <option value="habilitado_produccion">{getPedidoEstadoLabel("habilitado_produccion")}</option>
               <option value="en_produccion">{getPedidoEstadoLabel("en_produccion")}</option>
               <option value="finalizado">{getPedidoEstadoLabel("finalizado")}</option>
               <option value="cancelado">{getPedidoEstadoLabel("cancelado")}</option>

@@ -384,11 +384,27 @@ export const especificacionesProductoApi = {
     return response;
   },
 
-  subirArchivoColorImpresion: async (archivo: File, ids: { versionId?: number; especificacionId?: number }) => {
+  /** Sube los diseños de un producto y devuelve los nombres de los que no se pudieron subir. */
+  subirDisenos: async (disenos: File[], versionId: number): Promise<string[]> => {
+    const fallidos: string[] = [];
+    // De a uno y en orden: el primero queda como principal, y si uno falla los demás se guardan.
+    for (const archivo of disenos) {
+      try {
+        await especificacionesProductoApi.subirArchivoColorImpresion(archivo, { versionId, adicional: true });
+      } catch {
+        fallidos.push(archivo.name);
+      }
+    }
+    return fallidos;
+  },
+
+  subirArchivoColorImpresion: async (archivo: File, ids: { versionId?: number; especificacionId?: number; adicional?: boolean }) => {
     const formData = new FormData();
     formData.append("archivo", archivo);
     if (ids.versionId) formData.append("version_id", String(ids.versionId));
     if (ids.especificacionId) formData.append("especificacion_id", String(ids.especificacionId));
+    // Se suma a los que ya tiene en vez de reemplazar al principal.
+    if (ids.adicional) formData.append("adicional", "1");
     return api.post<{ archivo_color_impresion: string }>(
       "/comercial/especificacion-producto-solicitado/archivo-color-impresion/",
       formData,

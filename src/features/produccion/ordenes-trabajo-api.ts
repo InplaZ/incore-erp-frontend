@@ -215,7 +215,7 @@ export const ordenesTrabajoApi = {
   pedidosHabilitados: async (): Promise<PedidoHabilitadoConDetalles[]> => {
     const response = await api.get<PaginatedResponse<Pedido>>(
       "/comercial/pedidos/",
-      { params: { estado: "habilitado_produccion", page_size: 100 } },
+      { params: { estado: "ordenes_trabajo", page_size: 100 } },
     );
 
     return Promise.all(
@@ -247,6 +247,12 @@ export const ordenesTrabajoApi = {
     api.post<CrearOrdenProduccionDesdePedidoResponse>(
       "/produccion/ordenes-produccion/crear-desde-pedido/",
       { pedido_detalle_id: pedidoDetalleId, observaciones, ...(cantidadPlanificada ? { cantidad_planificada: cantidadPlanificada } : {}) },
+    ),
+
+  reenviarARevision: (ordenId: number, motivo: string) =>
+    api.post<{ exito: boolean; mensaje: string }>(
+      `/produccion/ordenes-produccion/${ordenId}/reenviar-revision-comercial/`,
+      { motivo },
     ),
 
   // Aceptar o rechazar comercialmente una OT.

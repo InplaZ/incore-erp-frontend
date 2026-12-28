@@ -144,7 +144,7 @@ export function Etapa({ id: d, operacion: o, ocupado, ejecutar, onHecho }: Props
             <>
               <Requisitos id={d} operacion={o} />
               {d.bloqueo
-                ? <Link className="reg-boton azul" to={`/produccion/liberacion?id=${d.orden_produccion.id}`}>{d.revision_comercial === "aceptada" ? "Ir a homologar" : "Ir a aceptar la orden"}</Link>
+                ? <Link className="reg-boton azul" to={d.revision_comercial === "aceptada" ? `/produccion/liberacion?id=${d.orden_produccion.id}` : `/pedido?pedido=${d.pedido?.id ?? ""}`}>{d.revision_comercial === "aceptada" ? "Ir a homologar" : "Ver pedido"}</Link>
                 : o.mezcla?.impide_iniciar
                   ? <Link className="reg-boton azul" to="/produccion/materiales?vista=distribucion">{num(o.mezcla.en_transito) > 0 ? "Ir a recibir la mezcla" : "Ir a Materiales y mezclas"}</Link>
                   : soloMaquina

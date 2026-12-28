@@ -39,7 +39,7 @@ export function AgregarIdModal({ pedido, canCreate, onClose, onCreated }: Agrega
 
   const crear = useMutation({
     mutationFn: ({ producto, cantidad }: { producto: PedidoIdsProducto; cantidad: number }) =>
-      ordenesTrabajoApi.crearDesdePedido(producto.id, "ID creado desde Pedidos e IDs", cantidad),
+      ordenesTrabajoApi.crearDesdePedido(producto.id, "ID creado desde Seguimiento de producción", cantidad),
     onMutate: ({ producto }) => {
       setError("");
       setExito("");
@@ -76,7 +76,7 @@ export function AgregarIdModal({ pedido, canCreate, onClose, onCreated }: Agrega
   const bloqueo = !canCreate
     ? "Tu usuario no tiene permiso para generar IDs. Se requiere el rol Jefe de Producción o el permiso de crear órdenes de producción."
     : !admite
-      ? "El pedido debe estar confirmado, habilitado o en producción para generar IDs."
+      ? "El pedido debe estar oficial o en producción para generar IDs."
       : "";
 
   return (
@@ -92,7 +92,7 @@ export function AgregarIdModal({ pedido, canCreate, onClose, onCreated }: Agrega
           <div className="pid-modal-body">
             {bloqueo && <div className="pid-banner">{bloqueo}</div>}
             {error && <div className="pid-banner error" role="alert">{error}</div>}
-            {exito && <div className="pid-banner ok" role="status">✓ {exito} Ya está disponible en Programación.</div>}
+            {exito && <div className="pid-banner ok" role="status">✓ {exito} La ejecutiva debe aprobarlo en Pedidos comerciales.</div>}
             <p className="pid-step">Productos del pedido</p>
             <div className="pid-scroll">
               <table className="pid-table">

@@ -3,6 +3,10 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const confirmar = vi.fn();
+const revisar = vi.fn();
+const listar = vi.fn();
+let extraPedido: Record<string, unknown> = {};
+let ordenes: unknown[] = [];
 let ejecutivo: string | null = null;
 
 const pedido = {
@@ -14,26 +18,38 @@ const pedido = {
 
 vi.mock("../comercial.hooks", () => ({
   useConfirmarPedido: () => ({ mutateAsync: confirmar, isPending: false }),
-  usePedidos: () => ({ data: { count: 1, results: [pedido] }, isLoading: false, isError: false }),
+  usePedidos: (params: unknown) => { listar(params); return ({ data: { count: 1, results: [{ ...pedido, ...extraPedido }] }, isLoading: false, isError: false }); },
   useResumenPedidos: () => ({ data: undefined, isLoading: true, isError: false }),
   usePedidoConDetalles: () => ({
     data: {
       pedido: {
-        ...pedido,
+        ...pedido, ...extraPedido,
         cuenta_comercial: { id: 1, razon_social: "", nombre: "Cliente", alias: "", ejecutivo_nombre: ejecutivo },
         cotizacion_version: { id: 1, version: 1, cotizacion_numero: "COT-1", moneda: "BOB", precio_total: "10" },
         version_cotizacion_vigente: null,
       },
-      detalles: [{ id: 1, cantidad: 1, unidad_comercial: "unidad", peso_kg: 1, precio_unitario: 10, precio_total: 10, observaciones: "", especificacion_snapshot: null, producto_version: null, especificacion_producto_solicitado_version: null }],
-      cantidad_detalles: 1,
+      detalles: [{ id: 1, cantidad: 1, unidad_comercial: "unidad", peso_kg: 1, precio_unitario: 10, precio_total: 10, observaciones: "", ordenes_revision: ordenes, tipo_aprobacion: "homologado", especificacion_snapshot: null, producto_version: null, especificacion_producto_solicitado_version: null }],
+      cantidad_detalles: 1, historial_versiones: [],
     },
     isLoading: false, isError: false,
   }),
 }));
+vi.mock("@/features/produccion/ordenes-trabajo.hooks", () => {
+  const envio = (mutate: unknown) => ({ mutate, reset: vi.fn(), isPending: false, isError: false });
+  return {
+    useParametrosOT: () => ({ data: { extrusion: { material: "PEBD" }, flexografia: null, confeccion: null }, isLoading: false, isError: false }),
+    useRevisarOTComercialmente: () => envio(revisar),
+    useReenviarOT: () => envio(vi.fn()),
+  };
+});
 vi.mock("@/app/store/auth.store", () => {
   const estado = { user: { first_name: "Maria", last_name: "Lopez", username: "maria" }, hasPermission: () => true };
   return { useAuthStore: (selector: (valor: typeof estado) => unknown) => selector(estado) };
 });
+
+vi.mock("@/features/reclamos/components/ReclamoModal", () => ({
+  default: ({ clienteInicial, pedidoInicial }: { clienteInicial: number; pedidoInicial: { id: number; numero: string } }) => <p>Reclamo del cliente {clienteInicial}, pedido {pedidoInicial.numero}</p>,
+}));
 
 import PedidoPage from "./PedidoPage";
 
@@ -74,5 +90,96 @@ describe("Confirmar pedido", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirmar pedido" }));
     await waitFor(() => expect(screen.getByText(/no se notificó al Jefe de Producción/)).toBeTruthy());
     expect(screen.queryByText(/quedó asignado a ti/)).toBeNull();
+  });
+});
+
+it("desde el detalle se registra un reclamo con el cliente y el pedido ya elegidos", () => {
+  render(<MemoryRouter><PedidoPage /></MemoryRouter>);
+  // Cualquier parte de la fila abre el pedido.
+  fireEvent.click(screen.getByText("Sin anticipo"));
+  fireEvent.click(screen.getByRole("button", { name: "Registrar reclamo" }));
+  expect(screen.getByText("Reclamo del cliente 1, pedido PED-7")).toBeTruthy();
+  cleanup();
+});
+
+describe("Aprobar las órdenes de trabajo", () => {
+  const cuenta = { total: 1, aceptadas: 0, por_aprobar: 1, rechazadas: 0, productos_sin_orden: 0, por_homologar: 0 };
+  beforeEach(() => {
+    revisar.mockReset();
+    extraPedido = { estado: "confirmado", puede_aprobar_ordenes: true, ordenes: cuenta };
+    ordenes = [{
+      id: 20, numero: "OT-20", cantidad: 60, estado: "pendiente", observaciones: "", editable: true, nota_produccion: "Usar bobina madre", motivo_reenvio: "",
+      modificados: [{ area: "Extrusión", campo: "Material", anterior: "PEBD", nuevo: "PEAD", motivo: "" }], completados: [], correcciones: [],
+    }];
+  });
+  afterEach(() => { cleanup(); extraPedido = {}; ordenes = []; });
+  const desdeAviso = () => render(<MemoryRouter initialEntries={["/pedido?pedido=7"]}><PedidoPage /></MemoryRouter>);
+
+  it("el aviso abre el pedido con lo que cambió Producción y la ejecutiva la aprueba", () => {
+    desdeAviso();
+    expect(screen.getByText("Falta: 1 OT por aprobar.")).toBeTruthy();
+    expect(screen.getByRole("listitem").textContent).toBe("Extrusión · Material: PEBD → PEAD");
+    expect(screen.queryByRole("button", { name: /Editar parámetros|Homologar/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Aprobar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar aprobación" }));
+    expect(revisar.mock.calls[0][0]).toEqual({ ordenId: 20, decision: "aceptar", observaciones: "" });
+  });
+
+  it("rechazar exige el motivo", () => {
+    desdeAviso();
+    fireEvent.click(screen.getByRole("button", { name: "Rechazar" }));
+    const enviar = screen.getByRole("button", { name: "Confirmar rechazo" }) as HTMLButtonElement;
+    expect(enviar.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText(/Motivo del rechazo/), { target: { value: "Medida equivocada" } });
+    fireEvent.click(enviar);
+    expect(revisar.mock.calls[0][0]).toEqual({ ordenId: 20, decision: "rechazar", observaciones: "Medida equivocada" });
+  });
+
+  it("no la aprueba quien no lleva al cliente", () => {
+    extraPedido = { ...extraPedido, puede_aprobar_ordenes: false, puede_gestionar: false };
+    desdeAviso();
+    expect(screen.getByText("OT-20")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Aprobar" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Revisar OT" })).toBeNull();
+  });
+
+  it("con la OT aprobada y el producto sin homologar todavía no es oficial", () => {
+    extraPedido = { ...extraPedido, estado: "pendiente_homologacion", ordenes: { ...cuenta, por_aprobar: 0, aceptadas: 1, por_homologar: 1 } };
+    desdeAviso();
+    expect(screen.getByText("Falta: 1 producto por homologar en Almacenes.")).toBeTruthy();
+    expect(screen.getAllByText("Pendiente de homologación").length).toBeGreaterThan(1);
+    expect(screen.queryByRole("link", { name: "Ver seguimiento de producción" })).toBeNull();
+  });
+
+  it("un pedido oficial enlaza a su seguimiento", () => {
+    extraPedido = { ...extraPedido, estado: "habilitado_produccion", ordenes: { ...cuenta, por_aprobar: 0, aceptadas: 1 } };
+    desdeAviso();
+    expect(screen.getByRole("link", { name: "Ver seguimiento de producción" }).getAttribute("href")).toBe("/produccion/pedidos-ids/7");
+  });
+});
+
+describe("Buscar pedidos", () => {
+  const ultima = () => listar.mock.lastCall?.[0];
+  afterEach(cleanup);
+
+  it("busca al escribir, sin botón, y vuelve a la primera página", async () => {
+    render(<MemoryRouter><PedidoPage /></MemoryRouter>);
+    expect(screen.queryByRole("button", { name: "Aplicar" })).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: " ceibo " } });
+    expect(ultima()).toEqual({ estado: "activos", page: 1, page_size: 10 }); // espera la pausa
+    await waitFor(() => expect(ultima()).toEqual({ search: "ceibo", estado: "activos", page: 1, page_size: 10 }));
+    fireEvent.change(screen.getByLabelText("Estado"), { target: { value: "" } });
+    await waitFor(() => expect(ultima()).toEqual({ search: "ceibo", page: 1, page_size: 10 }));
+    fireEvent.click(screen.getByRole("button", { name: "Limpiar" }));
+    await waitFor(() => expect(ultima()).toEqual({ estado: "activos", page: 1, page_size: 10 }));
+  });
+
+  it("con las fechas invertidas avisa y no busca", async () => {
+    render(<MemoryRouter><PedidoPage /></MemoryRouter>);
+    fireEvent.change(screen.getByLabelText(/^Desde/), { target: { value: "2026-12-20" } });
+    fireEvent.change(screen.getByLabelText(/^Hasta/), { target: { value: "2026-12-10" } });
+    expect(screen.getByRole("alert").textContent).toMatch(/fecha inicial/);
+    await new Promise((listo) => setTimeout(listo, 350));
+    expect(ultima()).toEqual({ estado: "activos", page: 1, page_size: 10 });
   });
 });

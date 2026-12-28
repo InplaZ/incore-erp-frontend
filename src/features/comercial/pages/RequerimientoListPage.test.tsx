@@ -84,7 +84,7 @@ describe("Lista de ofertas comerciales", () => {
     expect(within(fila("OF-002")).getByText("Enviada hoy")).toBeInTheDocument();
   });
 
-  it("las pestañas cuentan todas las ofertas y filtran la lista", () => {
+  it("las tarjetas cuentan todas las ofertas y filtran la lista", () => {
     preparar();
     expect(pestaña(/^Todas/)).toHaveTextContent("3");
     expect(pestaña(/^Recibidas/)).toHaveTextContent("1");
@@ -95,6 +95,21 @@ describe("Lista de ofertas comerciales", () => {
     fireEvent.click(pestaña(/^Rechazada/));
     fireEvent.click(screen.getByRole("button", { name: "Ver todas" }));
     expect(screen.getByText("OF-002")).toBeInTheDocument();
+  });
+
+  it("separa las ofertas en curso de las cerradas y tocar otra vez una tarjeta quita su filtro", () => {
+    preparar();
+    const enCurso = within(screen.getByRole("group", { name: "Ofertas en curso" }));
+    expect(enCurso.getByText("En curso · 2")).toBeInTheDocument();
+    // Una en dólares y otra sin precio: no se mezclan monedas.
+    expect(enCurso.getAllByText(/^USD 70/).length).toBeGreaterThan(0);
+    expect(within(screen.getByRole("group", { name: "Ofertas cerradas" })).getByRole("button", { name: /^Confirmada/ })).toHaveTextContent(/Bs 500/);
+    fireEvent.click(pestaña(/^Esperando respuesta/));
+    expect(pestaña(/^Esperando respuesta/)).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByText("OF-001")).not.toBeInTheDocument();
+    fireEvent.click(pestaña(/^Esperando respuesta/));
+    expect(screen.getByText("OF-001")).toBeInTheDocument();
+    expect(pestaña(/^Todas/)).toHaveAttribute("aria-pressed", "true");
   });
 
   it("busca sin importar tildes ni mayúsculas", () => {
