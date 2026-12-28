@@ -12,17 +12,17 @@ export function pendientesPedido(estado: EstadoPedido, ordenes: OrdenesPedido | 
   ];
 }
 
-/** Días que faltan para la entrega, contados por fecha local. null si no hay fecha o el pedido ya terminó. */
-export function plazoEntrega(
-  { fecha_entrega_comprometida: fecha, estado }: Pick<Pedido, "fecha_entrega_comprometida" | "estado">,
-  ahora = new Date(),
-): { texto: string; atrasado: boolean } | null {
-  if (!fecha || estado === "finalizado" || estado === "cancelado") return null;
-  const entrega = new Date(/^\d{4}-\d{2}-\d{2}$/.test(fecha) ? `${fecha}T12:00:00` : fecha);
-  if (Number.isNaN(entrega.getTime())) return null;
-  const dia = (valor: Date) => Date.UTC(valor.getFullYear(), valor.getMonth(), valor.getDate());
-  const dias = Math.round((dia(entrega) - dia(ahora)) / 86_400_000);
-  if (dias === 0) return { texto: "Es hoy", atrasado: false };
+/** Alerta por fecha de entrega; la regla la decide el servidor. */
+export function plazoEntrega({ entrega }: Pick<Pedido, "entrega">): { texto: string; alerta: { nombre: string; tono: string; icono: string } | null } | null {
+  if (!entrega) return null;
+  const { dias, riesgo } = entrega;
   const cantidad = `${Math.abs(dias)} ${Math.abs(dias) === 1 ? "día" : "días"}`;
-  return dias > 0 ? { texto: `En ${cantidad}`, atrasado: false } : { texto: `Atrasado ${cantidad}`, atrasado: true };
+  const texto = dias === 0 ? "Es hoy" : dias === 1 ? "Mañana" : dias > 0 ? `En ${cantidad}` : `Atrasado ${cantidad}`;
+  return { texto, alerta: ALERTAS_ENTREGA[riesgo] ?? null };
 }
+
+const ALERTAS_ENTREGA: Partial<Record<string, { nombre: string; tono: string; icono: string }>> = {
+  riesgo_atraso: { nombre: "En riesgo: faltan 3 días o menos", tono: "font-medium text-amber-700 dark:text-amber-300", icono: "text-[#e0a015]" },
+  riesgo_critico: { nombre: "Riesgo crítico: vence hoy o mañana y la producción no empezó", tono: "font-medium text-red-600 dark:text-red-400", icono: "text-[#d12432]" },
+  atrasado: { nombre: "Atrasado: la fecha de entrega ya pasó", tono: "font-semibold text-red-800 dark:text-red-300", icono: "text-[#9e1d2c] dark:text-[#fb7185]" },
+};

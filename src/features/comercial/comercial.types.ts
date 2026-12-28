@@ -1501,6 +1501,8 @@ export interface Pedido {
   habilitado_produccion_por?: number | null;
   fecha_habilitacion_produccion?: string | null;
   productos_count: number;
+  /** Alerta de entrega con la misma regla que Seguimiento. null si el pedido terminó. */
+  entrega?: { dias: number; riesgo: "en_plazo" | "riesgo_atraso" | "riesgo_critico" | "atrasado" } | null;
   puede_confirmar_comercialmente: boolean;
   /** Lo decide el backend: el cliente está asignado a este ejecutivo. */
   puede_gestionar: boolean;
