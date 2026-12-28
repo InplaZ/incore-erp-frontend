@@ -9,6 +9,8 @@ import {
   type ReactNode,
 } from "react";
 
+import { ChevronDown } from "lucide-react";
+
 export interface SidebarItem {
   /**
    * Identificador único del elemento.
@@ -19,6 +21,11 @@ export interface SidebarItem {
    * Contenido visible.
    */
   label: ReactNode;
+
+  /**
+   * Título bajo el que se muestra. Los del mismo grupo deben ir seguidos.
+   */
+  group?: string;
 
   /**
    * Icono opcional.
@@ -161,6 +168,28 @@ export interface SidebarProps<
   expandLabel?: string;
 }
 
+function agrupar<TItem extends SidebarItem>(items: TItem[]) {
+  const grupos: Array<{ grupo?: string; elementos: TItem[] }> = [];
+  for (const item of items) {
+    const ultimo = grupos.at(-1);
+    if (ultimo && ultimo.grupo === item.group) ultimo.elementos.push(item);
+    else grupos.push({ grupo: item.group, elementos: [item] });
+  }
+  return grupos;
+}
+
+const GRUPOS_CERRADOS = "sidebar:grupos-cerrados";
+
+/** Grupos que la persona cerró; se recuerdan en este navegador. */
+function leerGruposCerrados(): string[] {
+  try {
+    const guardados: unknown = JSON.parse(localStorage.getItem(GRUPOS_CERRADOS) ?? "[]");
+    return Array.isArray(guardados) ? guardados.filter((grupo) => typeof grupo === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
 export function Sidebar<TItem extends SidebarItem = SidebarItem>({
   items = [],
   header,
@@ -199,6 +228,19 @@ export function Sidebar<TItem extends SidebarItem = SidebarItem>({
 
   const [internalMobileOpen, setInternalMobileOpen] =
     useState(defaultMobileOpen);
+
+  const [gruposCerrados, setGruposCerrados] = useState(leerGruposCerrados);
+  const alternarGrupo = (grupo: string) => {
+    const siguientes = gruposCerrados.includes(grupo)
+      ? gruposCerrados.filter((cerrado) => cerrado !== grupo)
+      : [...gruposCerrados, grupo];
+    setGruposCerrados(siguientes);
+    try {
+      localStorage.setItem(GRUPOS_CERRADOS, JSON.stringify(siguientes));
+    } catch {
+      // Sin almacenamiento, solo dura hasta recargar.
+    }
+  };
 
   /*
    * Referencias.
@@ -466,23 +508,37 @@ export function Sidebar<TItem extends SidebarItem = SidebarItem>({
         {/* Navegación */}
         <nav aria-label={ariaLabel} className="flex-1 overflow-y-auto p-3">
           <div className="flex flex-col gap-1">
-            {items.map((item) => {
-              if (renderItem) {
-                return (
-                  <Fragment key={item.id}>
-                    {renderItem(item, {
-                      collapsed,
-                      mobileOpen,
+            {agrupar(items).map(({ grupo, elementos }, indice) => {
+              // Contraído solo hay íconos: una línea separa los grupos y no se ocultan.
+              const abierto = !grupo || collapsed || !gruposCerrados.includes(grupo);
+              return (
+                <Fragment key={`${grupo ?? ""}-${indice}`}>
+                  {grupo && collapsed && <hr className="my-2 border-white/20" />}
+                  {grupo && !collapsed && (
+                    <button
+                      type="button"
+                      aria-expanded={abierto}
+                      onClick={() => alternarGrupo(grupo)}
+                      className="mt-3 flex w-full items-center justify-between rounded-md px-3 py-1.5 text-left text-xs font-semibold uppercase tracking-wide text-white/70 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      {grupo}
+                      <ChevronDown aria-hidden="true" className={`h-4 w-4 transition-transform ${abierto ? "" : "-rotate-90"}`} />
+                    </button>
+                  )}
+                  {abierto && elementos.map((item) => renderItem ? (
+                    <Fragment key={item.id}>
+                      {renderItem(item, {
+                        collapsed,
+                        mobileOpen,
 
-                      closeMobileMenu: () => closeMobileMenu(),
+                        closeMobileMenu: () => closeMobileMenu(),
 
-                      selectItem: () => handleItemSelect(item),
-                    })}
-                  </Fragment>
-                );
-              }
-
-              return renderDefaultItem(item);
+                        selectItem: () => handleItemSelect(item),
+                      })}
+                    </Fragment>
+                  ) : renderDefaultItem(item))}
+                </Fragment>
+              );
             })}
           </div>
         </nav>
