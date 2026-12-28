@@ -73,7 +73,7 @@ export const navigationItems: NavigationItem[] = [
   },
   {
     id: "pedidos-ids",
-    label: "Pedidos e IDs",
+    label: "Seguimiento",
     href: "/produccion/pedidos-ids",
     icon: <Tags className="size-5" />,
   },
@@ -103,9 +103,10 @@ export const navigationItems: NavigationItem[] = [
   },
   {
     id: "liberacion",
-    label: "Aceptar y homologar",
+    label: "Homologación",
     href: "/produccion/liberacion",
     icon: <BadgeCheck className="size-5" />,
+    requiredRoles: ["Almacenes"],
   },
   {
     id: "ejecucion",
@@ -142,7 +143,7 @@ export const navigationItems: NavigationItem[] = [
     label: "Órdenes de trabajo",
     href: "/produccion/ordenes-trabajo",
     icon: <ClipboardList className="size-5" />,
-    requiredRoles: ["Jefe de Producción", "Ejecutivo Comercial"],
+    requiredRoles: ["Jefe de Producción"],
   },
   {
     id: "productos",

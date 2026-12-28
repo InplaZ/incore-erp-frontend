@@ -10,11 +10,9 @@ import { liberacionApi } from "./liberacion.api";
 import { TONO_ORDEN } from "./liberacion.model";
 import type { LiberacionListado, OrdenLiberacion } from "./liberacion.types";
 
-/** Campo de motivo obligatorio que se abre al pulsar el botón. */
-function ConMotivo({ etiqueta, campo = "Motivo del rechazo", confirmar = "Confirmar rechazo", ocupado, onEnviar }: {
+/** Motivo obligatorio del rechazo, que se abre al pulsar el botón. */
+function ConMotivo({ etiqueta, ocupado, onEnviar }: {
   etiqueta: string;
-  campo?: string;
-  confirmar?: string;
   ocupado: boolean;
   onEnviar: (motivo: string) => void;
 }) {
@@ -30,12 +28,12 @@ function ConMotivo({ etiqueta, campo = "Motivo del rechazo", confirmar = "Confir
   return (
     <form className="eje-form" aria-label={etiqueta} onSubmit={enviar}>
       <div className="eje-campos">
-        <label className="eje-campo"><span>{campo}</span>
+        <label className="eje-campo"><span>Motivo del rechazo</span>
           <input className="pid-input" autoFocus value={motivo} onChange={e => setMotivo(e.target.value)} />
         </label>
       </div>
       <div className="prg-row">
-        <button type="submit" className="pid-btn blue" disabled={ocupado || !motivo.trim()}>{confirmar}</button>
+        <button type="submit" className="pid-btn blue" disabled={ocupado || !motivo.trim()}>Confirmar rechazo</button>
         <button type="button" className="pid-btn" disabled={ocupado} onClick={() => setAbierto(false)}>Cancelar</button>
       </div>
     </form>
@@ -109,41 +107,12 @@ export function DetalleOrden({ orden: o, permisos }: { orden: OrdenLiberacion; p
         <div className={`pid-banner ${mensaje.tipo}`} role={mensaje.tipo === "error" ? "alert" : "status"}>{mensaje.texto}</div>
       )}
 
-      <article className={`eje-etapa${o.paso === "aceptar" || o.paso === "rechazada" ? " actual" : ""}`} aria-label="Aceptación comercial">
-        <header>
-          <h3>1. Aceptación comercial</h3>
-          <span className={`pid-badge ${{ pendiente: "pendiente", aceptada: "finalizado", rechazada: "rechazado" }[revision.estado]}`}>
-            {{ pendiente: "Pendiente", aceptada: "Aceptada", rechazada: "Rechazada" }[revision.estado]}
-          </span>
-        </header>
-        {revision.estado !== "pendiente" && <p className="prg-note">{revision.usuario} · {fechaHora(revision.fecha)}</p>}
-        {revision.observaciones && (
-          <div className="pid-banner prg-banner-edit">
-            {revision.estado === "pendiente" ? "Rechazada antes por: " : revision.estado === "rechazada" ? "Motivo: " : ""}{revision.observaciones}
-          </div>
-        )}
-        {revision.estado === "pendiente" && revision.motivo_reenvio && (
-          <div className="pid-banner prg-banner-edit">Producción la reenvió sin cambios: {revision.motivo_reenvio}</div>
-        )}
-        {o.cambios && <CambiosProduccion cambios={o.cambios} />}
-        {revision.estado === "pendiente" && (permisos.puede_aceptar && o.puede_aceptar ? (
-          <div className="prg-row">
-            <button type="button" className="pid-btn blue" disabled={ocupado} onClick={() => ejecutar(() => liberacionApi.revisar(id, "aceptar"))}>Aceptar orden</button>
-            <ConMotivo etiqueta="Rechazar orden" ocupado={ocupado} onEnviar={motivo => ejecutar(() => liberacionApi.revisar(id, "rechazar", motivo))} />
-          </div>
-        ) : <p className="prg-note">La acepta o rechaza {o.ejecutivo ? `${o.ejecutivo}, ejecutivo asignado al cliente` : "el Ejecutivo Comercial"}.</p>)}
-        {revision.estado === "rechazada" && (permisos.puede_reenviar ? (
-          <div className="prg-row">
-            <Link className="pid-btn" to="/produccion/ordenes-trabajo">Corregir parámetros</Link>
-            <p className="prg-note">Al corregir un parámetro, la orden vuelve sola a Comercial.</p>
-            <ConMotivo etiqueta="Reenviar sin cambios" campo="¿Por qué no hace falta corregirla?" confirmar="Reenviar a Comercial" ocupado={ocupado} onEnviar={motivo => ejecutar(() => liberacionApi.reenviar(id, motivo))} />
-          </div>
-        ) : <p className="prg-note">La corrige el Jefe de Producción y vuelve a Comercial.</p>)}
-      </article>
+      <p className="prg-note">Orden aprobada por {revision.usuario || "la ejecutiva"} · {fechaHora(revision.fecha)}</p>
+      {o.cambios && <CambiosProduccion cambios={o.cambios} />}
 
       <article className={`eje-etapa${o.paso === "homologar" || o.paso === "no_homologado" ? " actual" : ""}`} aria-label="Homologación">
         <header>
-          <h3>2. Homologación</h3>
+          <h3>Homologación</h3>
           {homologacion && (
             <span className={`pid-badge ${{ pendiente: "pendiente", homologado: "finalizado", rechazado: "rechazado" }[homologacion.estado]}`}>
               {{ pendiente: "Pendiente", homologado: "Homologado", rechazado: "Rechazada" }[homologacion.estado]}
@@ -161,8 +130,7 @@ export function DetalleOrden({ orden: o, permisos }: { orden: OrdenLiberacion; p
             </p>
             {homologacion.observaciones && <div className="pid-banner prg-banner-edit">{homologacion.observaciones}</div>}
             {homologacion.estado !== "homologado" && (
-              revision.estado !== "aceptada" ? <p className="prg-note">Se habilita cuando Comercial acepta la orden.</p>
-              : !permisos.puede_homologar ? <p className="prg-note">La registra Almacenes.</p>
+              !permisos.puede_homologar ? <p className="prg-note">La registra Almacenes.</p>
               : (
                 <>
                   <FormHomologar

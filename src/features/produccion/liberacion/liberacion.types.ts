@@ -1,7 +1,7 @@
 import type { CambiosOT } from "@/features/comercial/comercial.types";
 import type { IdEjecucion } from "../ejecucion/ejecucion.types";
 
-export type PasoOrden = "aceptar" | "rechazada" | "homologar" | "no_homologado" | "lista";
+export type PasoOrden = "homologar" | "no_homologado" | "lista";
 export type EstadoRevision = "pendiente" | "aceptada" | "rechazada";
 export type EstadoHomologacion = "pendiente" | "homologado" | "rechazado";
 
@@ -17,13 +17,8 @@ export interface OrdenLiberacion {
   ficha: Array<{ campo: string; valor: string }>;
   paso: PasoOrden;
   paso_label: string;
-  /** Con la OT pendiente y observaciones, es el motivo del rechazo anterior. */
   revision: { estado: EstadoRevision; usuario: string; fecha: string | null; observaciones: string; motivo_reenvio: string };
   cambios: CambiosOT;
-  /** Tiene el permiso comercial y el cliente está asignado a este ejecutivo. */
-  puede_aceptar: boolean;
-  /** Ejecutivo asignado al cliente. */
-  ejecutivo: string;
   /** null si el detalle no tiene un producto de catálogo que se pueda homologar. */
   homologacion: {
     producto: { id: number; codigo: string; nombre: string };
@@ -37,9 +32,7 @@ export interface OrdenLiberacion {
 }
 
 export interface LiberacionListado {
-  puede_aceptar: boolean;
   puede_homologar: boolean;
-  puede_reenviar: boolean;
   ordenes: OrdenLiberacion[];
 }
 

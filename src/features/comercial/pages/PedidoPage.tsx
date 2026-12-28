@@ -1,28 +1,32 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { BadgeCheck, ChevronLeft, ChevronRight, CircleDollarSign, Eye, LoaderCircle, PackageCheck, RotateCcw, Search, Wallet, type LucideIcon } from "lucide-react";
 
 import { Card } from "@/components/ui";
 import type { ApiQueryParams } from "@/api/api.types";
 import { useConfirmarPedido, usePedidoConDetalles, usePedidos, useResumenPedidos } from "../comercial.hooks";
-import type { EstadoPedido, Pedido, PedidoConDetalles, PedidoResumen, SnapshotValor } from "../comercial.types";
+import type { EstadoPedido, OrdenesPedido, Pedido, PedidoConDetalles, PedidoResumen, SnapshotValor } from "../comercial.types";
+import { getPedidoEstadoLabel } from "../utils/comercial.formatters";
+import { pendientesPedido } from "../utils/pedidos.model";
+import RevisionComercialOT from "@/features/produccion/components/RevisionComercialOT";
 import RegistrarReclamoBoton from "@/features/reclamos/components/RegistrarReclamoBoton";
 import { useAuthStore } from "@/app/store/auth.store";
 
 const PAGE_SIZE = 10;
-const EMPTY_FILTERS = { search: "", estado: "comercial", desde: "", hasta: "" };
+const EMPTY_FILTERS = { search: "", estado: "activos", desde: "", hasta: "" };
 type PedidoFilters = typeof EMPTY_FILTERS;
-type EstadoFiltro = "comercial" | "confirmados" | EstadoPedido;
+type EstadoFiltro = "activos" | "confirmados" | EstadoPedido;
 
 const ESTADOS_PEDIDO: Array<[EstadoFiltro, string]> = [
-  ["comercial", "Borrador y confirmados"],
-  ["borrador", "Borrador"],
-  ["confirmado", "Confirmado"],
-  ["habilitado_produccion", "Habilitado para Producción"],
+  ["activos", "Sin finalizar"],
+  ["borrador", getPedidoEstadoLabel("borrador")],
+  ["confirmado", getPedidoEstadoLabel("confirmado")],
+  ["pendiente_homologacion", getPedidoEstadoLabel("pendiente_homologacion")],
+  ["habilitado_produccion", getPedidoEstadoLabel("habilitado_produccion")],
+  ["en_produccion", getPedidoEstadoLabel("en_produccion")],
+  ["finalizado", getPedidoEstadoLabel("finalizado")],
+  ["cancelado", getPedidoEstadoLabel("cancelado")],
   ["confirmados", "Confirmados y posteriores"],
-  ["en_produccion", "En producción"],
-  ["finalizado", "Finalizado"],
-  ["cancelado", "Cancelado"],
 ];
 
 function money(value: string | number | undefined, currency: "BOB" | "USD") {
@@ -41,18 +45,6 @@ function displayMoneyByCurrency(summary?: PedidoResumen, key: "valor_comprometid
   const currencies = (["BOB", "USD"] as const).filter(currency => summary?.por_moneda?.[currency]);
   if (!currencies.length) return <span>{money(0, "BOB")}</span>;
   return currencies.map(currency => <span key={currency} className="block">{money(summary?.por_moneda?.[currency]?.[key], currency)}</span>);
-}
-
-function statusLabel(status: EstadoPedido) {
-  return ({
-    borrador: "Borrador",
-    confirmado: "Confirmado",
-    habilitado_produccion: "Habilitado para Producción",
-    en_produccion: "En producción",
-    finalizado: "Finalizado",
-    cancelado: "Cancelado",
-
-  } satisfies Record<EstadoPedido, string>)[status];
 }
 
 export default function PedidoPage() {
@@ -105,14 +97,6 @@ export default function PedidoPage() {
       setApprovalPedido(null);
       const avisoAsignacion = result.cliente_asignado ? " Este cliente quedó asignado a ti." : "";
 
-      if (result.estado === "habilitado_produccion") {
-        setConfirmationFeedback({
-          kind: "success",
-          message: `${pedido.numero} fue confirmado comercialmente y quedó habilitado para producción. El Jefe de Producción podrá revisar cada producto y generar sus órdenes de trabajo individualmente.${avisoAsignacion}`,
-        });
-        return;
-      }
-
       setConfirmationFeedback(
         result.notificacion_jefe_produccion_enviada
           ? {
@@ -152,7 +136,7 @@ export default function PedidoPage() {
     <header>
       <p className="text-xs font-medium uppercase tracking-wider text-primary">Comercial</p>
       <h1 className="mt-1 text-2xl font-semibold tracking-tight">Pedidos comerciales</h1>
-      <p className="mt-1 text-sm text-muted-foreground">Ofertas aceptadas, revisiones técnicas y pedidos confirmados comercialmente.</p>
+      <p className="mt-1 text-sm text-muted-foreground">Confirma los pedidos que aceptó el cliente y aprueba sus órdenes de trabajo para que pasen a producción.</p>
     </header>
 
     <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Resumen financiero de pedidos">
@@ -236,7 +220,7 @@ function PedidoRow({ pedido, canApprove, isConfirming, onConfirm, onDetail }: { 
     <td className="whitespace-nowrap px-3 py-3 font-medium">{money(pedido.subtotal, pedido.moneda)}</td>
     <td className="whitespace-nowrap px-3 py-3">{money(pedido.anticipo_recibido, pedido.moneda)}</td>
     <td className="whitespace-nowrap px-3 py-3">{money(Math.max(0, Number(pedido.subtotal) - Number(pedido.anticipo_recibido)), pedido.moneda)}</td>
-    <td className="px-3 py-3"><PedidoStatus status={pedido.estado} /></td>
+    <td className="px-3 py-3"><PedidoStatus status={pedido.estado} /><Pendientes estado={pedido.estado} ordenes={pedido.ordenes} /></td>
     <td className="px-3 py-3"><RevisionStatus status={pedido.estado_revision_tecnica ?? null} /></td>
     <td className="px-3 py-3 text-center">{pedido.productos_count}</td>
     <td className="px-3 py-3"><div className="flex flex-wrap gap-2">
@@ -262,6 +246,9 @@ function PedidoRow({ pedido, canApprove, isConfirming, onConfirm, onDetail }: { 
           Confirmar
         </button>
       )}
+      {canApprove && pedido.puede_gestionar && (pedido.ordenes?.por_aprobar ?? 0) > 0 && (
+        <button type="button" onClick={onDetail} className="inline-flex items-center gap-1.5 rounded-md bg-primary px-2.5 py-2 text-xs font-medium text-primary-foreground">Revisar OT</button>
+      )}
     </div></td>
   </tr>;
 }
@@ -275,13 +262,18 @@ function RevisionStatus({ status }: { status: Pedido["estado_revision_tecnica"] 
 function PedidoStatus({ status }: { status: EstadoPedido }) {
   const styles: Record<EstadoPedido, string> = {
     borrador: "bg-amber-100 text-amber-800",
-    confirmado: "bg-emerald-100 text-emerald-800",
-    habilitado_produccion: "bg-blue-100 text-blue-800",
+    confirmado: "bg-orange-100 text-orange-800",
+    pendiente_homologacion: "bg-violet-100 text-violet-800",
+    habilitado_produccion: "bg-emerald-100 text-emerald-800",
     en_produccion: "bg-blue-100 text-blue-800",
     finalizado: "bg-slate-100 text-slate-800",
     cancelado: "bg-rose-100 text-rose-800",
   };
-  return <span className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${styles[status]}`}>{statusLabel(status)}</span>;
+  return <span className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${styles[status]}`}>{getPedidoEstadoLabel(status)}</span>;
+}
+
+function Pendientes({ estado, ordenes }: { estado: EstadoPedido; ordenes?: OrdenesPedido }) {
+  return pendientesPedido(estado, ordenes).map(texto => <span key={texto} className="mt-1 block text-xs text-muted-foreground">{texto}</span>);
 }
 
 function ProductIdentification({ line }: { line: PedidoConDetalles["detalles"][number] }) {
@@ -381,11 +373,17 @@ function PedidoDetailModal({ pedidoId, onClose }: { pedidoId: number; onClose: (
   const anticipoRegistrado = Number(order?.anticipo_recibido ?? 0);
   const saldoPorCobrar = Math.max(0, valorComprometido - anticipoRegistrado);
   const excedenteAnticipo = Math.max(0, anticipoRegistrado - valorComprometido);
+  const pendientes = order ? pendientesPedido(order.estado, order.ordenes) : [];
+  // Al abrir, muestra la primera OT que le toca revisar a la ejecutiva.
+  const ordenPorAprobar = order?.puede_aprobar_ordenes
+    ? data?.detalles.flatMap(line => line.ordenes_revision ?? []).find(orden => orden.estado === "pendiente")?.id ?? null
+    : null;
+  const esOficial = order && ["habilitado_produccion", "en_produccion", "finalizado"].includes(order.estado);
 
   return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
     <section role="dialog" aria-modal="true" aria-labelledby="pedido-detail-title" className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-xl border border-border bg-background shadow-xl">
       <header className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-border bg-background px-5 py-4">
-        <div><h2 id="pedido-detail-title" className="text-lg font-semibold">{order ? `Pedido ${order.numero}` : "Detalle del pedido"}</h2><p className="mt-1 text-sm text-muted-foreground">Productos y condiciones de la versión aceptada vigente.</p></div>
+        <div><div className="flex flex-wrap items-center gap-2"><h2 id="pedido-detail-title" className="text-lg font-semibold">{order ? `Pedido ${order.numero}` : "Detalle del pedido"}</h2>{order && <PedidoStatus status={order.estado} />}</div><p className="mt-1 text-sm text-muted-foreground">Productos y condiciones de la versión aceptada vigente.</p></div>
         <div className="flex shrink-0 gap-2">
           {order && <RegistrarReclamoBoton cliente={order.cuenta_comercial.id} pedido={{ id: pedidoId, numero: order.numero }} className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted" />}
           <button type="button" onClick={onClose} className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted">Cerrar</button>
@@ -402,8 +400,15 @@ function PedidoDetailModal({ pedidoId, onClose }: { pedidoId: number; onClose: (
               <DetailValue label="Valor comprometido vigente" value={money(valorComprometido, currency)} />
               <DetailValue label="Anticipo registrado" value={money(anticipoRegistrado, currency)} />
               <DetailValue label="Saldo por cobrar" value={money(saldoPorCobrar, currency)} />
-              <DetailValue label="Estado" value={order ? statusLabel(order.estado) : "—"} />
+              <DetailValue label="Estado" value={order ? getPedidoEstadoLabel(order.estado) : "—"} />
             </div>
+            {order && (pendientes.length > 0 || esOficial) && <div role="status" className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm ${pendientes.length ? "border-amber-300 bg-amber-50 text-amber-950" : "border-emerald-200 bg-emerald-50 text-emerald-900"}`}>
+              <span>
+                {esOficial ? "Pedido oficial: órdenes de trabajo aprobadas y productos homologados." : "Será oficial con todas sus órdenes de trabajo aprobadas y sus productos homologados."}
+                {pendientes.length > 0 && <strong className="ml-1">Falta: {pendientes.join(" · ")}.</strong>}
+              </span>
+              {esOficial && <Link to={`/produccion/pedidos-ids/${pedidoId}`} className="font-medium underline">Ver seguimiento de producción</Link>}
+            </div>}
             {currentAcceptedVersion && <CommercialConditions conditions={currentAcceptedVersion.condiciones_comerciales} />}
             {excedenteAnticipo > 0 && <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
               El anticipo registrado supera el importe de la versión vigente por {money(excedenteAnticipo, currency)}. Requiere gestión manual.
@@ -423,8 +428,11 @@ function PedidoDetailModal({ pedidoId, onClose }: { pedidoId: number; onClose: (
                 <div className="mt-3 flex flex-wrap items-start justify-between gap-2 border-t border-border pt-3 text-sm">
                   <span>Revisión técnica: <TechnicalStatus status={line.estado_revision_tecnica} /></span>
                   {line.observacion_tecnica && <p className="max-w-xl whitespace-pre-wrap text-orange-800">{line.observacion_tecnica}</p>}
-                  {line.produccion_asociada && <span className="text-xs text-muted-foreground">Tiene producción asociada</span>}
                 </div>
+                {(line.ordenes_revision ?? []).length > 0 && <section aria-label="Órdenes de trabajo" className="mt-3 border-t border-border pt-3">
+                  <h4 className="mb-2 text-sm font-semibold">Órdenes de trabajo</h4>
+                  <RevisionComercialOT line={line} canReview={Boolean(order?.puede_aprobar_ordenes)} ordenDestacada={ordenPorAprobar} />
+                </section>}
               </article>)}</div> : <p className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">El pedido no tiene productos asociados.</p>}
             </div>
             <OrderVersionHistory versions={data.historial_versiones} currency={currency} />

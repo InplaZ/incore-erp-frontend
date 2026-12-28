@@ -31,11 +31,12 @@ export function NuevoPedidoModal({ open, onClose }: NuevoPedidoModalProps) {
           <p className="pid-step">01 · Cotización aceptada</p>
           <p style={{ margin: "0 0 12px" }}>
             Un pedido se genera al aceptar una cotización en <b>Ofertas comerciales</b>. Después se confirma en
-            <b> Pedidos comerciales</b> y aparece aquí, listo para asignarle IDs.
+            <b> Pedidos comerciales</b>.
           </p>
-          <p className="pid-step">02 · IDs de producción</p>
+          <p className="pid-step">02 · Órdenes de trabajo</p>
           <p style={{ margin: 0 }}>
-            Cuando el pedido esté en la cartera, usa <b>+ ID</b> en su fila para generar los IDs de cada producto.
+            El Jefe de Producción genera las órdenes en <b>Órdenes de trabajo</b> y la ejecutiva las aprueba. Con todas
+            aprobadas y los productos homologados, el pedido es oficial y aparece aquí con sus IDs.
           </p>
         </div>
         <div className="pid-modal-foot">

@@ -12,6 +12,7 @@ import { navigationItems } from "../../app/config/navigation";
 
 import { useAuthStore } from "@/app/store/auth.store";
 import { useMarcarNotificacionLeida, useMarcarTodasNotificacionesLeidas, useNotificaciones, useNotificacionesNoLeidasCount } from "@/features/notificaciones/notificaciones.hooks";
+import { rutaNotificacion } from "@/features/notificaciones/notificaciones.rutas";
 import type { HeaderNotification } from "../../components/navigation/Header";
 
 const ContadorAgenda = lazy(() => import("@/features/comercial/components/ContadorAgenda"));
@@ -36,28 +37,9 @@ export function AppLayout() {
 
   const openNotification = (notification: HeaderNotification) => {
     if (!notification.read) markRead.mutate(Number(notification.id));
-    if (notification.entityType === "revision_tecnica" && notification.entityId) {
-      navigate(`/produccion/revisiones-tecnicas?revision=${notification.entityId}`);
-    } else if (notification.entityType === "orden_produccion" && notification.entityId) {
-      navigate(`/produccion/liberacion?id=${notification.entityId}`);
-    } else if (
-      notification.entityType === "pedido" &&
-      notification.entityId &&
-      notification.title.toLowerCase().includes("generar órdenes de trabajo")
-    ) {
-      navigate("/produccion/ordenes-trabajo");
-    } else if (notification.entityType === "orden_produccion" && notification.entityId) {
-      // El aviso a Almacenes trata del producto que falta homologar.
-      navigate(
-        notification.title.toLowerCase().includes("homologación")
-          ? "/productos"
-          : `/produccion/ordenes-trabajo?orden=${notification.entityId}`,
-      );
-    } else if (notification.entityType === "pedido" && notification.entityId) {
-      navigate(`/pedido?pedido=${notification.entityId}`);
-    } else if (notification.entityType === "reclamo" && notification.entityId) {
-      navigate(`/reclamos/${notification.entityId}`);
-    }
+    const original = notificationData.find((item) => String(item.id) === notification.id);
+    const ruta = original && rutaNotificacion(original);
+    if (ruta) navigate(ruta);
   };
 
   //Crear usuario para Header

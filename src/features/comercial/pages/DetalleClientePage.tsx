@@ -1415,8 +1415,9 @@ function PedidosCliente({ clienteId }: { clienteId: number }) {
             <select value={estado} onChange={(event) => { setEstado(event.target.value); setPagina(1); }} aria-label="Estado del pedido" className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground">
               <option value="">Todos los estados</option>
               <option value="borrador">{getPedidoEstadoLabel("borrador")}</option>
-              {/* El servidor incluye también los confirmados en este filtro. */}
-              <option value="habilitado_produccion">Confirmado o habilitado</option>
+              <option value="confirmado">{getPedidoEstadoLabel("confirmado")}</option>
+              <option value="pendiente_homologacion">{getPedidoEstadoLabel("pendiente_homologacion")}</option>
+              <option value="habilitado_produccion">{getPedidoEstadoLabel("habilitado_produccion")}</option>
               <option value="en_produccion">{getPedidoEstadoLabel("en_produccion")}</option>
               <option value="finalizado">{getPedidoEstadoLabel("finalizado")}</option>
               <option value="cancelado">{getPedidoEstadoLabel("cancelado")}</option>

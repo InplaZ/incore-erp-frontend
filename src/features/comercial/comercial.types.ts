@@ -1453,10 +1453,22 @@ export type CotizacionDetalleUpdate =
 export type EstadoPedido =
   | "borrador"
   | "confirmado"
+  | "pendiente_homologacion"
   | "habilitado_produccion"
   | "en_produccion"
   | "finalizado"
   | "cancelado";
+
+/** Avance de las órdenes de trabajo de un pedido. */
+export interface OrdenesPedido {
+  total: number;
+  aceptadas: number;
+  por_aprobar: number;
+  rechazadas: number;
+  /** Falta poner en una OT todo o parte de lo pedido. */
+  productos_sin_orden: number;
+  por_homologar: number;
+}
 
 export interface Pedido {
   id: number;
@@ -1490,6 +1502,7 @@ export interface Pedido {
   puede_confirmar_comercialmente: boolean;
   /** Lo decide el backend: el cliente está asignado a este ejecutivo. */
   puede_gestionar: boolean;
+  ordenes?: OrdenesPedido;
   created_at: string;
   updated_at: string;
 }
@@ -1628,6 +1641,8 @@ export interface PedidoDetalleVista {
   orden_produccion_estado: string | null;
   tipo_aprobacion: "homologado" | "viable" | "no_viable" | null;
   ordenes_revision: OrdenRevisionComercial[];
+  /** Lo que falta poner en una OT; un producto se puede repartir en varias. */
+  cantidad_sin_orden: number;
   producto_version: {
     id: number;
     numero_version: number;
@@ -1693,6 +1708,9 @@ export interface PedidoConDetalles {
     fecha_aprobacion_comercial: string | null;
     habilitado_produccion_por: number | null;
     fecha_habilitacion_produccion: string | null;
+    /** Aprueba las OT la ejecutiva del cliente. */
+    puede_aprobar_ordenes?: boolean;
+    ordenes?: OrdenesPedido;
   };
   detalles: PedidoDetalleVista[];
   cantidad_detalles: number;

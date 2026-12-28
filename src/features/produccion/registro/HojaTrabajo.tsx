@@ -1,3 +1,4 @@
+import { AvisoBloqueo } from "../ejecucion/components/AvisoBloqueo";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 
@@ -101,7 +102,7 @@ export function HojaTrabajo({ etapa, area }: { etapa: number; area: AreaRegistro
 
         {mensaje && <div className={`pid-banner ${mensaje.tipo}`} role={mensaje.tipo === "error" ? "alert" : "status"}>{mensaje.texto}</div>}
         {!h.ruta_aprobada && <div className="pid-banner prg-banner-edit">El Jefe de Producción todavía no aprobó la ruta.</div>}
-        {h.bloqueo && <div className="pid-banner prg-banner-edit">Todavía no se puede iniciar. {h.bloqueo} <Link className="pid-link" to={`/produccion/liberacion?id=${h.orden_produccion.id}`}>Aceptar y homologar</Link></div>}
+        <AvisoBloqueo bloqueo={h.bloqueo} ordenId={h.orden_produccion.id} pedidoId={h.pedido?.id} />
         {(o.paso === "recibir" || o.paso === "esperar") && (
           <div className="pid-banner prg-banner-edit">
             {o.paso === "recibir" ? `Hay ${fmt(o.wip.por_recibir, 2)} kg en tránsito: confírmalos para empezar. ` : "Todavía no llegó material del área anterior. "}

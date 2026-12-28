@@ -1,6 +1,6 @@
 /**
  * Ejecución — crear la ruta de cada ID, aprobarla y registrar la producción por etapas.
- * Lo registrado aquí mueve los avances de Pedidos e IDs, Programación y Cola de producción.
+ * Lo registrado aquí mueve los avances de Seguimiento, Programación y Cola de producción.
  */
 import { useMemo, useState } from "react";
 import { RefreshCw } from "lucide-react";
@@ -83,7 +83,7 @@ export default function EjecucionPage() {
               </thead>
               <tbody>
                 {visibles.length === 0 && (
-                  <tr><td colSpan={6} className="pid-empty">{ids.length ? "No hay IDs con este filtro." : "No hay IDs en seguimiento. Genéralos en Pedidos e IDs."}</td></tr>
+                  <tr><td colSpan={6} className="pid-empty">{ids.length ? "No hay IDs con este filtro." : "No hay IDs en seguimiento. Aparecen cuando el pedido es oficial."}</td></tr>
                 )}
                 {visibles.map(id => {
                   const orden = id.orden_produccion;

@@ -9,6 +9,7 @@ vi.mock("@/api/api.config", () => ({ api }));
 import OrdenTrabajoFormulario from "./OrdenTrabajoFormulario";
 
 const line = {
+  cantidad_sin_orden: 100,
   id: 7, cantidad: 100, ordenes_revision: [], orden_produccion_lote: null, producto_version: null,
   especificacion_snapshot: {
     nombre: "Bobina impresa",

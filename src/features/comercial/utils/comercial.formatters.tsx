@@ -245,13 +245,16 @@ export function getPedidoEstadoLabel(
 ): string {
   switch (estado) {
     case "borrador":
-      return "Borrador";
+      return "Por confirmar";
 
     case "confirmado":
-      return "Confirmado";
+      return "En revisión de OT";
+
+    case "pendiente_homologacion":
+      return "Pendiente de homologación";
 
     case "habilitado_produccion":
-      return "Habilitado para Producción";
+      return "Oficial";
 
     case "en_produccion":
       return "En producción";

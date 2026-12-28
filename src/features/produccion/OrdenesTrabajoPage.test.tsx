@@ -1,11 +1,10 @@
 import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { mutate, auth } = vi.hoisted(() => ({
   mutate: vi.fn(),
-  auth: { roles: [] as { name: string }[], canReview: true, asignado: true },
+  auth: { roles: [] as { name: string }[], canReview: true, sinOrden: 0 },
 }));
 
 vi.mock("@/app/store/auth.store", () => ({
@@ -19,16 +18,18 @@ vi.mock("./ordenes-trabajo.hooks", () => ({
     isLoading: false,
     isError: false,
   }),
+  useReenviarOT: () => ({ mutate, reset: vi.fn(), isPending: false, isError: false }),
   useRevisarOTComercialmente: () => ({ mutate, reset: vi.fn(), isPending: false, isError: false }),
   usePedidosHabilitadosParaOT: () => ({
     data: [
       {
-        pedido: { id: 1, numero: "PED-1", cliente_nombre: "Panadería Sol", puede_gestionar: auth.asignado },
+        pedido: { id: 1, numero: "PED-1", cliente_nombre: "Panadería Sol", puede_gestionar: true },
         detalle: {
           detalles: [
             {
               id: 7,
               cantidad: 100,
+              cantidad_sin_orden: auth.sinOrden,
               unidad_comercial: "kg",
               produccion_asociada: true,
               orden_produccion_id: 20,
@@ -66,48 +67,7 @@ describe("OrdenesTrabajoPage", () => {
     mutate.mockClear();
     auth.roles = [{ name: "Ejecutivo Comercial" }];
     auth.canReview = true;
-    auth.asignado = true;
-  });
-
-  it("no deja revisar la OT de un cliente de otro ejecutivo", () => {
-    auth.asignado = false;
-    renderPage();
-    expect(screen.getByText("Pendiente de Comercial")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Aceptar" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Rechazar" })).toBeNull();
-  });
-
-  it("permite a la ejecutiva aceptar solo la OT pendiente", async () => {
-    renderPage();
-    expect(screen.queryByText("Editar parámetros")).toBeNull();
-    expect(screen.queryByText("Corregir error")).toBeNull();
-    // La orden de la notificación muestra sus datos y qué se corrigió.
-    expect(screen.getByText("PEBD")).toBeInTheDocument();
-    const cambios = screen.getAllByRole("listitem").map((item) => item.textContent);
-    expect(cambios).toEqual([
-      "Extrusión · Micraje: 35 → 40 (Error de carga)",
-      "Extrusión · Material: PEBD → PEAD",
-      "Flexografía · Solvente: S-1",
-    ]);
-    // La que no cambió lo dice.
-    expect(screen.getAllByText("Sin cambios respecto a lo confirmado por el cliente.")).toHaveLength(1);
-    expect(screen.getByText(/Usar bobina madre/)).toBeInTheDocument();
-    expect(screen.queryByText("Pedidos con productos pendientes")).toBeNull();
-    expect(screen.getAllByRole("button", { name: "Aceptar" })).toHaveLength(1);
-
-    await userEvent.click(screen.getByRole("button", { name: "Aceptar" }));
-    await userEvent.click(screen.getByRole("button", { name: "Confirmar aceptación" }));
-    expect(mutate.mock.calls[0][0]).toEqual({ ordenId: 20, decision: "aceptar", observaciones: "" });
-  });
-
-  it("exige un motivo para rechazar", async () => {
-    renderPage();
-    await userEvent.click(screen.getByRole("button", { name: "Rechazar" }));
-    const confirmar = screen.getByRole("button", { name: "Confirmar rechazo" });
-    expect(confirmar).toBeDisabled();
-    await userEvent.type(screen.getByRole("textbox"), "Medida equivocada");
-    await userEvent.click(confirmar);
-    expect(mutate.mock.calls[0][0].observaciones).toBe("Medida equivocada");
+    auth.sinOrden = 0;
   });
 
   it("muestra al Jefe el estado sin botones de aprobación", () => {
@@ -116,7 +76,21 @@ describe("OrdenesTrabajoPage", () => {
     renderPage();
     expect(screen.getByText("Editar parámetros")).toBeInTheDocument();
     expect(screen.getByText("Corregir error")).toBeInTheDocument();
-    expect(screen.getByText("Pendiente de Comercial")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Aceptar" })).toBeNull();
+    expect(screen.getByText("Por aprobar")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Aprobar" })).toBeNull();
+  });
+
+  it("la ejecutiva consulta: la aprobación está en Pedidos comerciales", () => {
+    renderPage();
+    expect(screen.getByText(/las aprueba en Pedidos comerciales/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Aprobar" })).toBeNull();
+  });
+
+  it("un producto con una parte sin OT sigue pendiente para el Jefe", () => {
+    auth.roles = [{ name: "Jefe de Producción" }];
+    auth.sinOrden = 25;
+    renderPage();
+    expect(screen.getByText("Falta OT para 25 kg")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Revisar datos técnicos" })).toBeInTheDocument();
   });
 });

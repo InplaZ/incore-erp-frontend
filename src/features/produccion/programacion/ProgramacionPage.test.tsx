@@ -245,7 +245,7 @@ describe("ProgramacionPage", () => {
     expect(within(doc).getByText("Confección")).toBeInTheDocument();
     expect(within(doc).getByText("10,000 kg")).toBeInTheDocument();
     expect(within(doc).getByText("90,000 kg")).toBeInTheDocument();
-    expect(within(doc).getByRole("link", { name: "Ver en Pedidos e IDs" })).toHaveAttribute("href", "/produccion/pedidos-ids/1");
+    expect(within(doc).getByRole("link", { name: "Ver en Seguimiento" })).toHaveAttribute("href", "/produccion/pedidos-ids/1");
   });
 
   it("la cola de trabajo valida y habilita kg de la jornada", async () => {

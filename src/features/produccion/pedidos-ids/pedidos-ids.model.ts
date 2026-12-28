@@ -366,7 +366,7 @@ export function resumenPorRiesgo(pedidos: PedidoIdsPedido[]) {
 /* Permisos para generar IDs                                           */
 /* ------------------------------------------------------------------ */
 
-export const ESTADOS_PEDIDO_CON_ID = ["confirmado", "habilitado_produccion", "en_produccion"];
+export const ESTADOS_PEDIDO_CON_ID = ["habilitado_produccion", "en_produccion"];
 
 export function pedidoAdmiteIds(pedido: PedidoIdsPedido) {
   return ESTADOS_PEDIDO_CON_ID.includes(pedido.estado_pedido);

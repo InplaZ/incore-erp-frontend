@@ -1,6 +1,5 @@
 /**
- * Aceptar y homologar — lo que cada OT necesita antes de producir:
- * Comercial la acepta y Almacenes homologa su producto.
+ * Homologación — Almacenes homologa los productos nuevos de las OT que la ejecutiva ya aprobó.
  */
 import { useMemo, useState } from "react";
 import { RefreshCw } from "lucide-react";
@@ -34,8 +33,8 @@ export default function LiberacionPage() {
       <header className="pid-top">
         <div>
           <div className="pid-eyebrow">INCORE / Trazabilidad y control</div>
-          <h1 className="pid-title">Aceptar y homologar</h1>
-          <p className="pid-subtitle">Comercial acepta cada orden de trabajo y Almacenes homologa su producto antes de producir</p>
+          <h1 className="pid-title">Homologación</h1>
+          <p className="pid-subtitle">Almacenes homologa los productos nuevos de las órdenes aprobadas, antes de producirlos</p>
         </div>
         <div className="pid-top-actions">
           <span className="pid-chip">{rolLiberacion(q.data)}</span>
@@ -82,7 +81,7 @@ export default function LiberacionPage() {
               </thead>
               <tbody>
                 {visibles.length === 0 && (
-                  <tr><td colSpan={5} className="pid-empty">{ordenes.length ? "No hay órdenes con este filtro." : "No hay órdenes de trabajo en seguimiento."}</td></tr>
+                  <tr><td colSpan={5} className="pid-empty">{ordenes.length ? "No hay órdenes con este filtro." : "No hay órdenes de trabajo aprobadas."}</td></tr>
                 )}
                 {visibles.map(o => (
                   <tr key={o.orden_produccion.id} className={`pid-row${o.orden_produccion.id === elegido ? " open" : ""}`}>
@@ -105,7 +104,7 @@ export default function LiberacionPage() {
 
         <section className="pid-card prg-card" aria-label="Detalle de la orden">
           {orden && q.data ? <DetalleOrden key={elegido} orden={orden} permisos={q.data} />
-            : <p className="pid-empty">{elegido ? "La orden no está en seguimiento o ya terminó." : "Elige una orden para aceptarla u homologar su producto."}</p>}
+            : <p className="pid-empty">{elegido ? "La orden todavía no está aprobada o ya terminó." : "Elige una orden para homologar su producto."}</p>}
         </section>
       </div>
     </main>
