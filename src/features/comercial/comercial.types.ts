@@ -457,6 +457,8 @@ export interface ProductoCotizadoEnSolicitud {
     impresion: boolean;
     color_impresion: string[];
     archivo_color_impresion: string | null;
+    /** Los demás diseños; el primero es `archivo_color_impresion`. */
+    disenos_adicionales?: string[];
     referencia_diseno?: string;
     tipo_impresion: string;
     tratamiento_impresion: string;
