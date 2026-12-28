@@ -81,6 +81,7 @@ const OFERTA_TERMINADA = new Set<SolicitudComercial["estado"]>([
 import MotivoCierre, { ETIQUETA_CIERRE } from "@/features/comercial/components/ofertas/MotivoCierre";
 import NuevaActividadModal from "@/features/comercial/components/actividades/NuevaActividadModal";
 import AvisoCancelada from "@/features/comercial/components/actividades/AvisoCancelada";
+import ReclamosCliente from "@/features/reclamos/components/ReclamosCliente";
 import HistorialCliente from "@/features/comercial/components/HistorialCliente";
 import ActividadMenu from "@/features/comercial/components/actividades/ActividadMenu";
 import RegistrarComunicacionModal from "@/features/comercial/components/RegistrarComunicacionModal";
@@ -446,6 +447,7 @@ function DetallesCliente() {
               ))}
             </div>
           )}
+          <ReclamosCliente clienteId={clienteId} />
           <div className="grid gap-5 lg:grid-cols-2">
             {/* Sin un contacto se muestran los datos principales del cliente. */}
             <Panel

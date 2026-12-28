@@ -268,7 +268,7 @@ export interface DocumentoCuentaComercialCreate {
 /** Un hecho de la línea de tiempo de un cliente o de una actividad. */
 export interface EventoLineaTiempo {
   id: string;
-  categoria: "ficha" | "actividad" | "oferta" | "pedido";
+  categoria: "ficha" | "actividad" | "oferta" | "pedido" | "reclamo";
   titulo: string;
   detalle: string;
   fecha: string;
@@ -276,6 +276,8 @@ export interface EventoLineaTiempo {
   actividad: number | null;
   solicitud: number | null;
   pedido: number | null;
+  /** Solo en los hechos de un reclamo. */
+  reclamo?: number;
 }
 
 export type ContactoCRMInicial = Omit<ContactoComercialCreate, "cuenta_comercial" | "activo">;

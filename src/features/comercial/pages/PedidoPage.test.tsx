@@ -25,7 +25,7 @@ vi.mock("../comercial.hooks", () => ({
         version_cotizacion_vigente: null,
       },
       detalles: [{ id: 1, cantidad: 1, unidad_comercial: "unidad", peso_kg: 1, precio_unitario: 10, precio_total: 10, observaciones: "", especificacion_snapshot: null, producto_version: null, especificacion_producto_solicitado_version: null }],
-      cantidad_detalles: 1,
+      cantidad_detalles: 1, historial_versiones: [],
     },
     isLoading: false, isError: false,
   }),
@@ -34,6 +34,10 @@ vi.mock("@/app/store/auth.store", () => {
   const estado = { user: { first_name: "Maria", last_name: "Lopez", username: "maria" }, hasPermission: () => true };
   return { useAuthStore: (selector: (valor: typeof estado) => unknown) => selector(estado) };
 });
+
+vi.mock("@/features/reclamos/components/ReclamoModal", () => ({
+  default: ({ clienteInicial, pedidoInicial }: { clienteInicial: number; pedidoInicial: { id: number; numero: string } }) => <p>Reclamo del cliente {clienteInicial}, pedido {pedidoInicial.numero}</p>,
+}));
 
 import PedidoPage from "./PedidoPage";
 
@@ -75,4 +79,12 @@ describe("Confirmar pedido", () => {
     await waitFor(() => expect(screen.getByText(/no se notificó al Jefe de Producción/)).toBeTruthy());
     expect(screen.queryByText(/quedó asignado a ti/)).toBeNull();
   });
+});
+
+it("desde el detalle se registra un reclamo con el cliente y el pedido ya elegidos", () => {
+  render(<MemoryRouter><PedidoPage /></MemoryRouter>);
+  fireEvent.click(screen.getByRole("button", { name: "Ver" }));
+  fireEvent.click(screen.getByRole("button", { name: "Registrar reclamo" }));
+  expect(screen.getByText("Reclamo del cliente 1, pedido PED-7")).toBeTruthy();
+  cleanup();
 });

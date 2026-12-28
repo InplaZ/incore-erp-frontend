@@ -1,4 +1,4 @@
-import { Home, PanelsTopLeft, BriefcaseBusiness, Package, Users, PhoneCallIcon, ShoppingCart, Workflow, Factory, CalculatorIcon, HandCoins, ClipboardList, Tags, CalendarRange, ListOrdered, CirclePlay, BadgeCheck, Blend, ArrowRightLeft, MonitorPlay, NotebookPen, PackageCheck } from "lucide-react";
+import { Home, PanelsTopLeft, BriefcaseBusiness, Package, Users, PhoneCallIcon, ShoppingCart, Workflow, Factory, CalculatorIcon, HandCoins, ClipboardList, Tags, CalendarRange, ListOrdered, CirclePlay, BadgeCheck, Blend, ArrowRightLeft, MonitorPlay, NotebookPen, PackageCheck, MessageSquareWarning } from "lucide-react";
 
 import type { SidebarItem } from "../../components/navigation";
 
@@ -64,6 +64,12 @@ export const navigationItems: NavigationItem[] = [
     label: "Pedidos comerciales",
     href: "/pedido",
     icon: <ShoppingCart className="size-5" />,
+  },
+  {
+    id: "reclamos",
+    label: "Reclamos",
+    href: "/reclamos",
+    icon: <MessageSquareWarning className="size-5" />,
   },
   {
     id: "pedidos-ids",

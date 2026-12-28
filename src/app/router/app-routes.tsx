@@ -4,6 +4,7 @@ import { Navigate } from "react-router-dom";
 import type { AppRoute } from "./route.types";
 
 import { comercialRoutes } from "./routes/comercial.routes";
+import { reclamosRoutes } from "./routes/reclamos.routes";
 // Layout
 const AppLayout = lazy(
   () => import("../../pages/layouts/app-layout"),
@@ -157,6 +158,7 @@ export const appRoutes: AppRoute[] = [
         element: <CotizadorPage />,
       },
       ...comercialRoutes,
+      ...reclamosRoutes,
     ],
   },
 

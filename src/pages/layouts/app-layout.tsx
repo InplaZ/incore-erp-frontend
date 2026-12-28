@@ -55,6 +55,8 @@ export function AppLayout() {
       );
     } else if (notification.entityType === "pedido" && notification.entityId) {
       navigate(`/pedido?pedido=${notification.entityId}`);
+    } else if (notification.entityType === "reclamo" && notification.entityId) {
+      navigate(`/reclamos/${notification.entityId}`);
     }
   };
 

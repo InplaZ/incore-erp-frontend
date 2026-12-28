@@ -48,6 +48,10 @@ vi.mock("../comercial.hooks", () => ({
   useUpdateContactoComercial: () => ({ isPending: false }),
   useDesactivarContactoComercial: () => ({ isPending: false }),
 }));
+vi.mock("@/features/reclamos/reclamos.hooks", () => ({
+  useLineaTiempoReclamos: () => ({ data: [{ id: "r", categoria: "reclamo", titulo: "REC-00003: reclamo registrado", detalle: "", fecha: "2026-12-24T09:00:00Z", usuario: "Maria Lopez", actividad: null, solicitud: null, pedido: null, reclamo: 3 }] }),
+}));
+vi.mock("@/features/reclamos/components/ReclamosCliente", () => ({ default: ({ clienteId }: { clienteId: number }) => <p>Reclamos del cliente {clienteId}</p> }));
 vi.mock("@/features/comercial/components/FichaGeneralEditable", () => ({
   default: ({ onCerrar, onGuardado }: { onCerrar: () => void; onGuardado: () => void }) => (
     <div role="dialog"><p>Formulario de la ficha</p><button onClick={onCerrar}>Cancelar datos</button><button onClick={onGuardado}>Guardar datos</button></div>
@@ -209,6 +213,16 @@ describe("Ficha del cliente", () => {
     fireEvent.change(screen.getByLabelText("Filtrar historial"), { target: { value: "oferta" } });
     expect(screen.queryByText("Actividad cancelada")).toBeNull();
     expect(screen.getByText("El cliente rechazó la oferta")).toBeTruthy();
+  });
+
+  it("el historial incluye los reclamos y lleva a cada uno", () => {
+    abrir();
+    expect(screen.getByText("Reclamos del cliente 1")).toBeTruthy();
+    fireEvent.click(boton("Actividades e historial"));
+    fireEvent.change(screen.getByLabelText("Filtrar historial"), { target: { value: "reclamo" } });
+    expect(screen.getByText("REC-00003: reclamo registrado")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Reclamo" }).getAttribute("href")).toBe("/reclamos/3");
+    expect(screen.queryByText("El cliente rechazó la oferta")).toBeNull();
   });
 
   it("las actividades terminadas no se mezclan con lo que falta hacer", () => {

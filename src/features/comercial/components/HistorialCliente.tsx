@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+
+import { useLineaTiempoReclamos } from "@/features/reclamos/reclamos.hooks";
 
 import { diaCorto, horaDe } from "../agenda.model";
 import { useLineaTiempoCliente } from "../comercial.hooks";
@@ -11,7 +13,14 @@ type Categoria = EventoLineaTiempo["categoria"];
 
 /** Todo lo que pasó con el cliente, de lo más reciente a lo más antiguo. */
 export default function HistorialCliente({ clienteId }: { clienteId: number }) {
-  const { data = [], isLoading, isError } = useLineaTiempoCliente(clienteId);
+  const comercial = useLineaTiempoCliente(clienteId);
+  const reclamos = useLineaTiempoReclamos(clienteId);
+  const { isError } = comercial;
+  const isLoading = comercial.isLoading || reclamos.isLoading;
+  const data = useMemo(
+    () => [...(comercial.data ?? []), ...(reclamos.data ?? [])].sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime()),
+    [comercial.data, reclamos.data],
+  );
   const [categoria, setCategoria] = useState<Categoria | "">("");
   const total = (valor: Categoria) => data.filter((evento) => evento.categoria === valor).length;
 
@@ -21,6 +30,7 @@ export default function HistorialCliente({ clienteId }: { clienteId: number }) {
         <h2 className="text-base font-semibold text-foreground">Historial</h2>
         <p className="mt-1 text-sm text-muted-foreground">Lo que ya pasó con este cliente, desde lo más reciente.</p>
       </header>
+      {reclamos.isError && !isError && <p role="alert" className="px-5 pt-4 text-sm text-destructive">No se pudieron cargar los reclamos; lo demás está completo.</p>}
       {isError ? <p role="alert" className="px-5 py-8 text-sm text-destructive">No se pudo cargar el historial.</p> : (
         <TablaCliente
           columnas={["Cuándo", "Qué pasó", "Quién", "Ver"]}
@@ -57,7 +67,9 @@ export default function HistorialCliente({ clienteId }: { clienteId: number }) {
                 </td>
                 <td className="px-4 py-3 align-top text-muted-foreground">{evento.usuario}</td>
                 <td className="whitespace-nowrap px-4 py-3 align-top">
-                  {evento.pedido
+                  {evento.reclamo
+                    ? <Link to={`/reclamos/${evento.reclamo}`} className="font-medium text-primary hover:underline">Reclamo</Link>
+                    : evento.pedido
                     ? <Link to={`/pedido?pedido=${evento.pedido}`} className="font-medium text-primary hover:underline">Pedido</Link>
                     : evento.solicitud
                       ? <Link to={`/requerimientos/${evento.solicitud}`} className="font-medium text-primary hover:underline">Oferta #{evento.solicitud}</Link>
