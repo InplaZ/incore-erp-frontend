@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const confirmar = vi.fn();
 const revisar = vi.fn();
+const listar = vi.fn();
 let extraPedido: Record<string, unknown> = {};
 let ordenes: unknown[] = [];
 let ejecutivo: string | null = null;
@@ -17,7 +18,7 @@ const pedido = {
 
 vi.mock("../comercial.hooks", () => ({
   useConfirmarPedido: () => ({ mutateAsync: confirmar, isPending: false }),
-  usePedidos: () => ({ data: { count: 1, results: [{ ...pedido, ...extraPedido }] }, isLoading: false, isError: false }),
+  usePedidos: (params: unknown) => { listar(params); return ({ data: { count: 1, results: [{ ...pedido, ...extraPedido }] }, isLoading: false, isError: false }); },
   useResumenPedidos: () => ({ data: undefined, isLoading: true, isError: false }),
   usePedidoConDetalles: () => ({
     data: {
@@ -94,7 +95,8 @@ describe("Confirmar pedido", () => {
 
 it("desde el detalle se registra un reclamo con el cliente y el pedido ya elegidos", () => {
   render(<MemoryRouter><PedidoPage /></MemoryRouter>);
-  fireEvent.click(screen.getByRole("button", { name: "Ver" }));
+  // Cualquier parte de la fila abre el pedido.
+  fireEvent.click(screen.getByText("Sin anticipo"));
   fireEvent.click(screen.getByRole("button", { name: "Registrar reclamo" }));
   expect(screen.getByText("Reclamo del cliente 1, pedido PED-7")).toBeTruthy();
   cleanup();
@@ -153,5 +155,31 @@ describe("Aprobar las órdenes de trabajo", () => {
     extraPedido = { ...extraPedido, estado: "habilitado_produccion", ordenes: { ...cuenta, por_aprobar: 0, aceptadas: 1 } };
     desdeAviso();
     expect(screen.getByRole("link", { name: "Ver seguimiento de producción" }).getAttribute("href")).toBe("/produccion/pedidos-ids/7");
+  });
+});
+
+describe("Buscar pedidos", () => {
+  const ultima = () => listar.mock.lastCall?.[0];
+  afterEach(cleanup);
+
+  it("busca al escribir, sin botón, y vuelve a la primera página", async () => {
+    render(<MemoryRouter><PedidoPage /></MemoryRouter>);
+    expect(screen.queryByRole("button", { name: "Aplicar" })).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: " ceibo " } });
+    expect(ultima()).toEqual({ estado: "activos", page: 1, page_size: 10 }); // espera la pausa
+    await waitFor(() => expect(ultima()).toEqual({ search: "ceibo", estado: "activos", page: 1, page_size: 10 }));
+    fireEvent.change(screen.getByLabelText("Estado"), { target: { value: "" } });
+    await waitFor(() => expect(ultima()).toEqual({ search: "ceibo", page: 1, page_size: 10 }));
+    fireEvent.click(screen.getByRole("button", { name: "Limpiar" }));
+    await waitFor(() => expect(ultima()).toEqual({ estado: "activos", page: 1, page_size: 10 }));
+  });
+
+  it("con las fechas invertidas avisa y no busca", async () => {
+    render(<MemoryRouter><PedidoPage /></MemoryRouter>);
+    fireEvent.change(screen.getByLabelText(/^Desde/), { target: { value: "2026-12-20" } });
+    fireEvent.change(screen.getByLabelText(/^Hasta/), { target: { value: "2026-12-10" } });
+    expect(screen.getByRole("alert").textContent).toMatch(/fecha inicial/);
+    await new Promise((listo) => setTimeout(listo, 350));
+    expect(ultima()).toEqual({ estado: "activos", page: 1, page_size: 10 });
   });
 });

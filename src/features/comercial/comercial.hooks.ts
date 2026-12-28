@@ -3,6 +3,7 @@
 //================================
 
 import {
+  keepPreviousData,
   useMutation,
   useQuery,
   useQueryClient,
@@ -1439,8 +1440,11 @@ export function useRechazarCotizacion() {
 
 export function usePedidos(
   params?: ApiQueryParams,
+  /** Mientras llega lo nuevo deja a la vista lo anterior, para una lista que se filtra al escribir. */
+  { conservar = false }: { conservar?: boolean } = {},
 ) {
   return useQuery({
+    placeholderData: conservar ? keepPreviousData : undefined,
     queryKey: [
       ...comercialQueryKeys.pedidos(),
       params,
@@ -1452,6 +1456,7 @@ export function usePedidos(
 
 export function useResumenPedidos(params?: ApiQueryParams) {
   return useQuery({
+    placeholderData: keepPreviousData,
     queryKey: [...comercialQueryKeys.pedidos(), "resumen", params],
     queryFn: () => pedidosApi.resumen(params),
   });
