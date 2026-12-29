@@ -137,10 +137,27 @@ const initialForm: Wizard = {
 // permanecen separados de las etiquetas legibles que ve el usuario.
 const applications = ["Empaque primario alimenticio", "Empaque secundario alimenticio", "Empaque industrial", "Agricultura y horticultura", "Comercio y supermercados", "Textil y confecciones", "Presentación de marca", "Agrupación y transporte", "Higiene y limpieza", "Otros usos"];
 const opcionesModalidadFuelle = [
-  { value: "ninguno", label: "Sin fuelle", description: "No aplica" },
-  { value: "simetrico", label: "Simétrico", description: "Misma medida" },
-  { value: "asimetrico", label: "Asimétrico", description: "Medidas distintas" },
+  { value: "ninguno", label: "Sin fuelle" },
+  { value: "simetrico", label: "Iguales" },
+  { value: "asimetrico", label: "Distintos" },
 ] as const;
+
+/** Los dos pares de lados que pueden llevar fuelle. */
+const PARES_FUELLE = [
+  {
+    titulo: "Laterales", grupo: "Modalidad de fuelles laterales", medida: "Medida de los fuelles laterales (cm)",
+    simetria: "sideSymmetry", comun: "commonSideMeasure", otroPar: "lengthSideSymmetry",
+    lados: [["Izquierda", "Izquierdo"], ["Derecha", "Derecho"]],
+  },
+  {
+    titulo: "Superior e inferior", grupo: "Modalidad de fuelles superior e inferior", medida: "Medida de los fuelles superior e inferior (cm)",
+    simetria: "lengthSideSymmetry", comun: "commonLengthSideMeasure", otroPar: "sideSymmetry",
+    lados: [["Arriba", "Superior"], ["Abajo", "Inferior"]],
+  },
+] as const;
+
+/** A la vista desde el inicio; los demás se abren con «más». */
+const TROQUELES_PRINCIPALES = ["plana", "camiseta", "boutique", "asa", "solapa"];
 
 function tieneMedidaFuelle(valor: string | number | null | undefined): boolean {
   return valor !== null && valor !== undefined && String(valor).trim() !== "";
@@ -428,7 +445,7 @@ function TroquelSVG({ type }: TroquelSVGProps) {
       viewBox="0 0 120 135"
       role="img"
       aria-label={`Troquel ${type}`}
-      className="h-24 w-full max-w-[90px]"
+      className="h-14 w-full max-w-[64px]"
     >
       {dibujo}
     </svg>
@@ -450,7 +467,7 @@ function FuelleSVG({ sideSymmetry, lengthSideSymmetry, leftMeasure, rightMeasure
   return (
     <svg
       viewBox="0 0 260 220"
-      className="h-[220px] w-full max-w-[260px]"
+      className="h-auto w-full max-w-[190px]"
       role="img"
       aria-label={`Fuelles laterales ${sideSymmetry}; superior e inferior ${lengthSideSymmetry}; izquierdo ${leftMeasure ?? "sin medida"} cm; derecho ${rightMeasure ?? "sin medida"} cm; superior ${topMeasure ?? "sin medida"} cm; inferior ${bottomMeasure ?? "sin medida"} cm`}
     >
@@ -501,43 +518,10 @@ function FuelleSVG({ sideSymmetry, lengthSideSymmetry, leftMeasure, rightMeasure
         />
       )}
 
-      <text
-        x="130"
-        y="22"
-        fontSize="9"
-        textAnchor="middle"
-        fill="#1c77b7"
-      >
-        {`Superior: ${topMeasure ?? "—"}${topMeasure !== null ? " cm" : ""}`}
-      </text>
-      <text
-        x="130"
-        y="202"
-        fontSize="9"
-        textAnchor="middle"
-        fill="#1c77b7"
-      >
-        {`Inferior: ${bottomMeasure ?? "—"}${bottomMeasure !== null ? " cm" : ""}`}
-      </text>
-      <text
-        x="30"
-        y="113"
-        fontSize="9"
-        textAnchor="middle"
-        fill="#1c77b7"
-      >
-        {`Izq: ${leftMeasure ?? "—"}${leftMeasure !== null ? " cm" : ""}`}
-      </text>
-      <text
-        x="230"
-        y="113"
-        fontSize="9"
-        textAnchor="middle"
-        fill="#1c77b7"
-      >
-        {`Der: ${rightMeasure ?? "—"}${rightMeasure !== null ? " cm" : ""}`}
-      </text>
-
+      {/* Solo la medida: el lugar ya dice de qué lado es. */}
+      {([[130, 26, topMeasure], [130, 206, bottomMeasure], [34, 116, leftMeasure], [226, 116, rightMeasure]] as const).map(([x, y, medida]) => medida !== null && (
+        <text key={`${x}-${y}`} x={x} y={y} fontSize="17" textAnchor="middle" fill="#1c77b7">{medida} cm</text>
+      ))}
     </svg>
   );
 }
@@ -662,6 +646,12 @@ export default function ProductoComercialWizardModal({
   const [step, setStep] = useState(0);
   const [form, setForm] = useState<Wizard>(initialForm);
   const [porKilos, setPorKilos] = useState(false);
+  const [masTroqueles, setMasTroqueles] = useState(false);
+  const troquelEsPrincipal = !form.troquel || TROQUELES_PRINCIPALES.includes(form.troquel);
+  const troquelesVisibles = [
+    ...TROQUELES.filter(({ value }) => TROQUELES_PRINCIPALES.includes(value)),
+    ...TROQUELES.filter(({ value }) => !TROQUELES_PRINCIPALES.includes(value) && (masTroqueles || !troquelEsPrincipal)),
+  ];
   const unidadPedida = unidadDelPedido(porKilos ? "kg" : "", form.productType);
   const [referenceId, setReferenceId] = useState("");
   const [error, setError] = useState("");
@@ -1264,13 +1254,13 @@ export default function ProductoComercialWizardModal({
     ? [...activeCategories, ...categories.filter(c => c.id === base.categoria)]
     : activeCategories;
   const carasImpresas = form.printFace === "dos_caras" ? (["A", "B"] as const) : (["A"] as const);
-  const field = (label: string, key: keyof Wizard, props: { type?: string; required?: boolean; placeholder?: string; options?: string[] } = {}) => (
+  const field = (label: string, key: keyof Wizard, props: { type?: string; required?: boolean; placeholder?: string; options?: string[]; etiquetas?: Record<string, string> } = {}) => (
     <label className="block"><span className={labelClass}>{label}{props.required && <b className="text-red-500"> *</b>}</span>
-      {props.options ? <select className={inputClass} value={String(form[key])} required={props.required} onChange={e => set(key, e.target.value as never)}><option value="">Seleccionar</option>{props.options.map(v => <option key={v} value={v}>{v}</option>)}</select> :
+      {props.options ? <select className={inputClass} value={String(form[key])} required={props.required} onChange={e => set(key, e.target.value as never)}><option value="">Seleccionar</option>{props.options.map(v => <option key={v} value={v}>{props.etiquetas?.[v] ?? v}</option>)}</select> :
         <input className={inputClass} type={props.type ?? "text"} min={props.type === "number" ? "0" : undefined} step={props.type === "number" ? "any" : undefined} required={props.required} placeholder={props.placeholder} value={String(form[key] ?? "")} onChange={e => set(key, e.target.value as never)} />}
     </label>
   );
-  const sectionTitle = (title: string, subtitle: string) => <div className="mb-4"><h3 className="font-semibold text-slate-800">{title}</h3><p className="text-xs text-slate-500">{subtitle}</p></div>;
+  const sectionTitle = (title: string, subtitle?: string) => <div className="mb-4"><h3 className="font-semibold text-slate-800">{title}</h3>{subtitle && <p className="text-xs text-slate-500">{subtitle}</p>}</div>;
 
   const toggle = (label: string, checked: boolean, onChange: (value: boolean) => void) => <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} className="h-4 w-4 accent-blue-600" />{label}</label>;
 
@@ -1663,7 +1653,7 @@ export default function ProductoComercialWizardModal({
       {!plantilla && !tipoInicial && <div className="sm:col-span-2 rounded-lg border border-blue-100 bg-blue-50/70 p-3"><label className={labelClass}>Usar producto homologado como referencia (no lo homologa)</label><div className="flex flex-col gap-2 sm:flex-row"><select className={inputClass} value={referenceId} onChange={e => setReferenceId(e.target.value)}><option value="">Empezar desde cero</option>{commercialProducts.map(p => <option key={p.id} value={p.id}>{p.codigo} · {p.nombre}</option>)}</select><button type="button" onClick={loadReference} disabled={!referenceId} className="shrink-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium disabled:opacity-50">Cargar referencia</button></div></div>}
     </div>;
 
-    if (step === 1) return <div className="space-y-5">{sectionTitle("Material y dimensiones", "Especificación asociada a la primera versión del producto")}
+    if (step === 1) return <div className="space-y-4">{sectionTitle("Material y medidas")}
 
       {/* FILA 1: MATERIAL Y CAPAS */}
       <div className="grid gap-4 sm:grid-cols-3">
@@ -1816,6 +1806,7 @@ export default function ProductoComercialWizardModal({
 
         {field("Capas", "layers", {
           options: CAPAS.map(({ value }) => value),
+          etiquetas: Object.fromEntries(CAPAS.map(({ value, label }) => [value, label])),
           required: true,
         })}
       </div>
@@ -1863,192 +1854,79 @@ export default function ProductoComercialWizardModal({
 
       {/* DIMENSIONES DOBLADAS CALCULADAS */}
       {form.productType === "bolsa" && (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-
-          {bolsaDimensiones.hayFuelleAncho && (
-            <label className="block">
-              <span className="mb-1.5 block text-xs font-semibold text-blue-700">
-                Ancho doblado calculado (cm)
-              </span>
-              <input
-                className="w-full cursor-not-allowed rounded-lg border border-blue-200 bg-blue-50 px-3 py-2.5 text-sm font-semibold text-blue-800"
-                type="number"
-                value={bolsaDimensiones.anchoDoblado ?? ""}
-                readOnly
-              />
-              <span className="mt-1 block text-xs text-blue-600">
-                Resultado automático según los fuelles laterales.
-              </span>
-            </label>
-          )}
-
-          {bolsaDimensiones.hayFuelleLargo && (
-            <label className="block">
-              <span className="mb-1.5 block text-xs font-semibold text-blue-700">
-                Largo doblado calculado (cm)
-              </span>
-              <input
-                className="w-full cursor-not-allowed rounded-lg border border-blue-200 bg-blue-50 px-3 py-2.5 text-sm font-semibold text-blue-800"
-                type="number"
-                value={bolsaDimensiones.largoDoblado ?? ""}
-                readOnly
-              />
-              <span className="mt-1 block text-xs text-blue-600">
-                Resultado automático según los fuelles superior e inferior.
-              </span>
-            </label>
-          )}
-
-          {bolsaDimensiones.error && (
-            <p className="text-xs text-red-600 sm:col-span-2" role="alert">
-              {bolsaDimensiones.error}
+        <div className="space-y-1 text-xs empty:hidden">
+          {(bolsaDimensiones.hayFuelleAncho || bolsaDimensiones.hayFuelleLargo) && (
+            <p className="text-blue-700">
+              {[
+                bolsaDimensiones.hayFuelleAncho && bolsaDimensiones.anchoDoblado !== null && `Ancho doblado: ${bolsaDimensiones.anchoDoblado} cm`,
+                bolsaDimensiones.hayFuelleLargo && bolsaDimensiones.largoDoblado !== null && `Largo doblado: ${bolsaDimensiones.largoDoblado} cm`,
+              ].filter(Boolean).join(" · ")}
             </p>
           )}
-
-          {bolsaDimensiones.largoError && (
-            <p className="text-xs text-red-600 sm:col-span-2" role="alert">
-              {bolsaDimensiones.largoError}
-            </p>
-          )}
+          {/* Sin escribir todavía no hay nada que corregir: el asterisco ya dice que es obligatorio. */}
+          {bolsaDimensiones.error && form.widthFlat.trim() && <p className="text-red-600" role="alert">{bolsaDimensiones.error}</p>}
+          {bolsaDimensiones.largoError && form.foldLength.trim() && <p className="text-red-600" role="alert">{bolsaDimensiones.largoError}</p>}
         </div>
       )}
 
       {
         form.productType === "bolsa" && (
           <div className="border-t border-slate-200 pt-4">
-            <div className="mb-4 flex flex-col gap-1">
-              <h4 className="text-sm font-semibold text-slate-800">Fuelles · Posición y simetría</h4>
-              <p className="text-xs text-slate-500">Configura cada pareja de lados de forma independiente.</p>
-            </div>
-
-            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(260px,0.9fr)]">
-              {/* Configuración */}
-              <div className="grid min-w-0 gap-3">
-                <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                  <div className="mb-3 flex items-start justify-between gap-3">
-                    <div>
-                      <h5 className="text-sm font-semibold text-slate-800">Fuelles laterales</h5>
-                      <p className="mt-0.5 text-xs text-slate-500">Izquierdo y derecho</p>
-                    </div>
-                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600">Ancho</span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2" role="group" aria-label="Modalidad de fuelles laterales">
-                    {opcionesModalidadFuelle.map(option => {
-                      const selected = form.sideSymmetry === option.value;
-                      return (
-                        <button
-                          key={option.value}
-                          type="button"
-                          aria-pressed={selected}
-                          onClick={() => setForm(f => {
-                            const sideMeasures = option.value === "asimetrico" && f.sideSymmetry === "simetrico" && f.commonSideMeasure
-                              ? { ...f.sideMeasures, Izquierda: f.commonSideMeasure, Derecha: f.commonSideMeasure }
-                              : f.sideMeasures;
-                            return {
-                              ...f,
-                              sideSymmetry: option.value,
-                              commonSideMeasure: option.value === "simetrico"
-                                ? f.sideSymmetry === "simetrico"
-                                  ? f.commonSideMeasure
-                                  : sideMeasures.Izquierda && sideMeasures.Izquierda === sideMeasures.Derecha ? sideMeasures.Izquierda : ""
-                                : f.commonSideMeasure,
-                              sideMeasures,
-                              fuelle: option.value !== "ninguno" || f.lengthSideSymmetry !== "ninguno",
-                            };
-                          })}
-                          className={`min-h-[58px] rounded-lg border px-2 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 ${selected ? "border-blue-500 bg-blue-50 ring-1 ring-blue-200" : "border-slate-200 bg-white hover:border-blue-300 hover:bg-slate-50"}`}
-                        >
-                          <span className={`block text-xs font-semibold ${selected ? "text-blue-700" : "text-slate-700"}`}>{option.label}</span>
-                          <span className="mt-0.5 block text-[10px] text-slate-500">{option.description}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {form.sideSymmetry === "simetrico" && (
-                    <label className="mt-3 block max-w-sm">
-                      <span className={labelClass}>Medida del fuelle lateral (cm)</span>
-                      <input type="number" min="0" step="any" className={inputClass} value={form.commonSideMeasure} onChange={e => setForm(f => ({ ...f, commonSideMeasure: e.target.value, fuelle: true }))} placeholder="Ej. 5" />
-                      <span className="mt-1 block text-[11px] text-slate-500">Se aplicará a ambos lados.</span>
-                    </label>
-                  )}
-                  {form.sideSymmetry === "asimetrico" && (
-                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                      {([ ["Izquierda", "Fuelle izquierdo"], ["Derecha", "Fuelle derecho"] ] as const).map(([side, label]) => (
-                        <label key={side} className="block">
-                          <span className={labelClass}>{label} (cm)</span>
-                          <input type="number" min="0" step="any" className={inputClass} value={form.sideMeasures[side]} onChange={e => setForm(f => ({ ...f, fuelle: true, sideMeasures: { ...f.sideMeasures, [side]: e.target.value } }))} placeholder="Medida en cm" />
+            <h4 className="mb-3 text-sm font-semibold text-slate-800">Fuelles</h4>
+            <div className="grid items-center gap-4 sm:grid-cols-[minmax(0,1fr)_190px]">
+              <div className="grid min-w-0 gap-4">
+                {PARES_FUELLE.map(({ titulo, grupo, medida, simetria, comun, otroPar, lados: [primero, segundo] }) => (
+                  <div key={simetria}>
+                    <span className={labelClass}>{titulo}</span>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <div className="flex gap-1.5" role="group" aria-label={grupo}>
+                        {opcionesModalidadFuelle.map(option => {
+                          const selected = form[simetria] === option.value;
+                          return (
+                            <button
+                              key={option.value}
+                              type="button"
+                              aria-pressed={selected}
+                              onClick={() => setForm(f => {
+                                const sideMeasures = option.value === "asimetrico" && f[simetria] === "simetrico" && f[comun]
+                                  ? { ...f.sideMeasures, [primero[0]]: f[comun], [segundo[0]]: f[comun] }
+                                  : f.sideMeasures;
+                                return {
+                                  ...f,
+                                  [simetria]: option.value,
+                                  [comun]: option.value === "simetrico"
+                                    ? f[simetria] === "simetrico"
+                                      ? f[comun]
+                                      : sideMeasures[primero[0]] && sideMeasures[primero[0]] === sideMeasures[segundo[0]] ? sideMeasures[primero[0]] : ""
+                                    : f[comun],
+                                  sideMeasures,
+                                  fuelle: option.value !== "ninguno" || f[otroPar] !== "ninguno",
+                                };
+                              })}
+                              className={`rounded-lg border px-3 py-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 ${selected ? "border-blue-500 bg-blue-50 text-blue-700" : "border-slate-200 bg-white text-slate-700 hover:border-blue-300"}`}
+                            >
+                              {option.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {form[simetria] === "simetrico" && (
+                        <label className="flex items-center gap-2 text-xs text-slate-600">
+                          <input type="number" min="0" step="any" aria-label={medida} className={`${inputClass} !w-24`} value={form[comun]} onChange={e => setForm(f => ({ ...f, [comun]: e.target.value, fuelle: true }))} placeholder="Ej. 5" />
+                          cm cada uno
+                        </label>
+                      )}
+                      {form[simetria] === "asimetrico" && [primero, segundo].map(([lado, nombre]) => (
+                        <label key={lado} className="flex items-center gap-2 text-xs text-slate-600">
+                          {nombre}
+                          <input type="number" min="0" step="any" aria-label={`Fuelle ${nombre.toLowerCase()} (cm)`} className={`${inputClass} !w-20`} value={form.sideMeasures[lado]} onChange={e => setForm(f => ({ ...f, fuelle: true, sideMeasures: { ...f.sideMeasures, [lado]: e.target.value } }))} placeholder="cm" />
                         </label>
                       ))}
                     </div>
-                  )}
-                </section>
-
-                <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                  <div className="mb-3 flex items-start justify-between gap-3">
-                    <div>
-                      <h5 className="text-sm font-semibold text-slate-800">Fuelles superior e inferior</h5>
-                      <p className="mt-0.5 text-xs text-slate-500">Parte superior e inferior de la bolsa</p>
-                    </div>
-                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600">Largo</span>
                   </div>
-                  <div className="grid grid-cols-3 gap-2" role="group" aria-label="Modalidad de fuelles superior e inferior">
-                    {opcionesModalidadFuelle.map(option => {
-                      const selected = form.lengthSideSymmetry === option.value;
-                      return (
-                        <button
-                          key={option.value}
-                          type="button"
-                          aria-pressed={selected}
-                          onClick={() => setForm(f => {
-                            const sideMeasures = option.value === "asimetrico" && f.lengthSideSymmetry === "simetrico" && f.commonLengthSideMeasure
-                              ? { ...f.sideMeasures, Arriba: f.commonLengthSideMeasure, Abajo: f.commonLengthSideMeasure }
-                              : f.sideMeasures;
-                            return {
-                              ...f,
-                              lengthSideSymmetry: option.value,
-                              commonLengthSideMeasure: option.value === "simetrico"
-                                ? f.lengthSideSymmetry === "simetrico"
-                                  ? f.commonLengthSideMeasure
-                                  : sideMeasures.Arriba && sideMeasures.Arriba === sideMeasures.Abajo ? sideMeasures.Arriba : ""
-                                : f.commonLengthSideMeasure,
-                              sideMeasures,
-                              fuelle: option.value !== "ninguno" || f.sideSymmetry !== "ninguno",
-                            };
-                          })}
-                          className={`min-h-[58px] rounded-lg border px-2 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 ${selected ? "border-blue-500 bg-blue-50 ring-1 ring-blue-200" : "border-slate-200 bg-white hover:border-blue-300 hover:bg-slate-50"}`}
-                        >
-                          <span className={`block text-xs font-semibold ${selected ? "text-blue-700" : "text-slate-700"}`}>{option.label}</span>
-                          <span className="mt-0.5 block text-[10px] text-slate-500">{option.description}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {form.lengthSideSymmetry === "simetrico" && (
-                    <label className="mt-3 block max-w-sm">
-                      <span className={labelClass}>Medida del fuelle superior/inferior (cm)</span>
-                      <input type="number" min="0" step="any" className={inputClass} value={form.commonLengthSideMeasure} onChange={e => setForm(f => ({ ...f, commonLengthSideMeasure: e.target.value, fuelle: true }))} placeholder="Ej. 5" />
-                      <span className="mt-1 block text-[11px] text-slate-500">Se aplicará a ambos lados.</span>
-                    </label>
-                  )}
-                  {form.lengthSideSymmetry === "asimetrico" && (
-                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                      {([ ["Arriba", "Fuelle superior"], ["Abajo", "Fuelle inferior"] ] as const).map(([side, label]) => (
-                        <label key={side} className="block">
-                          <span className={labelClass}>{label} (cm)</span>
-                          <input type="number" min="0" step="any" className={inputClass} value={form.sideMeasures[side]} onChange={e => setForm(f => ({ ...f, fuelle: true, sideMeasures: { ...f.sideMeasures, [side]: e.target.value } }))} placeholder="Medida en cm" />
-                        </label>
-                      ))}
-                    </div>
-                  )}
-                </section>
+                ))}
               </div>
-
-              {/* Esquema */}
-              <div className="flex flex-col items-center rounded-xl border border-slate-200 bg-slate-50 p-4">
-                <div className="mb-1 w-full text-left">
-                  <h5 className="text-sm font-semibold text-slate-800">Vista de los fuelles</h5>
-                  <p className="text-xs text-slate-500">Las etiquetas muestran las medidas asignadas.</p>
-                </div>
+              <div className="flex justify-center">
                 <FuelleSVG
                   sideSymmetry={form.sideSymmetry}
                   lengthSideSymmetry={form.lengthSideSymmetry}
@@ -2061,37 +1939,46 @@ export default function ProductoComercialWizardModal({
             </div>
 
             {/* TROQUEL */}
-            <div className="mt-5 border-t border-slate-200 pt-4">
-              <h4 className="mb-3 text-sm font-semibold">
-                Troquel · Una sola opción
-              </h4>
+            <div className="mt-4 border-t border-slate-200 pt-4">
+              <h4 className="mb-3 text-sm font-semibold text-slate-800">Troquel</h4>
 
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {TROQUELES.map(t => (
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                {troquelesVisibles.map(t => (
                   <button
                     type="button"
                     key={t.value}
                     onClick={() => set("troquel", t.value)}
                     aria-pressed={form.troquel === t.value}
-                    className={`flex min-h-32 flex-col items-center justify-center gap-2 rounded-xl border p-3 text-xs font-bold transition-colors ${form.troquel === t.value
+                    className={`flex flex-col items-center justify-start gap-1 rounded-lg border px-1 py-2 text-center text-[11px] font-semibold leading-tight transition-colors ${form.troquel === t.value
                       ? "border-blue-500 bg-blue-50 text-blue-700"
-                      : "border-slate-200 bg-white text-slate-800 hover:border-blue-300"
+                      : "border-slate-200 bg-white text-slate-700 hover:border-blue-300"
                       }`}
                   >
                     <TroquelSVG type={t.value} />
                     <span>{t.label}</span>
                   </button>
                 ))}
+                {/* Con un troquel de los otros elegido no se puede cerrar: quedaría oculto lo que se eligió. */}
+                {troquelEsPrincipal && (
+                  <button
+                    type="button"
+                    aria-expanded={masTroqueles}
+                    onClick={() => setMasTroqueles(v => !v)}
+                    className="flex items-center justify-center rounded-lg border border-dashed border-slate-300 px-1 py-2 text-[11px] font-semibold text-blue-700 hover:border-blue-400"
+                  >
+                    {masTroqueles ? "Ver menos" : `+${TROQUELES.length - TROQUELES_PRINCIPALES.length} más`}
+                  </button>
+                )}
               </div>
             </div>
 
             {/* SELLO Y PESTAÑA */}
-            <div className="mt-5 grid gap-4 border-t border-slate-200 pt-4 sm:grid-cols-2">
+            <div className="mt-3 grid gap-4 sm:grid-cols-2">
               {field("Tipo de sello", "sello", {
-                options: ["fondo", "lateral"],
+                options: ["fondo", "lateral"], etiquetas: SELLOS,
               })}
               {field("Pestaña", "pestana", {
-                options: ["sin_pestana", "superior", "inferior", "ambas"],
+                options: ["sin_pestana", "superior", "inferior", "ambas"], etiquetas: PESTANAS,
               })}
             </div>
           </div>
@@ -2099,7 +1986,7 @@ export default function ProductoComercialWizardModal({
         )
       }
 
-      {form.productType === "bolsa" && <div className="space-y-4 border-t border-slate-200 pt-4"><h4 className="text-sm font-semibold text-slate-800">Presentación y empaquetado</h4><div className="grid gap-3 sm:grid-cols-5"><label className="block"><span className={labelClass}>Unidad base</span><input className={`${inputClass} bg-slate-50`} value="Bolsa" readOnly /></label>{field("Bolsas por paquete/fajo", "unitsPerPack", { type: "number" })}{field("Fajos por bulto", "fajosPerBundle", { type: "number" })}{field("Paquetes por jaba", "packagesPerJaba", { type: "number" })}{field("Jabas por bulto", "jabasPerBundle", { type: "number" })}</div><div><h4 className="mb-2 text-sm font-semibold text-slate-800">Acabados opcionales <span className="font-normal text-slate-500">(puedes marcar varios)</span></h4><div className="flex flex-wrap gap-x-5 gap-y-2">{finishOptions.map(option => <label key={option} className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" className="h-4 w-4 accent-blue-600" checked={form.finishes.includes(option)} onChange={e => set("finishes", finishOptions.filter(v => v === option ? e.target.checked : form.finishes.includes(v)))} />{finishLabels[option]}</label>)}</div>{form.finishes.includes("otro") && <input className={`${inputClass} mt-3 max-w-md`} value={form.otherFinish} onChange={e => set("otherFinish", e.target.value)} placeholder="Especifica otro acabado" aria-label="Otro acabado" maxLength={40} aria-invalid={Boolean(error) && !form.otherFinish.trim()} />}</div></div>}
+      {form.productType === "bolsa" && <div className="border-t border-slate-200 pt-4"><div><h4 className="mb-2 text-sm font-semibold text-slate-800">Acabados opcionales <span className="font-normal text-slate-500">(puedes marcar varios)</span></h4><div className="flex flex-wrap gap-x-5 gap-y-2">{finishOptions.map(option => <label key={option} className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" className="h-4 w-4 accent-blue-600" checked={form.finishes.includes(option)} onChange={e => set("finishes", finishOptions.filter(v => v === option ? e.target.checked : form.finishes.includes(v)))} />{finishLabels[option]}</label>)}</div>{form.finishes.includes("otro") && <input className={`${inputClass} mt-3 max-w-md`} value={form.otherFinish} onChange={e => set("otherFinish", e.target.value)} placeholder="Especifica otro acabado" aria-label="Otro acabado" maxLength={40} aria-invalid={Boolean(error) && !form.otherFinish.trim()} />}</div></div>}
       {/* Configuración exclusiva para bobinas */}
       {
         form.productType === "bobina" && (
@@ -2247,8 +2134,6 @@ export default function ProductoComercialWizardModal({
                       <FilmConfigSVG
                         type={option.value as FilmConfigSVGProps["type"]}
                       />
-
-                      <span>{option.label}</span>
                     </span>
                     {option.label}
                   </button>
@@ -2296,7 +2181,6 @@ export default function ProductoComercialWizardModal({
           </div>
         )
       }
-      <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">La factibilidad se calcula con el servicio de viabilidad de INCORE. Los criterios y rutas corresponden a la configuración productiva vigente.</div>
     </div >;
 
     if (step === 2) return (
@@ -2418,12 +2302,6 @@ export default function ProductoComercialWizardModal({
           </label>
         </div>
 
-        {form.productType === "bolsa" && [form.unitsPerPack, form.packagesPerJaba, form.jabasPerBundle].some((valor) => Number(valor) > 0) && (
-          <p className="rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm text-slate-700">
-            Presentación configurada en Características físicas: {form.unitsPerPack || "0"} bolsas por paquete/fajo · {form.packagesPerJaba || "0"} paquetes por jaba · {form.jabasPerBundle || "0"} jabas por bulto.
-          </p>
-        )}
-
         {calculatingWeight && (
           <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600" role="status">
             <LoaderCircle className="h-4 w-4 animate-spin" /> Calculando peso…
@@ -2465,6 +2343,18 @@ export default function ProductoComercialWizardModal({
         {!form.quantity.trim() && (
           <p className="text-xs text-slate-500">Introduce una cantidad para calcular el peso. El cálculo requiere categoría, material, espesor y dimensiones válidas.</p>
         )}
+
+        {form.productType === "bolsa" && (
+          <div className="space-y-4 border-t border-slate-200 pt-4">
+            <h4 className="text-sm font-semibold text-slate-800">Presentación y empaquetado</h4>
+            <div className="grid gap-3 sm:grid-cols-5">
+              <label className="block"><span className={labelClass}>Unidad base</span><input className={`${inputClass} bg-slate-50`} value="Bolsa" readOnly /></label>
+              {field("Bolsas por paquete/fajo", "unitsPerPack", { type: "number" })}
+              {field("Fajos por bulto", "fajosPerBundle", { type: "number" })}
+              {field("Paquetes por jaba", "packagesPerJaba", { type: "number" })}
+              {field("Jabas por bulto", "jabasPerBundle", { type: "number" })}</div>
+          </div>
+        )}
       </div>
     );
     return <div className="space-y-5">
@@ -2503,7 +2393,7 @@ export default function ProductoComercialWizardModal({
 
   // Estructura compartida del modal: encabezado, navegación, panel de viabilidad y acciones.
   return <div className="tema-productos fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/55 p-2 sm:p-4">
-    <div className="flex max-h-[96vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+    <div className="flex max-h-[96vh] w-full max-w-7xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
       <header className="border-b border-slate-200 px-5 py-3">
         <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
@@ -2561,8 +2451,8 @@ export default function ProductoComercialWizardModal({
             setStep(i);
           }}
           className={`shrink-0 rounded-full border px-3 py-2 text-[11px] font-bold ${i === step ? "border-blue-600 bg-blue-50 text-blue-700" : i < step ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-slate-200 bg-slate-100 text-slate-500"}`}>{i < step && <Check className="mr-1 inline h-3 w-3" />}{i + 1}. {name}</button>)}</nav>
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_285px]"><div className="min-h-[330px] rounded-xl border border-slate-200 bg-white p-4 sm:p-5">{stepBody()}</div>{/* En pantalla ancha acompaña al formulario y se desplaza aparte: no lo alarga. */}
-        <aside className="relative"><div className="lg:absolute lg:inset-0 lg:overflow-y-auto"><ViabilidadPreviaPanel resultado={evaluatedKey === payloadKey ? feasibility : null} cargando={checking || (isReadyForFeasibility && evaluatedKey !== payloadKey)} error={evaluatedKey === payloadKey ? feasibilityError : null} /></div></aside></div>
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_285px] xl:grid-cols-[minmax(0,1fr)_360px]"><div className="min-h-[330px] rounded-xl border border-slate-200 bg-white p-4 sm:p-5">{stepBody()}</div>{/* En pantalla ancha queda fijo mientras se baja por el formulario. */}
+        <aside><div className="lg:sticky lg:top-0 lg:max-h-[calc(96vh-14rem)] lg:overflow-y-auto"><ViabilidadPreviaPanel resultado={evaluatedKey === payloadKey ? feasibility : null} cargando={checking || (isReadyForFeasibility && evaluatedKey !== payloadKey)} error={evaluatedKey === payloadKey ? feasibilityError : null} /></div></aside></div>
       </div>
       <footer className="flex flex-col-reverse gap-2 border-t border-slate-200 px-4 py-3 sm:flex-row sm:justify-end">
         <button type="button" onClick={onClose} disabled={create.isPending || update.isPending} className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700">Cancelar</button>

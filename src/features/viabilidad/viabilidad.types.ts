@@ -18,6 +18,8 @@ export interface ResultadoProceso {
   resultados?: ResultadoMaquinaViabilidad[];
   pendientes?: ResultadoMaquinaViabilidad[];
   no_viables?: ResultadoMaquinaViabilidad[];
+  /** Máquinas del área que no trabajan el material pedido. */
+  sin_material?: string[];
   [key: string]: unknown;
 }
 
@@ -41,6 +43,9 @@ export interface ResultadoMaquinaViabilidad {
   viable?: boolean;
   cumple?: boolean | null;
   disponibilidad?: string;
+  es_troqueladora?: boolean;
+  /** Máquina que completa lo que esta no hace (el troquel). */
+  maquina_complementaria?: string;
   criterios?: CriterioViabilidad[];
   criterios_evaluados?: CriterioViabilidad[];
 }
