@@ -3,13 +3,14 @@ import { Link, useSearchParams } from "react-router-dom";
 import { BadgeCheck, ChevronLeft, ChevronRight, CircleDollarSign, Eye, LoaderCircle, PackageCheck, RotateCcw, Search, Wallet, type LucideIcon } from "lucide-react";
 
 import { Card } from "@/components/ui";
+import Seccion from "@/components/ui/Seccion";
 import Toast from "@/components/ui/Toast";
 import type { ApiQueryParams } from "@/api/api.types";
 import { useConfirmarPedido, usePedidoConDetalles, usePedidos, useResumenPedidos } from "../comercial.hooks";
 import type { EstadoPedido, OrdenesPedido, Pedido, PedidoConDetalles, PedidoResumen, SnapshotValor } from "../comercial.types";
 import { getPedidoEstadoLabel } from "../utils/comercial.formatters";
 import { TrianguloAlerta } from "../../produccion/pedidos-ids/RiskSignal";
-import { kilosDeLinea, numero } from "../utils/peso";
+import { cantidadConUnidad, esPorKg, kilosDeLinea, numero, nombreUnidades, unidadesASalir } from "../utils/peso";
 import { pendientesPedido, plazoEntrega } from "../utils/pedidos.model";
 import RevisionComercialOT from "@/features/produccion/components/RevisionComercialOT";
 import RegistrarReclamoBoton from "@/features/reclamos/components/RegistrarReclamoBoton";
@@ -295,7 +296,7 @@ function Pendientes({ estado, ordenes }: { estado: EstadoPedido; ordenes?: Orden
   return pendientesPedido(estado, ordenes).map(texto => <span key={texto} className="mt-1 block text-xs text-muted-foreground">{texto}</span>);
 }
 
-function ProductIdentification({ line }: { line: PedidoConDetalles["detalles"][number] }) {
+function identificacionProducto(line: PedidoConDetalles["detalles"][number]) {
   // El backend entrega el estado vigente del catálogo en producto_version.
   // El snapshot se conserva como respaldo para registros históricos.
   const codigo = line.producto_version?.codigo ?? line.especificacion_snapshot?.codigo;
@@ -308,18 +309,19 @@ function ProductIdentification({ line }: { line: PedidoConDetalles["detalles"][n
 
   const estadoNormalizado = String(estadoRaw ?? "").trim().toLowerCase().replaceAll("_", " ");
   const estadoHomologacion = !estadoNormalizado
-    ? "Homologación no disponible"
+    ? line.especificacion_snapshot?.tipo === "solicitado" ? "Producto nuevo" : "Homologación no disponible"
     : estadoNormalizado === "homologado"
       ? "Homologado"
       : estadoNormalizado === "rechazado"
         ? "Rechazado"
         : "No homologado";
 
-  return <p className="mt-1 text-xs text-muted-foreground">
-    {codigo ? `Nro ${codigo}` : "Sin código"}
-    {" - V"}{numeroVersion ?? "—"}
-    {" - "}{estadoHomologacion}
-  </p>;
+  return [codigo ? `Nro ${codigo}` : "Sin código", numeroVersion && `Versión ${numeroVersion}`, estadoHomologacion].filter(Boolean).join(" · ");
+}
+
+function nombreProducto(line: PedidoConDetalles["detalles"][number]) {
+  return line.especificacion_snapshot?.nombre || line.especificacion_snapshot?.descripcion || line.producto_version?.nombre
+    || line.especificacion_producto_solicitado_version?.categoria || "Producto solicitado";
 }
 
 function ConfirmarPedidoModal({
@@ -363,7 +365,7 @@ function ConfirmarPedidoModal({
             : isError || !data ? <p role="alert" className="rounded-lg border border-destructive/30 p-4 text-sm text-destructive">No fue posible cargar las características. No se puede confirmar el pedido.</p>
               : data.detalles.length === 0 ? <p role="alert" className="rounded-lg border border-destructive/30 p-4 text-sm text-destructive">El pedido no tiene productos vigentes para revisar.</p>
                 : <div className="space-y-3">{data.detalles.map((line, index) => <article key={line.id} className="rounded-xl border border-border p-4">
-                  <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-primary">Producto {index + 1}</p><h4 className="mt-1 font-semibold">{line.especificacion_snapshot?.nombre || line.especificacion_snapshot?.descripcion || line.producto_version?.nombre || line.especificacion_producto_solicitado_version?.categoria || "Producto solicitado"}</h4><ProductIdentification line={line} /></div><span className="rounded-lg bg-primary/10 px-3 py-2 text-sm font-semibold text-primary">{line.cantidad} {line.unidad_comercial}</span></div>
+                  <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-primary">Producto {index + 1}</p><h4 className="mt-1 font-semibold">{nombreProducto(line)}</h4><p className="mt-1 text-xs text-muted-foreground">{identificacionProducto(line)}</p></div><span className="rounded-lg bg-primary/10 px-3 py-2 text-sm font-semibold text-primary">{cantidadConUnidad(line.cantidad, line.unidad_comercial)}</span></div>
                   <AcceptedSpecification line={line} />
                   <div className="mt-3 grid gap-2 border-t border-border pt-3 sm:grid-cols-3"><DetailValue label="Peso estimado" value={kilosDeLinea(line) ? `${numero(kilosDeLinea(line))} kg` : "No especificado"} /><DetailValue label="Precio por kg" value={money(line.precio_unitario, currency)} /><DetailValue label="Subtotal" value={money(line.precio_total, currency)} /></div>
                   {line.observaciones && <p className="mt-3 whitespace-pre-wrap text-xs text-muted-foreground">Observaciones del producto: {line.observaciones}</p>}
@@ -397,13 +399,17 @@ function PedidoDetailModal({ pedidoId, onClose }: { pedidoId: number; onClose: (
   const ordenPorAprobar = order?.puede_aprobar_ordenes
     ? data?.detalles.flatMap(line => line.ordenes_revision ?? []).find(orden => orden.estado === "pendiente")?.id ?? null
     : null;
+  const observaciones = [...new Set([
+    order?.observaciones, currentAcceptedVersion?.condiciones_comerciales.observaciones_comerciales,
+  ].map(texto => String(texto ?? "").trim()).filter(Boolean))];
   const esOficial = order && ["habilitado_produccion", "en_produccion", "finalizado"].includes(order.estado);
 
   return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
     <section role="dialog" aria-modal="true" aria-labelledby="pedido-detail-title" className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-xl border border-border bg-background shadow-xl">
       <header className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-border bg-background px-5 py-4">
-        <div><div className="flex flex-wrap items-center gap-2"><h2 id="pedido-detail-title" className="text-lg font-semibold">{order ? `Pedido ${order.numero}` : "Detalle del pedido"}</h2>{order && <PedidoStatus status={order.estado} />}</div><p className="mt-1 text-sm text-muted-foreground">Productos y condiciones de la versión aceptada vigente.</p></div>
-        <div className="flex shrink-0 gap-2">
+        <div><div className="flex flex-wrap items-center gap-2"><h2 id="pedido-detail-title" className="text-lg font-semibold">{order ? `Pedido ${order.numero}` : "Detalle del pedido"}</h2>{order && <PedidoStatus status={order.estado} />}</div>{order && <p className="mt-1 text-sm text-muted-foreground"><strong className="font-semibold text-foreground">{order.cuenta_comercial.nombre || "—"}</strong> · Oferta {order.cotizacion_version.cotizacion_numero} V{String(order.version_cotizacion_vigente?.numero ?? order.cotizacion_version.version).padStart(2, "0")} · Pedido del {formatDate(order.fecha_pedido)}</p>}</div>
+        <div className="flex shrink-0 flex-wrap justify-end gap-2">
+          {esOficial && <Link to={`/produccion/pedidos-ids/${pedidoId}`} className="rounded-md bg-primary px-3 py-1.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90">Ver seguimiento de producción</Link>}
           {order && <RegistrarReclamoBoton cliente={order.cuenta_comercial.id} pedido={{ id: pedidoId, numero: order.numero }} className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted" />}
           <button type="button" onClick={onClose} className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted">Cerrar</button>
         </div>
@@ -411,51 +417,54 @@ function PedidoDetailModal({ pedidoId, onClose }: { pedidoId: number; onClose: (
       {isLoading ? <p className="p-8 text-center text-sm text-muted-foreground">Cargando detalle…</p>
         : isError || !data ? <p role="alert" className="p-8 text-center text-sm text-destructive">No se pudo cargar el detalle del pedido.</p>
           : <div className="space-y-5 p-5">
-            <div className="grid gap-3 rounded-lg bg-muted/40 p-4 sm:grid-cols-2 lg:grid-cols-4">
-              <DetailValue label="Cliente" value={order?.cuenta_comercial.nombre || "—"} />
-              <DetailValue label="Oferta / versión vigente" value={`${order?.cotizacion_version.cotizacion_numero} / V${String(order?.version_cotizacion_vigente?.numero ?? order?.cotizacion_version.version ?? "—").padStart(2, "0")}`} />
-              <DetailValue label="Fecha del pedido" value={formatDate(order?.fecha_pedido)} />
-              <DetailValue label="Entrega comprometida" value={formatDate(order?.fecha_entrega_comprometida)} />
-              <DetailValue label="Valor comprometido vigente" value={money(valorComprometido, currency)} />
-              <DetailValue label="Anticipo registrado" value={money(anticipoRegistrado, currency)} />
-              <DetailValue label="Saldo por cobrar" value={money(saldoPorCobrar, currency)} />
-              <DetailValue label="Estado" value={order ? getPedidoEstadoLabel(order.estado) : "—"} />
+            {pendientes.length > 0 && <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+              {!esOficial && "Será oficial con todas sus órdenes de trabajo aprobadas y sus productos homologados."}
+              <strong className="ml-1">Falta: {pendientes.join(" · ")}.</strong>
+            </div>}
+            <div className="grid gap-4 md:grid-cols-2">
+              <Seccion titulo="Entrega"><Filas filas={[
+                ["Fecha comprometida", formatDate(order?.fecha_entrega_comprometida), true],
+                ...condicionesEntrega(currentAcceptedVersion?.condiciones_comerciales ?? {}),
+              ]} /></Seccion>
+              <Seccion titulo="Pago"><Filas filas={[
+                ["Total del pedido", money(valorComprometido, currency)],
+                ["Anticipo recibido", money(anticipoRegistrado, currency)],
+                ["Saldo por cobrar", money(saldoPorCobrar, currency), true],
+                ["Forma de pago", textoCondicion(currentAcceptedVersion?.condiciones_comerciales.forma_pago)],
+              ]} /></Seccion>
             </div>
-            {order && (pendientes.length > 0 || esOficial) && <div role="status" className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm ${pendientes.length ? "border-amber-300 bg-amber-50 text-amber-950" : "border-emerald-200 bg-emerald-50 text-emerald-900"}`}>
-              <span>
-                {esOficial ? "Pedido oficial: órdenes de trabajo aprobadas y productos homologados." : "Será oficial con todas sus órdenes de trabajo aprobadas y sus productos homologados."}
-                {pendientes.length > 0 && <strong className="ml-1">Falta: {pendientes.join(" · ")}.</strong>}
-              </span>
-              {esOficial && <Link to={`/produccion/pedidos-ids/${pedidoId}`} className="font-medium underline">Ver seguimiento de producción</Link>}
-            </div>}
-            {currentAcceptedVersion && <CommercialConditions conditions={currentAcceptedVersion.condiciones_comerciales} />}
             {excedenteAnticipo > 0 && <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
-              El anticipo registrado supera el importe de la versión vigente por {money(excedenteAnticipo, currency)}. Requiere gestión manual.
+              El anticipo supera el total del pedido por {money(excedenteAnticipo, currency)}. Requiere gestión manual.
             </div>}
-            <div><div className="mb-3 flex items-center gap-2"><PackageCheck className="h-4 w-4 text-primary" /><h3 className="font-semibold">Productos ({data.cantidad_detalles})</h3></div>
-              {data.detalles.length ? <div className="space-y-3">{data.detalles.map(line => <article key={line.id} className="rounded-lg border border-border p-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div><ProductIdentification line={line} /></div>
-                </div>
-                <div className="mt-4 grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
-                  <DetailValue label="Cantidad" value={`${line.cantidad} ${line.unidad_comercial || line.producto_version?.unidad_medida || ""}`} />
-                  <DetailValue label="Precio por kg" value={money(line.precio_unitario, currency)} />
-                  <DetailValue label="Subtotal" value={money(line.precio_total, currency)} />
-                  <DetailValue label="Entrega" value={formatDate(line.fecha_entrega_comprometida)} />
-                </div>
-                <AcceptedSpecification line={line} />
-                <div className="mt-3 flex flex-wrap items-start justify-between gap-2 border-t border-border pt-3 text-sm">
-                  <span>Revisión técnica: <TechnicalStatus status={line.estado_revision_tecnica} /></span>
-                  {line.observacion_tecnica && <p className="max-w-xl whitespace-pre-wrap text-orange-800">{line.observacion_tecnica}</p>}
-                </div>
-                {(line.ordenes_revision ?? []).length > 0 && <section aria-label="Órdenes de trabajo" className="mt-3 border-t border-border pt-3">
-                  <h4 className="mb-2 text-sm font-semibold">Órdenes de trabajo</h4>
-                  <RevisionComercialOT line={line} canReview={Boolean(order?.puede_aprobar_ordenes)} ordenDestacada={ordenPorAprobar} />
-                </section>}
-              </article>)}</div> : <p className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">El pedido no tiene productos asociados.</p>}
+            {observaciones.length > 0 && <Seccion titulo="Observaciones">{observaciones.map(texto => <p key={texto} className="whitespace-pre-wrap text-sm">{texto}</p>)}</Seccion>}
+            <div><div className="mb-2 flex items-center gap-2"><PackageCheck className="h-4 w-4 text-primary" /><h3 className="font-semibold">Productos ({data.cantidad_detalles})</h3></div>
+              {data.detalles.length ? <div className="space-y-4">{data.detalles.map(line => {
+                const porKg = esPorKg(line.unidad_comercial);
+                const salen = porKg ? unidadesASalir(line.cantidad, line.peso_unitario_kg) : null;
+                const kilos = kilosDeLinea(line);
+                const entregaPropia = line.fecha_entrega_comprometida && formatDate(line.fecha_entrega_comprometida) !== formatDate(order?.fecha_entrega_comprometida);
+                return <Seccion key={line.id} titulo={nombreProducto(line)} ayuda={identificacionProducto(line)}
+                  extra={line.estado_revision_tecnica && <span className="order-last text-xs text-muted-foreground">Revisión técnica: <TechnicalStatus status={line.estado_revision_tecnica} /></span>}>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    <DetailValue label="Cantidad" value={cantidadConUnidad(line.cantidad, line.unidad_comercial || line.producto_version?.unidad_medida)} />
+                    {porKg
+                      ? <DetailValue label="Unidades a salir" value={salen === null ? "—" : `≈ ${numero(salen, 0)} ${nombreUnidades(line.especificacion_snapshot?.especificacion_bobina ? "bobina" : "bolsa")}`} />
+                      : <DetailValue label="Peso" value={kilos ? `${numero(kilos)} kg` : "—"} />}
+                    <DetailValue label="Precio por kg" value={money(line.precio_unitario, currency)} />
+                    <DetailValue label="Subtotal" value={money(line.precio_total, currency)} />
+                  </div>
+                  {entregaPropia && <p className="mt-2 text-sm">Este producto se entrega el <strong>{formatDate(line.fecha_entrega_comprometida)}</strong>.</p>}
+                  {line.observacion_tecnica && <p className="mt-2 whitespace-pre-wrap text-sm text-orange-800">Producción: {line.observacion_tecnica}</p>}
+                  {line.observaciones && <p className="mt-2 whitespace-pre-wrap text-sm">Observaciones: {line.observaciones}</p>}
+                  <AcceptedSpecification line={line} />
+                  {(line.ordenes_revision ?? []).length > 0 && <section aria-label="Órdenes de trabajo" className="mt-3 border-t border-border pt-3">
+                    <h4 className="mb-2 text-sm font-semibold">Órdenes de trabajo</h4>
+                    <RevisionComercialOT line={line} canReview={Boolean(order?.puede_aprobar_ordenes)} ordenDestacada={ordenPorAprobar} />
+                  </section>}
+                </Seccion>;
+              })}</div> : <p className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">El pedido no tiene productos asociados.</p>}
             </div>
             <OrderVersionHistory versions={data.historial_versiones} currency={currency} />
-            {order?.observaciones && <div><p className="text-xs font-medium text-muted-foreground">Observaciones</p><p className="mt-1 whitespace-pre-wrap text-sm">{order.observaciones}</p></div>}
           </div>}
     </section>
   </div>;
@@ -465,7 +474,11 @@ const TECHNICAL_LABELS: Record<string, string> = {
   material: "Material", capas: "Capas", cara_impresion: "Cara de impresión", tratamiento_impresion: "Tratamiento de impresión",
   tipo_impresion: "Tipo de impresión", apto_alimento: "Apto para alimentos", micraje: "Micraje", color_bolsa: "Color",
   impresion: "Impresión", color_impresion: "Colores de impresión", metros: "Metros", refilado: "Refilado", laminado: "Laminado",
-  medio: "Medio", numero_version: "Versión técnica", estado: "Estado técnico", observaciones: "Otras observaciones",
+  medio: "Medio",
+  tipo_impresion_cara_a: "Tipo de impresión cara A", tipo_impresion_cara_b: "Tipo de impresión cara B",
+  colores_cara_a: "Colores cara A", colores_cara_b: "Colores cara B", numero_rodillo_cara_a: "Rodillo cara A", numero_rodillo_cara_b: "Rodillo cara B",
+  denominacion_arte_cara_a: "Arte cara A", denominacion_arte_cara_b: "Arte cara B",
+  distancias_arte_cara_a: "Ubicación del arte cara A", distancias_arte_cara_b: "Ubicación del arte cara B", observaciones: "Otras observaciones",
   ancho_doblado: "Ancho doblado", ancho_desdoblado: "Ancho desarrollado", largo_doblado: "Largo doblado",
   largo_desdoblado: "Largo desarrollado", fuelle: "Fuelle", fuelle_izquierdo: "Fuelle izquierdo", fuelle_derecho: "Fuelle derecho",
   fuelle_inferior: "Fuelle inferior", fuelle_superior: "Fuelle superior", tipo_troquel: "Tipo de troquel", tipo_sello: "Tipo de sello",
@@ -478,6 +491,7 @@ const TECHNICAL_METADATA = new Set(["id", "created_at", "updated_at"]);
 
 function readableSnapshotValue(value: SnapshotValor, key?: string): string {
   if (Array.isArray(value)) return value.map(item => readableSnapshotValue(item)).filter(Boolean).join(", ");
+  if (value && typeof value === "object" && !Object.keys(value).length) return key?.startsWith("distancias_arte") ? "Centrado" : "";
   if (value && typeof value === "object") return Object.entries(value)
     .filter(([childKey, childValue]) => !isTechnicalMetadata(childKey) && hasDisplayValue(childValue))
     .map(([childKey, childValue]) => `${TECHNICAL_LABELS[childKey] ?? humanizeKey(childKey)}: ${readableSnapshotValue(childValue, childKey)}`)
@@ -485,7 +499,9 @@ function readableSnapshotValue(value: SnapshotValor, key?: string): string {
   if (typeof value === "boolean") return value ? "Sí" : "No";
   if (value === null || value === "") return "";
   const unit = key === "micraje" ? " micras" : ["ancho", "ancho_doblado", "ancho_desdoblado", "largo_doblado", "largo_desdoblado", "fuelle_izquierdo", "fuelle_derecho", "fuelle_inferior", "fuelle_superior", "diametro", "diametro_nucleo"].includes(key ?? "") ? " cm" : key === "peso" ? " kg" : key === "longitud" || key === "metros" ? " m" : "";
-  return `${String(value)}${unit}`;
+  if (unit && Number.isFinite(Number(value))) return `${numero(String(value), 2)}${unit}`;
+  // Las opciones llegan como «una_cara»: se leen como «Una cara».
+  return /^[a-z]+(_[a-z]+)*$/.test(String(value)) ? humanizeKey(String(value)) : `${String(value)}${unit}`;
 }
 
 function isTechnicalMetadata(key: string) {
@@ -500,52 +516,71 @@ function humanizeKey(key: string) {
   return key.replaceAll("_", " ").replace(/^./, first => first.toUpperCase());
 }
 
-function AcceptedSpecification({ line, compact = false }: { line: PedidoConDetalles["detalles"][number]; compact?: boolean }) {
+/** Lo que ya se muestra arriba o en el encabezado del producto no se repite en «Más datos técnicos». */
+const YA_MOSTRADOS = new Set([
+  "numero_version", "version", "estado", "material", "color_bolsa", "micraje", "capas", "impresion", "color_impresion", "tipo_sello", "tipo_troquel",
+  "otras_caracteristicas", "ancho_doblado", "ancho_desdoblado", "largo_doblado", "largo_desdoblado", "fuelle", "fuelle_izquierdo", "fuelle_derecho",
+  "fuelle_inferior", "fuelle_superior", "ancho", "longitud", "diametro", "diametro_nucleo",
+]);
+
+const medidas = (...valores: Array<SnapshotValor | undefined>) => {
+  const conValor = valores.filter(valor => Number(valor) > 0);
+  return conValor.length ? `${conValor.map(valor => numero(String(valor), 2)).join(" × ")} cm` : "";
+};
+
+function AcceptedSpecification({ line }: { line: PedidoConDetalles["detalles"][number] }) {
   const snapshot = line.especificacion_snapshot;
-  const version = snapshot?.version ?? {};
+  const version = (snapshot?.version ?? legacyVersion(line) ?? {}) as Record<string, SnapshotValor>;
   const bag = snapshot?.especificacion_bolsa ?? {};
   const bobbin = snapshot?.especificacion_bobina ?? {};
-  const requested = line.especificacion_producto_solicitado_version;
-  const category = line.producto_version?.categoria ?? requested?.categoria ?? (snapshot?.tipo === "solicitado" ? snapshot.nombre : "");
-  const value = (source: Record<string, SnapshotValor>, key: string) => source[key];
-  const firstValue = (...values: Array<SnapshotValor | undefined>) => values.find(candidate => candidate !== undefined && candidate !== null && candidate !== "");
-  const bagDimensions = Object.entries(bag).filter(([key, item]) => ["ancho_doblado", "ancho_desdoblado", "largo_doblado", "largo_desdoblado"].includes(key) && hasDisplayValue(item));
-  const bobbinDimensions = Object.entries(bobbin).filter(([key, item]) => ["ancho", "ancho_doblado", "ancho_desdoblado", "diametro", "diametro_nucleo", "longitud"].includes(key) && hasDisplayValue(item));
-  const fuelles = Object.entries(bag).filter(([key, item]) => key.startsWith("fuelle_") && hasDisplayValue(item));
-  const quickFields: Array<[string, SnapshotValor | undefined]> = [
-    ["Tipo de producto", category || undefined],
-    ["Material", firstValue(value(version, "material"), line.producto_version?.material, requested?.material)],
-    ["Color", firstValue(value(version, "color_bolsa"), line.producto_version?.color_bolsa)],
-    ["Micraje", firstValue(value(version, "micraje"), line.producto_version?.micraje, requested?.micraje)],
-    ["Capas", firstValue(value(version, "capas"), line.producto_version?.capas, requested?.capas)],
-    ["Impresión", value(version, "impresion") === true || line.producto_version?.impresion || requested?.impresion
-      ? firstValue(value(version, "color_impresion"), line.producto_version?.color_impresion, requested?.color_impresion) ?? "Sí"
-      : undefined],
-    ["Sello", value(bag, "tipo_sello")],
-    ["Troquel", value(bag, "tipo_troquel")],
-    ["Otras características", firstValue(value(bag, "otras_caracteristicas"), value(bobbin, "otras_caracteristicas"), requested?.otras_caracteristicas)],
-  ];
-  const renderedFields = quickFields.filter(([, item]) => item !== undefined && item !== null && item !== "" && item !== false);
-  // En una bobina los metros por rollo ya salen en su especificación.
-  const versionFields = { ...(snapshot ? snapshot.version : legacyVersion(line)) } as Record<string, SnapshotValor>;
-  if (hasDisplayValue(bobbin.longitud ?? null)) delete versionFields.metros;
-  const allSections: Array<[string, Record<string, SnapshotValor> | null | undefined]> = [
-    ["Versión técnica", versionFields],
-    ["Especificación de bolsa", snapshot ? snapshot.especificacion_bolsa : undefined],
-    ["Especificación de bobina", snapshot ? snapshot.especificacion_bobina : undefined],
-  ];
-  const hasCompleteSpecs = allSections.some(([, fields]) => fields && Object.entries(fields).some(([key, item]) => !isTechnicalMetadata(key) && hasDisplayValue(item)));
+  const texto = (key: string, ...sources: Array<Record<string, SnapshotValor>>) =>
+    sources.map(source => readableSnapshotValue(source[key] ?? null, key)).find(Boolean) ?? "";
 
-  return <section className={`mt-3 rounded-lg border border-border ${compact ? "p-3" : "p-4"}`}>
-    <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Características aceptadas</h4>
-    {(bagDimensions.length > 0 || bobbinDimensions.length > 0) && <p className="mt-2 text-sm"><span className="font-medium">Medidas: </span>{[...bagDimensions, ...bobbinDimensions].map(([key, item]) => `${TECHNICAL_LABELS[key]} ${readableSnapshotValue(item, key)}`).join(" · ")}</p>}
-    {fuelles.length > 0 && value(bag, "fuelle") !== false && <p className="mt-1 text-sm"><span className="font-medium">Fuelle: </span>{fuelles.map(([key, item]) => `${TECHNICAL_LABELS[key]} ${readableSnapshotValue(item, key)}`).join(" · ")}</p>}
-    <dl className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{renderedFields.map(([label, item]) => <div key={label} className="min-w-0"><dt className="text-[11px] text-muted-foreground">{label}</dt><dd className="break-words text-sm font-medium">{readableSnapshotValue(item!)}</dd></div>)}</dl>
-    {hasCompleteSpecs && <details className="mt-3 border-t border-border pt-2">
-      <summary className="cursor-pointer text-xs font-medium text-primary">Ver especificaciones técnicas completas</summary>
-      <div className="mt-3 space-y-3">{allSections.map(([title, fields]) => fields && <SnapshotSection key={title} title={title} fields={fields} />)}</div>
+  const desarrolladas = medidas(bag.ancho_desdoblado, bag.largo_desdoblado);
+  const dobladas = medidas(bag.ancho_doblado, bag.largo_doblado);
+  const dosMedidas = Boolean(desarrolladas && dobladas && desarrolladas !== dobladas);
+  const fuelles = ([["izquierdo", "derecho", "Laterales"], ["superior", "inferior", "Superior e inferior"]] as const).flatMap(([uno, otro, ambos]) => {
+    const [a, b] = [Number(bag[`fuelle_${uno}`]) || 0, Number(bag[`fuelle_${otro}`]) || 0];
+    if (a && a === b) return [`${ambos} ${numero(a, 2)} cm`];
+    return ([[uno, a], [otro, b]] as const).filter(([, medida]) => medida > 0).map(([lado, medida]) => `${humanizeKey(lado)} ${numero(medida, 2)} cm`);
+  });
+  const colores = texto("color_impresion", version);
+  const campos: Array<[string, string]> = [
+    [dosMedidas ? "Medidas desarrolladas" : "Medidas (ancho × largo)", desarrolladas || dobladas],
+    ["Medidas dobladas", dosMedidas ? dobladas : ""],
+    ["Fuelle", bag.fuelle === false ? "" : fuelles.join(" · ") || (bag.fuelle ? "Sí" : "")],
+    ["Ancho", medidas(bobbin.ancho) || medidas(bobbin.ancho_desdoblado) || medidas(bobbin.ancho_doblado)],
+    ["Metros por rollo", texto("longitud", bobbin)],
+    ["Diámetro", medidas(bobbin.diametro)],
+    ["Diámetro del núcleo", medidas(bobbin.diametro_nucleo)],
+    ["Material", texto("material", version)],
+    ["Color", texto("color_bolsa", version)],
+    ["Micraje", texto("micraje", version)],
+    ["Capas", texto("capas", version)],
+    ["Impresión", version.impresion === false ? "Sin impresión" : colores || (version.impresion ? "Sí" : "")],
+    ["Sello", texto("tipo_sello", bag)],
+    ["Troquel", texto("tipo_troquel", bag)],
+  ];
+  const otras = texto("otras_caracteristicas", version, bag, bobbin);
+  // En una bobina los metros por rollo ya salen arriba.
+  const oculto = (key: string) => isTechnicalMetadata(key) || YA_MOSTRADOS.has(key) || (key === "metros" && hasDisplayValue(bobbin.longitud ?? null));
+  const demas = [version, bag, bobbin].flatMap(source => Object.entries(source))
+    .filter(([key]) => !oculto(key))
+    .map(([key, item]) => [TECHNICAL_LABELS[key] ?? humanizeKey(key), readableSnapshotValue(item, key)] as const)
+    .filter(([, item]) => item);
+
+  return <section aria-label="Características" className="mt-3 border-t border-border pt-3">
+    <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">{campos.filter(([, item]) => item).map(([label, item]) => <DatoTecnico key={label} label={label} value={item} />)}</dl>
+    {otras && <p className="mt-3 whitespace-pre-wrap break-words text-sm"><span className="text-muted-foreground">Otras características: </span>{otras}</p>}
+    {demas.length > 0 && <details className="mt-3">
+      <summary className="cursor-pointer text-xs font-medium text-primary">Más datos técnicos</summary>
+      <dl className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4">{demas.map(([label, item], index) => <DatoTecnico key={`${label}-${index}`} label={label} value={item} />)}</dl>
     </details>}
   </section>;
+}
+
+function DatoTecnico({ label, value }: { label: string; value: string }) {
+  return <div className="min-w-0"><dt className="text-[11px] font-medium text-muted-foreground">{label}</dt><dd className="mt-0.5 break-words text-sm">{value}</dd></div>;
 }
 
 function legacyVersion(line: PedidoConDetalles["detalles"][number]): Record<string, SnapshotValor> | undefined {
@@ -563,38 +598,38 @@ function legacyVersion(line: PedidoConDetalles["detalles"][number]): Record<stri
   return undefined;
 }
 
-function SnapshotSection({ title, fields }: { title: string; fields: Record<string, SnapshotValor> }) {
-  const entries = Object.entries(fields).filter(([key, item]) => !isTechnicalMetadata(key) && hasDisplayValue(item));
-  if (!entries.length) return null;
-  return <div className="rounded-md bg-muted/30 p-3"><h5 className="mb-2 text-xs font-semibold">{title}</h5><dl className="grid gap-x-4 gap-y-2 sm:grid-cols-2">{entries.map(([key, item]) => <div key={key} className="min-w-0"><dt className="text-[11px] text-muted-foreground">{TECHNICAL_LABELS[key] ?? humanizeKey(key)}</dt><dd className="break-words text-xs font-medium">{readableSnapshotValue(item, key)}</dd></div>)}</dl></div>;
+const LUGARES: Record<string, string> = {
+  casa_matriz: "INPLAZ · Casa Matriz", cliente: "Ubicación del cliente", envio_interior: "Envío al interior", sucursal: "Recojo en sucursal",
+};
+const INICIOS: Record<string, string> = { confirmacion: "La confirmación", anticipo: "El anticipo", emision: "La emisión" };
+const DEPARTAMENTOS: Record<string, string> = {
+  LP: "La Paz", CB: "Cochabamba", SC: "Santa Cruz", OR: "Oruro", PT: "Potosí", CH: "Chuquisaca", TJ: "Tarija", BN: "Beni", PD: "Pando",
+};
+
+const textoCondicion = (valor: SnapshotValor | undefined) => String(valor ?? "").trim();
+
+function condicionesEntrega(condiciones: Record<string, SnapshotValor>): Fila[] {
+  const dato = (clave: string) => textoCondicion(condiciones[clave]);
+  const lugar = dato("tipo_lugar_entrega");
+  const dias = dato("plazo_entrega_dias");
+  const sucursal = dato("sucursal_inplaz");
+  // En Casa Matriz el departamento no agrega nada.
+  const destino = lugar === "casa_matriz" ? [] : [sucursal && (/^[a-z_]+$/.test(sucursal) ? humanizeKey(sucursal) : sucursal), dato("ciudad_destino"), DEPARTAMENTOS[dato("departamento_destino")] ?? dato("departamento_destino")];
+  return [
+    ["Plazo", dias && `${dias} días ${dato("tipo_dias") === "habiles" ? "hábiles" : "calendario"}`],
+    ["Se cuenta desde", INICIOS[dato("inicio_plazo")] ?? ""],
+    ["Lugar", [...new Set([LUGARES[lugar] ?? lugar, ...destino])].filter(Boolean).join(" · ")],
+  ];
 }
 
-const DELIVERY_LABELS: Record<string, string> = {
-  casa_matriz: "INPLAZ · Casa Matriz", cliente: "Ubicación del cliente", envio_interior: "Envío al interior", sucursal: "Recojo en sucursal",
-  calendario: "Días calendario", habiles: "Días hábiles", confirmacion: "Desde confirmación", anticipo: "Desde anticipo", emision: "Desde emisión",
-  bolsa: "Bolsa", kilo: "Kilo", bobina: "Bobina",
-};
+/** Dato, valor y si se resalta. */
+type Fila = [string, string, boolean?];
 
-const COMMERCIAL_CONDITION_LABELS: Record<string, string> = {
-  forma_pago: "Forma de pago", plazo_entrega_dias: "Plazo de entrega", tipo_dias: "Tipo de días",
-  inicio_plazo: "Inicio del plazo", fecha_entrega_comprometida: "Fecha comprometida", tipo_lugar_entrega: "Lugar de entrega",
-  departamento_destino: "Departamento", ciudad_destino: "Ciudad", sucursal_inplaz: "Sucursal INPLAZ",
-  observaciones_comerciales: "Observaciones comerciales", venta_por: "Venta por",
-};
-
-function CommercialConditions({ conditions }: { conditions: Record<string, SnapshotValor> }) {
-  const entries = Object.entries(conditions).filter(([key, item]) => key !== "validez_dias" && !isTechnicalMetadata(key) && !key.endsWith("_id") && hasDisplayValue(item));
-  if (!entries.length) return null;
-  return <section className="rounded-lg border border-border p-4">
-    <h3 className="mb-3 font-semibold">Condiciones de la versión aceptada</h3>
-    <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{entries.map(([key, item]) => {
-      let value = readableSnapshotValue(item, key);
-      if (key === "tipo_lugar_entrega" || key === "tipo_dias" || key === "inicio_plazo" || key === "venta_por") value = DELIVERY_LABELS[String(item)] ?? value;
-      if (key === "fecha_entrega_comprometida") value = formatDate(String(item));
-      if (key === "plazo_entrega_dias") value = `${value} días`;
-      return <div key={key} className="min-w-0"><dt className="text-[11px] font-medium text-muted-foreground">{COMMERCIAL_CONDITION_LABELS[key] ?? humanizeKey(key)}</dt><dd className="mt-1 whitespace-pre-wrap break-words text-sm">{value}</dd></div>;
-    })}</dl>
-  </section>;
+function Filas({ filas }: { filas: Fila[] }) {
+  return <dl className="divide-y divide-border">{filas.filter(([, valor]) => valor).map(([dato, valor, resaltar]) => <div key={dato} className="flex items-baseline justify-between gap-4 py-1.5 text-sm first:pt-0 last:pb-0">
+    <dt className="shrink-0 text-muted-foreground">{dato}</dt>
+    <dd className={`min-w-0 break-words text-right ${resaltar ? "font-bold" : ""}`}>{valor}</dd>
+  </div>)}</dl>;
 }
 
 function TechnicalStatus({ status }: { status: PedidoConDetalles["detalles"][number]["estado_revision_tecnica"] }) {
@@ -602,22 +637,25 @@ function TechnicalStatus({ status }: { status: PedidoConDetalles["detalles"][num
   return <span className={`ml-1 rounded-full px-2 py-0.5 text-xs ${status === "aprobado" ? "bg-emerald-100 text-emerald-800" : status === "observado" ? "bg-orange-100 text-orange-800" : status === "pendiente" ? "bg-amber-100 text-amber-800" : "bg-muted text-muted-foreground"}`}>{status ? labels[status] : "Sin revisión"}</span>;
 }
 
+/** Con una sola versión no hay historial: es la que ya se ve arriba. */
 function OrderVersionHistory({ versions, currency }: { versions: PedidoConDetalles["historial_versiones"]; currency: "BOB" | "USD" }) {
-  if (!versions.length) return null;
-  return <section className="space-y-3">
-    <h3 className="font-semibold">Historial de versiones aceptadas</h3>
-    <div className="space-y-3">{versions.map(version => <article key={version.id} className={`rounded-lg border p-4 ${version.vigente ? "border-primary/40 bg-primary/5" : "border-border bg-muted/20"}`}>
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div><p className="font-medium">R{String(version.numero).padStart(2, "0")} {version.vigente && <span className="ml-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs text-primary">Vigente</span>}</p><p className="mt-1 text-xs text-muted-foreground">Aceptada: {formatDate(version.fecha_aceptacion)}</p></div>
-        <div className="text-right text-sm"><p>{money(version.precio_total, version.moneda ?? currency)}</p><p className="text-xs text-muted-foreground">Revisión: {version.revision_tecnica?.estado ?? "Pendiente de creación"}</p></div>
+  if (versions.length < 2) return null;
+  return <Seccion titulo={`Versiones aceptadas (${versions.length})`} suave>
+    <div className="divide-y divide-border">{versions.map(version => <article key={version.id} className="py-2.5 first:pt-0 last:pb-0">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+        <p><strong>R{String(version.numero).padStart(2, "0")}</strong>{version.vigente && <span className="ml-1.5 rounded-full bg-primary/10 px-2 py-0.5 text-xs text-primary">Vigente</span>} <span className="text-xs text-muted-foreground">Aceptada el {formatDate(version.fecha_aceptacion)}{version.revision_tecnica && ` · Revisión técnica ${version.revision_tecnica.estado}`}</span></p>
+        <p className="font-semibold">{money(version.precio_total, version.moneda ?? currency)}</p>
       </div>
-      {version.detalles.length > 0 && <ul className="mt-3 space-y-2 border-t border-border pt-3">{version.detalles.map(detail => <li key={detail.id} className="text-xs">
-        <p className="font-medium">{detail.especificacion_snapshot?.nombre || detail.especificacion_snapshot?.descripcion || detail.producto_version?.nombre || detail.especificacion_producto_solicitado_version?.categoria || "Producto"} · {detail.cantidad} {detail.unidad_comercial}</p>
-        <AcceptedSpecification line={detail} compact />
-        <p className="mt-2 text-muted-foreground">Evaluación: {detail.estado_revision_tecnica ?? "Sin evaluación"}{detail.observacion_tecnica ? ` · ${detail.observacion_tecnica}` : ""}</p>
-      </li>)}</ul>}
+      {!version.vigente && version.detalles.length > 0 && <details className="mt-1">
+        <summary className="cursor-pointer text-xs font-medium text-primary">Ver qué tenía esta versión</summary>
+        {version.detalles.map(detail => <div key={detail.id} className="mt-2 rounded-lg border border-border p-3">
+          <p className="text-sm font-medium">{nombreProducto(detail)} · {cantidadConUnidad(detail.cantidad, detail.unidad_comercial)}</p>
+          {detail.observacion_tecnica && <p className="mt-1 whitespace-pre-wrap text-xs text-muted-foreground">Producción: {detail.observacion_tecnica}</p>}
+          <AcceptedSpecification line={detail} />
+        </div>)}
+      </details>}
     </article>)}</div>
-  </section>;
+  </Seccion>;
 }
 
 function DetailValue({ label, value }: { label: string; value: string }) {
