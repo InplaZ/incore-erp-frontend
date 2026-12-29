@@ -5,7 +5,7 @@ import Modal from "./Modal";
 /** Muestra una imagen o un PDF en grande, sobre cualquier otra ventana abierta. */
 export default function VisorArchivo({ url, nombre, pdf = false, onClose }: { url: string; nombre: string; pdf?: boolean; onClose: () => void }) {
   return createPortal(
-    <div className="relative z-[70]">
+    <div className="relative z-[100]">
       <Modal open onClose={onClose} size="xl" closeLabel="Cerrar vista">
         <p className="truncate px-4 py-3 pr-12 text-sm font-semibold" title={nombre}>{nombre}</p>
         {pdf

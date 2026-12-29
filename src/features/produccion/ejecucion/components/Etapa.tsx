@@ -66,7 +66,7 @@ export function Etapa({ id: d, operacion: o, ocupado, ejecutar, onHecho }: Props
   const entregar = (
     <FormEntregar
       key={o.wip.por_entregar ?? "sin-peso"}
-      listo={{ operacion: o.id, orden_produccion: d.orden_produccion, origen: o.etapa, destino: o.wip.destino, kg: o.wip.por_entregar, requiere_visto_bueno: o.wip.requiere_visto_bueno }}
+      listo={{ operacion: o.id, orden_produccion: d.orden_produccion, origen: o.etapa, destino: o.wip.destino, kg: o.wip.por_entregar, requiere_visto_bueno: o.wip.requiere_visto_bueno && !o.wip.es_proceso, es_proceso: o.wip.es_proceso }}
       onCerrar={() => undefined}
       onHecho={hecho}
     />

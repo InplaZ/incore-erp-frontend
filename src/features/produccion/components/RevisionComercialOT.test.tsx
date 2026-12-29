@@ -29,6 +29,17 @@ it("el Jefe ve el motivo del rechazo y reenvía sin cambios explicando por qué"
   expect(reenviar.mock.calls[0][0]).toEqual({ ordenId: 20, motivo: "Es la del pedido" });
 });
 
+it("muestra el diseño que confirmó el cliente", async () => {
+  const diseno = { nombre_cara_a: "Los Castores", nombre_cara_b: "", comentario: "Pantone 1665 C", archivos: ["http://x/media/a.png", "http://x/media/b.pdf"] };
+  render(<RevisionComercialOT line={{ ...line, diseno }} canReview ordenDestacada={null} />);
+  const seccion = screen.getByRole("region", { name: "Diseño del cliente" });
+  expect(seccion).toHaveTextContent("Diseño cara ALos Castores");
+  expect(seccion).toHaveTextContent("Pantone 1665 C");
+  expect(screen.getByTitle("Ver el diseño")).toHaveAttribute("href", "http://x/media/b.pdf");
+  await userEvent.click(screen.getByRole("button", { name: "Ampliar diseño" }));
+  expect(screen.getAllByRole("img", { name: "Diseño de referencia" })).toHaveLength(2);
+});
+
 it("la ejecutiva no ve las acciones del Jefe", () => {
   render(<RevisionComercialOT line={line} canReview ordenDestacada={null} />);
   expect(screen.queryByRole("button", { name: /Reenviar|Editar|Aprobar/ })).toBeNull();

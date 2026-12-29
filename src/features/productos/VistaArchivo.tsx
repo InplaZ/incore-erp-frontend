@@ -50,6 +50,19 @@ function Miniatura({ archivo, onQuitar }: { archivo: File; onQuitar?: () => void
   );
 }
 
+/** Diseño ya guardado. La imagen se amplía aquí mismo; el PDF se abre aparte, porque el servidor no permite incrustarlo. */
+export function EnlaceDiseno({ archivo, medida }: { archivo: string; medida: string }) {
+  const [ampliado, setAmpliado] = useState(false);
+  const clase = `flex shrink-0 items-center justify-center overflow-hidden rounded-md border border-slate-200 bg-white text-blue-700 ${medida}`;
+  if (/\.pdf($|\?)/i.test(archivo)) {
+    return <a href={archivo} target="_blank" rel="noreferrer" title="Ver el diseño" className={clase}><FileText className="h-1/2 w-1/2" /></a>;
+  }
+  return <>
+    <button type="button" onClick={() => setAmpliado(true)} aria-label="Ampliar diseño" title="Ver en grande" className={`cursor-zoom-in ${clase}`}><img src={archivo} alt="Diseño de referencia" className="h-full w-full object-contain" /></button>
+    {ampliado && <VisorArchivo url={archivo} nombre="Diseño de referencia" onClose={() => setAmpliado(false)} />}
+  </>;
+}
+
 const REJILLA = "grid grid-cols-3 gap-2 sm:grid-cols-4";
 
 export function VistaArchivos({ archivos }: { archivos: File[] }) {

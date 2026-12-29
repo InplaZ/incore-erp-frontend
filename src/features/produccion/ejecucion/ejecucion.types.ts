@@ -47,6 +47,8 @@ export interface Operacion {
     /** Área que sigue o, en la última etapa, Almacenes. */
     destino: string;
     a_almacenes: boolean;
+    /** `destino` es un refilado o rebobinado que pide la OT. */
+    es_proceso?: boolean;
     /** Kg que Almacenes aceptó y kg que faltaron al recibir, sin aclarar. */
     aceptado: string;
     por_aclarar: string;
@@ -61,8 +63,8 @@ export interface Operacion {
     por_entregar: string | null;
     puede_entregar: boolean;
     requiere_visto_bueno: boolean;
-    /** Material de la etapa que está en otra área, fuera de la ruta. */
-    de_paso: Array<{ area: { id: number; nombre: string }; sin_procesar: boolean; kg: string; motivo: string }>;
+    /** Material de la etapa que está en otra área: en un proceso de la OT (`previsto`) o fuera de la ruta. */
+    de_paso: Array<{ area: { id: number; nombre: string }; sin_procesar: boolean; kg: string; motivo: string; previsto?: boolean }>;
   };
   /** Última inspección vigente; null si aún no hay o si ese rechazo ya se reabrió. */
   calidad_final: { resultado: ResultadoCalidad; observaciones: string; usuario: string; fecha: string } | null;

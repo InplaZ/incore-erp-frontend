@@ -26,6 +26,7 @@ export interface Abrir {
   onVerId: (orden: number) => void;
 }
 
+const SALTAR = "saltar";
 const claveDe = (l: ListoArea) => `${l.operacion}-${l.area_origen ?? ""}-${l.sin_procesar ? "s" : ""}`;
 
 function FormEntregar({ listo, onHecho, onCerrar }: { listo: ListoArea } & DeFormulario) {
@@ -40,39 +41,47 @@ function FormEntregar({ listo, onHecho, onCerrar }: { listo: ListoArea } & DeFor
   // Lo recién producido pesa lo que se anotó; lo que ya pasó por otra área se vuelve a pesar.
   const pesaDeNuevo = listo.area_origen != null || Boolean(listo.sin_procesar);
   const maximo = eligiendo ? eleccion.kg : porKilos ? sueltos : num(listo.kg);
-  /** null: lo que sigue en la ruta. */
-  const [area, setArea] = useState<number | null>(null);
+  /** null: lo que sigue en la ruta. SALTAR: lo que viene después, sin el proceso que toca. */
+  const [area, setArea] = useState<number | typeof SALTAR | null>(null);
   const [cantidad, setCantidad] = useState<string | null>(null);
-  const [bultos, setBultos] = useState("");
+  /** null: tantos como bobinas elegidas. */
+  const [bultos, setBultos] = useState<string | null>(null);
   const [motivo, setMotivo] = useState("");
   const [calidad, setCalidad] = useState("");
   const [nota, setNota] = useState("");
-  const [merma, setMerma] = useState<string | null>(null);
+  const [merma, setMerma] = useState<string | null>(listo.de_proceso ? "" : null);
   const destinos = listo.destinos ?? [];
   const otra = destinos.find(d => d.id === area);
-  const destino = otra?.nombre ?? listo.destino;
+  const salta = area === SALTAR;
+  const destino = salta ? listo.salta! : otra?.nombre ?? listo.destino;
+  // Un corte puede sacar más rollos de los que entraron.
+  const cuentaRollos = Boolean(listo.de_proceso) && eligiendo;
   const unidad = unidadBultos(listo.origen);
   const kgMerma = merma?.trim() ? leerKilos(merma) : 0;
   const sugerido = eligiendo ? Math.max(Math.round((maximo - (kgMerma ?? 0)) * 100) / 100, 0) : maximo;
   const kg = cantidad === null ? sugerido : leerKilos(cantidad);
   // Calidad libera lo que avanza en la ruta; moverlo a otra área solo pide el motivo.
-  const pideCalidad = !otra && listo.requiere_visto_bueno;
+  const avanza = !otra && (salta || !listo.es_proceso);
+  const pideCalidad = avanza && listo.requiere_visto_bueno;
   const queda = kg !== null && kgMerma !== null ? Math.round((maximo - kg - kgMerma) * 100) / 100 : 0;
 
   const entregar = () => {
-    const cuantos = eligiendo ? elegidas.length : leerBultos(bultos);
+    const cuantos = eligiendo && (bultos === null || !cuentaRollos) ? elegidas.length : leerBultos(bultos ?? "");
     const falla = !destino ? "Elige a dónde va."
       : eligiendo && !elegidas.length ? `Marca ${unidad === "paquetes" ? "los paquetes" : "las bobinas"} que pasan.`
       : errorKg(kg, maximo) ?? (kgMerma === null ? "Escribe cuántos kg se perdieron, con números."
         : queda < 0 ? `Entre lo que entregas y lo que se perdió hay más de ${kilos(maximo)} kg.`
           : cuantos === null ? `Escribe cuántos ${unidad} son.`
             : otra && !motivo ? `Elige por qué va a ${otra.nombre}.`
+              : salta && !motivo ? `Elige por qué no pasa por ${listo.destino}.`
               : pideCalidad && !calidad.trim() ? "Escribe quién de Calidad dio el visto bueno." : null);
     if (falla) return envio.setError(falla);
     envio.enviar(() => wipApi.entregar({
       operacion: listo.operacion, kg: kg!.toFixed(2), bultos: cuantos!, calidad_por: pideCalidad ? calidad.trim() : "", observaciones: nota.trim(),
-      ...(eligiendo && { bobinas: elegidas.map(b => b.id) }),
+      // A Almacenes se entrega por kilos.
+      ...(eligiendo && destino !== "Almacenes" && { bobinas: elegidas.map(b => b.id) }),
       ...(otra && { destino: otra.id, motivo }),
+      ...(salta && { saltar_proceso: true, motivo }),
       ...(listo.area_origen != null && { area_origen: listo.area_origen }),
       ...(listo.sin_procesar && { sin_procesar: true }),
       ...(kgMerma && { kg_merma: kgMerma.toFixed(2) }),
@@ -84,15 +93,17 @@ function FormEntregar({ listo, onHecho, onCerrar }: { listo: ListoArea } & DeFor
       <h3>¿A dónde va?</h3>
       <div className="reg-chips" role="group" aria-label="¿A dónde va?">
         {listo.destino && <button type="button" className={`reg-chip${area === null ? " sel" : ""}`} aria-pressed={area === null} onClick={() => setArea(null)}>{listo.destino} (sigue)</button>}
+        {listo.salta && <button type="button" className={`reg-chip${salta ? " sel" : ""}`} aria-pressed={salta} onClick={() => { setArea(SALTAR); setMotivo(""); }}>{listo.salta}, sin {listo.destino.toLowerCase()}</button>}
         {destinos.map(d => <button key={d.id} type="button" className={`reg-chip${area === d.id ? " sel" : ""}`} aria-pressed={area === d.id} onClick={() => setArea(d.id)}>{d.nombre}</button>)}
       </div>
       {otra && <ElegirMotivo pregunta={`¿Por qué va a ${otra.nombre}?`} opciones={["Rollo mal enrollado", "Hay que cortarlo"]} onElegir={setMotivo} />}
+      {salta && <ElegirMotivo pregunta={`¿Por qué no pasa por ${listo.destino}?`} opciones={["Ya salió bien", "No hace falta"]} onElegir={setMotivo} />}
       {eligiendo && <ElegirBobinas eleccion={eleccion} pregunta={unidad === "paquetes" ? "¿Qué paquetes pasan?" : "¿Qué bobinas pasan?"} origen={listo.origen} onCambio={() => setCantidad(null)} />}
       {(!eligiendo || pesaDeNuevo) && <CampoKg label="Kg que entregas" valor={cantidad ?? kilos(sugerido)} onChange={setCantidad} />}
-      {!eligiendo && <CampoKg label={`Cuántos ${unidad}`} unidad={unidad} valor={bultos} onChange={setBultos} />}
-      {merma !== null && <CampoKg label={`Kg que se perdieron en ${listo.origen}`} foco valor={merma} onChange={setMerma} />}
+      {(!eligiendo || cuentaRollos) && <CampoKg label={cuentaRollos ? `Cuántos ${unidad} salen` : `Cuántos ${unidad}`} unidad={unidad} valor={bultos ?? (cuentaRollos ? String(elegidas.length) : "")} onChange={setBultos} />}
+      {merma !== null && <CampoKg label={`Kg que se perdieron en ${listo.origen}`} foco={!listo.de_proceso} valor={merma} onChange={setMerma} />}
       {eligiendo && eleccion.resto.length > 0 && <p className="reg-nota">{eleccion.resto.length > 1 ? "Se quedan" : "Se queda"} en {listo.origen}: {textoBobinas(eleccion.resto, listo.origen).toLowerCase()}, {kilos(sumaBobinas(eleccion.resto))} kg.</p>}
-      {eligiendo && queda > 0 && elegidas.length > 0 && <p className="reg-nota">{textoBobinas(elegidas, listo.origen)} pesaban {kilos(queda)} kg más. Si se perdieron, toca «Una parte se perdió».</p>}
+      {eligiendo && queda > 0 && elegidas.length > 0 && <p className="reg-nota">{textoBobinas(elegidas, listo.origen)} pesaban {kilos(queda)} kg más. Si se perdieron, {merma === null ? "toca «Una parte se perdió»" : "anótalo como desperdicio"}.</p>}
       {!eligiendo && queda > 0 && <p className="reg-nota">Quedan {kilos(queda)} kg para otra entrega.</p>}
       {hayBobinas && sueltos > 0 && (
         <button type="button" className="reg-enlace mat-izq" onClick={() => { setPorKilos(!porKilos); setCantidad(null); envio.setError(""); }}>
@@ -100,7 +111,7 @@ function FormEntregar({ listo, onHecho, onCerrar }: { listo: ListoArea } & DeFor
         </button>
       )}
       {pideCalidad && <label className="eje-campo"><span>¿Quién de Calidad dio el visto bueno?</span><input className="pid-input" maxLength={150} value={calidad} onChange={e => setCalidad(e.target.value)} /></label>}
-      {!otra && !listo.requiere_visto_bueno && !listo.sin_procesar && destino && <p className="reg-nota">Calidad ya aprobó este material.</p>}
+      {avanza && !listo.requiere_visto_bueno && !listo.sin_procesar && destino && <p className="reg-nota">Calidad ya aprobó este material.</p>}
       <div className="mat-enlaces">
         <Nota valor={nota} onChange={setNota} />
         {listo.area_origen != null && merma === null && <button type="button" className="reg-enlace" onClick={() => setMerma("")}>Una parte se perdió</button>}
@@ -303,8 +314,8 @@ export function PasarMaterial({ area, onElegirArea, onVerComprobante, onVerId }:
             const { numero } = l.orden_produccion;
             return (
               <Tarjeta
-                key={clave} abierta={paso !== null} pastilla={dePaso ? "De paso" : "Listo"} tono={dePaso ? "en_curso" : "finalizado"} producto={l.producto} cliente={l.cliente}
-                nombre={verId(l.orden_produccion)} kg={`${kilos(num(l.kg))} kg`} bobinas={textoBobinas(l.bobinas, l.origen)} nota={dePaso ? `Pasó por ${l.origen}: ${l.motivo}` : undefined}
+                key={clave} abierta={paso !== null} pastilla={l.de_proceso ? "En proceso" : dePaso ? "De paso" : "Listo"} tono={dePaso ? "en_curso" : "finalizado"} producto={l.producto} cliente={l.cliente}
+                nombre={verId(l.orden_produccion)} kg={`${kilos(num(l.kg))} kg`} bobinas={textoBobinas(l.bobinas, l.origen)} nota={l.de_proceso ? `${l.origen}, como pide la orden de trabajo` : dePaso ? `Pasó por ${l.origen}: ${l.motivo}` : undefined}
                 ruta={<>{l.origen} → {l.destino || <Link className="pid-link" to="/produccion/nepa">Almacenes, por NEPA</Link>}</>}
                 boton={d.puede_ejecutar && !paso && <button type="button" className="reg-boton mat-boton" aria-label={`Entregar ${numero} desde ${l.origen}`} onClick={() => abrir({ clave, paso: "entregar" })}>Entregar</button>}
               >

@@ -6,6 +6,7 @@ import type {
 } from "@/features/comercial/comercial.types";
 import { numero } from "@/features/comercial/utils/peso";
 import CambiosProduccion from "./CambiosProduccion";
+import DisenoCliente from "./DisenoCliente";
 import PdfPreviewModal from "@/features/productos/PDFPreViewModal";
 import { ordenesTrabajoApi } from "../ordenes-trabajo-api";
 import { useParametrosOT, useReenviarOT, useRevisarOTComercialmente } from "../ordenes-trabajo.hooks";
@@ -24,7 +25,7 @@ const ESTADOS = {
 
 const OCULTOS = new Set(["id", "orden_produccion", "created_at", "updated_at"]);
 
-const ETIQUETAS: Record<string, string> = { refilado_despues_de: "Refilado después de", rebobinado_despues_de: "Rebobinado después de" };
+const ETIQUETAS: Record<string, string> = { nombre_diseno_a: "Nombre del diseño cara A", nombre_diseno_b: "Nombre del diseño cara B", refilado_despues_de: "Refilado después de", rebobinado_despues_de: "Rebobinado después de" };
 const VALORES: Record<string, string> = { extrusion: "Extrusión", flexografia: "Flexografía" };
 
 function etiqueta(campo: string) {
@@ -112,6 +113,7 @@ export default function RevisionComercialOT({
       {line.tipo_aprobacion && (
         <p className="text-xs text-muted-foreground">{TIPOS[line.tipo_aprobacion]}</p>
       )}
+      <DisenoCliente diseno={line.diseno} />
       {revisiones.map((orden) => (
         <OrdenRevision
           key={orden.id}

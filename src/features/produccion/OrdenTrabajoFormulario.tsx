@@ -316,6 +316,7 @@ function crearParametrosInicialesRevision(values: DatosRevisionOT) {
   };
 }
 
+/** Lo que se propone según las caras impresas; el Jefe lo puede cambiar. */
 function tratadoSegunCaras(values: DatosRevisionOT): "1 CARA" | "2 CARAS" | "NO" {
   if (values.cara_impresion === "una_cara") return "1 CARA";
   if (values.cara_impresion === "dos_caras") return "2 CARAS";
@@ -448,7 +449,7 @@ export default function OrdenTrabajoFormulario({
     if (!esModoEdicion || !parametrosOT) return;
 
     setParametrosExtrusion(parametrosOT.extrusion
-      ? { ...parametrosOT.extrusion, tratado: tratadoSegunCaras(initialValues) }
+      ? { ...parametrosOT.extrusion, tratado: parametrosOT.extrusion.tratado || tratadoSegunCaras(initialValues) }
       : null);
     setParametrosFlexografia(parametrosOT.flexografia);
     setCantidadColoresManual(true);
@@ -491,7 +492,7 @@ export default function OrdenTrabajoFormulario({
               ...(line.especificacion_snapshot?.especificacion_bobina && {
                 metros: datos.__parametros_ot.extrusion.metros || datos.longitud || initialValues.metros || null,
               }),
-              tratado: tratadoSegunCaras(initialValues),
+              tratado: datos.__parametros_ot.extrusion.tratado || tratadoSegunCaras(initialValues),
             }
             : null);
           setParametrosFlexografia(datos.__parametros_ot.flexografia ?? null);
@@ -891,7 +892,21 @@ export default function OrdenTrabajoFormulario({
             <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-md p-2 hover:bg-sidebar-hover"><X className="h-5 w-5" /></button>
           </header>
 
-          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 sm:p-4">
+          {/* Fijo bajo el encabezado: se ve sin importar en qué parte del formulario se esté. */}
+          {error
+            ? <p role="alert" className="border-b border-destructive/30 bg-red-50 px-5 py-2 text-sm font-medium text-destructive">{error}</p>
+            : cargandoBorrador && !esModoEdicion
+              ? <p role="status" className="border-b border-blue-200 bg-blue-50 px-5 py-2 text-sm text-blue-800">Recuperando el avance guardado…</p>
+              : guardadoExitoso && (
+                <p role="status" className="border-b border-emerald-200 bg-emerald-50 px-5 py-2 text-sm font-medium text-emerald-800">
+                  {esModoEdicion
+                    ? "Los cambios se guardaron correctamente."
+                    : `Avance guardado${fechaGuardadoBorrador ? ` el ${new Date(fechaGuardadoBorrador).toLocaleString("es-BO", { dateStyle: "short", timeStyle: "short" })}` : ""} · Puedes cerrar y continuar después.`}
+                </p>
+              )}
+
+          {/* Al cambiar cualquier dato, el aviso de guardado deja de ser cierto. */}
+          <div onChange={() => setGuardadoExitoso(false)} className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 sm:p-4">
             <section aria-label="Información general" className="overflow-hidden rounded-xl border border-slate-300 bg-card shadow-sm dark:border-border">
               <dl className="grid px-4 py-2 grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4 lg:grid-cols-7">
                 <Info label="Lote" value={loteActual || (line.orden_produccion_id ? "Sin lote asignado" : "Pendiente de asignación")} />
@@ -981,9 +996,8 @@ export default function OrdenTrabajoFormulario({
 
             {esModoEdicion && activeStep?.id === "flexografia" && (
               <OrdenTrabajoStepPanel stepNumber={currentStep + 1} title="Parámetros planificados · Flexografía" description="Datos de impresión, artes, rodillos y consumibles de catálogo.">
-                <p className="mb-3 text-sm font-medium text-muted-foreground">{carasImpresion === "una_cara" ? "1 Cara" : carasImpresion === "dos_caras" ? "2 Caras" : "Cantidad de caras no registrada"}</p>
                 {parametrosFlexografia
-                  ? <FlexografiaOTFields value={parametrosFlexografiaPorCaras(parametrosFlexografia, carasImpresion)!} carasImpresion={carasParametrosFlexografia} tipoImpresionProducto={textoOT(values.tipo_impresion_cara_a || values.tipo_impresion)} tipoImpresionCaraB={textoOT(values.tipo_impresion_cara_b)} medidas={medidasRodillo} procesos={procesosOT} onChange={handleFlexografiaChange} />
+                  ? <FlexografiaOTFields value={parametrosFlexografiaPorCaras(parametrosFlexografia, carasImpresion)!} carasImpresion={carasParametrosFlexografia} tipoImpresionProducto={textoOT(values.tipo_impresion_cara_a || values.tipo_impresion)} tipoImpresionCaraB={textoOT(values.tipo_impresion_cara_b)} medidas={medidasRodillo} procesos={procesosOT} diseno={line.diseno} onChange={handleFlexografiaChange} />
                   : <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">El producto requiere Flexografía, pero esta OT no tiene parámetros de Flexografía inicializados.</p>}
               </OrdenTrabajoStepPanel>
             )}
@@ -1000,7 +1014,7 @@ export default function OrdenTrabajoFormulario({
                 title="Flexografía"
                 description="Parámetros de impresión. Revisa o completa los datos correspondientes a este proceso."
               >
-                {parametrosFlexografia ? <><p className="text-sm font-medium text-muted-foreground">{carasImpresion === "una_cara" ? "1 Cara" : carasImpresion === "dos_caras" ? "2 Caras" : "Cantidad de caras no registrada"}</p><FlexografiaOTFields value={parametrosFlexografiaPorCaras(parametrosFlexografia, carasImpresion)!} carasImpresion={carasParametrosFlexografia} tipoImpresionProducto={textoOT(values.tipo_impresion_cara_a || values.tipo_impresion)} tipoImpresionCaraB={textoOT(values.tipo_impresion_cara_b)} medidas={medidasRodillo} rodilloOferta={{ a: textoOT(values.numero_rodillo_cara_a), b: textoOT(values.numero_rodillo_cara_b) }} procesos={procesosOT} onChange={handleFlexografiaChange} /></> : <p className="text-sm text-muted-foreground">Cargando parámetros de Flexografía…</p>}
+                {parametrosFlexografia ? <FlexografiaOTFields value={parametrosFlexografiaPorCaras(parametrosFlexografia, carasImpresion)!} carasImpresion={carasParametrosFlexografia} tipoImpresionProducto={textoOT(values.tipo_impresion_cara_a || values.tipo_impresion)} tipoImpresionCaraB={textoOT(values.tipo_impresion_cara_b)} medidas={medidasRodillo} rodilloOferta={{ a: textoOT(values.numero_rodillo_cara_a), b: textoOT(values.numero_rodillo_cara_b) }} procesos={procesosOT} diseno={line.diseno} onChange={handleFlexografiaChange} /> : <p className="text-sm text-muted-foreground">Cargando parámetros de Flexografía…</p>}
               </OrdenTrabajoStepPanel>
             )}
 
@@ -1036,20 +1050,6 @@ export default function OrdenTrabajoFormulario({
               <textarea id="observaciones-jp" aria-label={tituloObservaciones} value={observaciones} onChange={(event) => { setObservaciones(event.target.value); setGuardadoExitoso(false); }} rows={2} maxLength={2000} placeholder="Indicaciones adicionales para fabricación…" className="block w-full rounded-md border border-slate-400 dark:border-border bg-background p-2.5 text-sm outline-none focus:border-primary" />
             </Seccion>
 
-            {cargandoBorrador && !esModoEdicion && (
-              <p role="status" className="rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">Recuperando el avance guardado…</p>
-            )}
-            {error && <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
-            {guardadoExitoso && !esModoEdicion && (
-              <p role="status" className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
-                Avance guardado correctamente{fechaGuardadoBorrador ? ` · ${new Date(fechaGuardadoBorrador).toLocaleString("es-BO")}` : ""}. Puedes cerrar y continuar después.
-              </p>
-            )}
-            {guardadoExitoso && esModoEdicion && (
-              <p role="status" className="rounded-md border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-800">
-                Los cambios se guardaron correctamente.
-              </p>
-            )}
             <p className="text-xs text-muted-foreground">
               {esModoEdicion
                 ? "Los parámetros planificados de la OT son independientes de la especificación técnica original del cliente."

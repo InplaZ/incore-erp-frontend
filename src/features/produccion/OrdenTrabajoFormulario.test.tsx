@@ -86,6 +86,47 @@ describe("OrdenTrabajoFormulario", () => {
       { pedido_detalle_id: 7, observaciones: "", kilos_a_producir: 130, resto_en_otra_ot: false });
   });
 
+  it("el Jefe completa el nombre del diseño si la oferta no lo trae, y si lo trae ya aparece", async () => {
+    const user = userEvent.setup();
+    const diseno = { nombre_cara_a: "", nombre_cara_b: "", comentario: "", archivos: [] };
+    const { unmount } = abrir({ line: { ...line, diseno } });
+    await user.click(screen.getByRole("button", { name: "Siguiente" }));
+    await user.type(screen.getByLabelText("Diseño cara A"), "Los Castores");
+    const { flexografia } = await generar();
+    expect(flexografia).toMatchObject({ nombre_diseno_a: "Los Castores" });
+    unmount();
+    abrir({ line: { ...line, diseno: { ...diseno, nombre_cara_a: "Osos" } } });
+    await user.click(screen.getByRole("button", { name: "Siguiente" }));
+    expect(screen.getByLabelText("Diseño cara A")).toHaveValue("Osos");
+  });
+
+  it("el aviso de avance guardado sale arriba y se quita al cambiar un dato", async () => {
+    api.post.mockResolvedValue({ exito: true, actualizado_en: "2026-12-29T21:04:28Z", lote: null });
+    abrir();
+    await userEvent.click(await screen.findByRole("button", { name: "Guardar avance" }));
+    const aviso = await screen.findByText(/^Avance guardado el/);
+    expect(aviso.previousElementSibling?.tagName).toBe("HEADER");
+    fireEvent.change(screen.getByLabelText(/Espesor \(micraje\)/), { target: { value: "60" } });
+    expect(screen.queryByText(/^Avance guardado el/)).not.toBeInTheDocument();
+  });
+
+  it("el Jefe cambia el tratado y se respeta al recuperar el avance y al editar la OT", async () => {
+    const { unmount } = abrir();
+    expect(screen.getByLabelText("Tratado")).toHaveValue("1 CARA");
+    fireEvent.change(screen.getByLabelText("Tratado"), { target: { value: "2 CARAS" } });
+    expect((await generar()).extrusion).toEqual({ tratado: "2 CARAS" });
+    unmount();
+
+    api.get.mockImplementation(async (url: string) => url.includes("borrador")
+      ? { existe: true, observaciones: "", datos_revision: { __parametros_ot: { extrusion: { ...enOrden.extrusion, tratado: "NO" } } } }
+      : url.includes("parametros-ot") ? { ...enOrden, extrusion: { ...enOrden.extrusion, tratado: "2 CARAS" } } : []);
+    const avance = abrir();
+    await waitFor(() => expect(screen.getByLabelText("Tratado")).toHaveValue("NO"));
+    avance.unmount();
+    abrir({ modo: "edicion", ordenProduccionId: 20 });
+    expect(await screen.findByLabelText("Tratado")).toHaveValue("2 CARAS");
+  });
+
   it("el rebobinado se elige junto a la figura final y sale en la ruta de Extrusión", async () => {
     const user = userEvent.setup();
     abrir();

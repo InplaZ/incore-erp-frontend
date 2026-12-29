@@ -191,7 +191,7 @@ export function DetalleId({ id, onVolver, onReporte }: { id: number; onVolver: (
       ))}
       {d.operaciones.flatMap(o => o.wip.de_paso.map(p => (
         <p key={`${o.id}-${p.area.id}-${p.sin_procesar}`} className="eje-atencion">
-          {fmt(p.kg, 2)} kg de {o.etapa} están fuera de la ruta, en {p.area.nombre}: {p.motivo}. <Link className="pid-link" to="/produccion/wip">Ver en WIP</Link>
+          {fmt(p.kg, 2)} kg de {o.etapa} están {p.previsto ? `en ${p.area.nombre}, como pide la ruta` : `fuera de la ruta, en ${p.area.nombre}: ${p.motivo}`}. <Link className="pid-link" to="/produccion/wip">Ver en WIP</Link>
         </p>
       )))}
       {d.sin_kg_objetivo && <p className="eje-atencion">El producto no tiene peso: el avance de las etapas en kg se muestra como «—» hasta que se cargue.</p>}

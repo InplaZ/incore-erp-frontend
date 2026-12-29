@@ -3,12 +3,13 @@ import { TROQUELES } from "@/features/productos/productos.model";
 import RodilloSelect, { useRodillosSugeridos, type ConsultaRodillos } from "@/features/productos/RodilloSelect";
 import UbicacionArte, { type DistanciasArte } from "@/features/productos/UbicacionArte";
 import Seccion from "@/components/ui/Seccion";
+import type { DisenoPedido } from "@/features/comercial/comercial.types";
+import DisenoCliente from "../components/DisenoCliente";
 import FiguraFinalSelector from "../components/FiguraFinalSelector";
 import { useEffect, useState } from "react";
 import {
   ordenesTrabajoApi,
   type CatalogoDisolvente,
-  type CatalogoDiseno,
   type CatalogoPintura,
   type ParametrosExtrusionOT,
   type ParametrosFlexografiaOT,
@@ -362,7 +363,6 @@ export function ExtrusionOTFields({
         <SelectField
           label="Tratado"
           value={value.tratado}
-          disabled
           options={[
             ...(value.tratado &&
             !["1 CARA", "2 CARAS", "NO"].includes(value.tratado)
@@ -547,6 +547,7 @@ export function FlexografiaOTFields({
   rodilloOferta,
   readOnly = false,
   procesos,
+  diseno,
 }: {
   value: ParametrosFlexografiaOT;
   onChange: Change<ParametrosFlexografiaOT>;
@@ -560,6 +561,8 @@ export function FlexografiaOTFields({
   readOnly?: boolean;
   /** Refilado y rebobinado, encima de las figuras. */
   procesos?: ReactNode;
+  /** El que confirmó el cliente; el nombre se puede completar o corregir. */
+  diseno?: DisenoPedido | null;
 }) {
   const [solventes, setSolventes] = useState<CatalogoDisolvente[]>([]);
   const { rodillos, error: errorRodillos } = useRodillosSugeridos({ ...medidas, tratamiento: value.tratamiento });
@@ -567,7 +570,6 @@ export function FlexografiaOTFields({
   const rodilloCaraA = value.rodillo_cara_a ?? elegidoEnOferta(rodilloOferta?.a)?.id;
   const [catalogosSinCargar, setSinCargar] = useState<string[]>([]);
   const sinCargar = errorRodillos ? [...catalogosSinCargar, "Rodillo"] : catalogosSinCargar;
-  const [disenos, setDisenos] = useState<CatalogoDiseno[]>([]);
   const [pinturas, setPinturas] = useState<CatalogoPintura[]>([]);
 
   useEffect(() => {
@@ -576,7 +578,6 @@ export function FlexografiaOTFields({
     // Cada lista por su cuenta: si falla una, las demás se pueden usar.
     const listas = [
       ["Solvente", ordenesTrabajoApi.obtenerDisolventes("solvente").then((datos) => active && setSolventes(datos))],
-      ["Diseño", ordenesTrabajoApi.obtenerDisenos().then((datos) => active && setDisenos(datos))],
       ["Tipo de tinta", ordenesTrabajoApi.obtenerPinturas().then((datos) => active && setPinturas(datos))],
     ] as const;
     void Promise.allSettled(listas.map(([, carga]) => carga)).then((resultados) => {
@@ -709,50 +710,64 @@ export function FlexografiaOTFields({
         </p>
       )}
       <Seccion suave titulo="Diseño, rodillo y tinta">
-        <div className="grid gap-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)]">
-          <div className="space-y-3">
-            <SelectField
-              label="Diseño cara A"
-              value={value.arte_a}
-              options={disenos.map((diseno) => ({ value: diseno.id, label: `${diseno.nombre} · V${diseno.version}` }))}
-              onChange={(v) => onChange("arte_a", v ? Number(v) : null)}
+        <div className="mb-3 flex flex-wrap items-center gap-x-8 gap-y-3 border-b border-border pb-3 text-sm sm:flex-nowrap">
+          <div className="min-w-0 flex-1">
+            <DisenoCliente
+              diseno={diseno}
+              nombres={(carasImpresion === "dos_caras" ? ["a", "b"] as const : ["a"] as const).map((cara) => {
+                const oferta = diseno?.[`nombre_cara_${cara}`];
+                return (
+                  <label key={cara} className="block w-full sm:w-56">
+                    <span className="font-medium">Diseño cara {cara.toUpperCase()}</span>
+                    <input
+                      value={value[`nombre_diseno_${cara}`] ?? oferta ?? ""}
+                      onChange={(event) => onChange(`nombre_diseno_${cara}`, event.target.value)}
+                      maxLength={150}
+                      placeholder={oferta ? `En la oferta: ${oferta}` : "Nombre, ej.: Los Castores"}
+                      className="h-9 w-full rounded-md border border-slate-400 bg-background px-3 outline-none focus:border-primary dark:border-border"
+                    />
+                  </label>
+                );
+              })}
             />
-            {carasImpresion === "dos_caras" && (
-              <SelectField
-                label="Diseño cara B"
-                value={value.arte_b}
-                options={disenos.map((diseno) => ({ value: diseno.id, label: `${diseno.nombre} · V${diseno.version}` }))}
-                onChange={(v) => onChange("arte_b", v ? Number(v) : null)}
-              />
-            )}
           </div>
-          <div className="space-y-3">
+          <dl className="flex shrink-0 gap-x-6">
+            <div>
+              <dt className="text-xs text-muted-foreground">Impresión</dt>
+              <dd className="font-semibold">{carasImpresion === "una_cara" ? "1 cara" : carasImpresion === "dos_caras" ? "2 caras" : "Caras sin registrar"}</dd>
+            </div>
+            {tipoImpresionProducto && (
+              <div>
+                <dt className="text-xs text-muted-foreground">Tipo comercial</dt>
+                <dd className="font-semibold">{tipoImpresionProducto === "corrida" ? "Corrida" : tipoImpresionProducto === "dimensionada" ? "Dimensionada" : tipoImpresionProducto}</dd>
+              </div>
+            )}
+          </dl>
+        </div>
+        {/* Todos en la misma fila: las etiquetas y las casillas quedan a la misma altura. */}
+        <div className={`grid items-start gap-3 sm:grid-cols-2 ${carasImpresion === "dos_caras" ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}>
+          <RodilloSelect
+            etiqueta="Rodillo cara A" por="id" rodillos={rodillos} valor={rodilloCaraA}
+            ayuda={rodilloOferta?.a ? `En la oferta: ${rodilloOferta.a}` : "Busca por número"}
+            claseEtiqueta="block text-sm font-medium" claseCampo="h-9 w-full rounded-md border border-slate-400 dark:border-border bg-background px-3 text-sm"
+            quitable={Boolean(value.rodillo_cara_a)} onCambio={(rodillo) => onChange("rodillo_cara_a", rodillo?.id ?? null)}
+          />
+          {carasImpresion === "dos_caras" && (
             <RodilloSelect
-              etiqueta="Rodillo cara A" por="id" rodillos={rodillos} valor={rodilloCaraA}
-              ayuda={rodilloOferta?.a ? `En la oferta: ${rodilloOferta.a}` : "Busca por número"}
-              claseEtiqueta="mb-1.5 block text-sm font-medium" claseCampo="h-9 w-full rounded-md border border-slate-400 dark:border-border bg-background px-3 text-sm"
-              quitable={Boolean(value.rodillo_cara_a)} onCambio={(rodillo) => onChange("rodillo_cara_a", rodillo?.id ?? null)}
+              etiqueta="Rodillo cara B" por="id" rodillos={rodillos} valor={value.rodillo_cara_b ?? elegidoEnOferta(rodilloOferta?.b)?.id}
+              ayuda={rodilloOferta?.b ? `En la oferta: ${rodilloOferta.b}` : "Busca por número"} maquina={rodillos.find((rodillo) => rodillo.id === rodilloCaraA)?.maquina}
+              claseEtiqueta="block text-sm font-medium" claseCampo="h-9 w-full rounded-md border border-slate-400 dark:border-border bg-background px-3 text-sm"
+              quitable={Boolean(value.rodillo_cara_b)} onCambio={(rodillo) => onChange("rodillo_cara_b", rodillo?.id ?? null)}
             />
-            {carasImpresion === "dos_caras" && (
-              <RodilloSelect
-                etiqueta="Rodillo cara B" por="id" rodillos={rodillos} valor={value.rodillo_cara_b ?? elegidoEnOferta(rodilloOferta?.b)?.id}
-                ayuda={rodilloOferta?.b ? `En la oferta: ${rodilloOferta.b}` : "Busca por número"} maquina={rodillos.find((rodillo) => rodillo.id === rodilloCaraA)?.maquina}
-                claseEtiqueta="mb-1.5 block text-sm font-medium" claseCampo="h-9 w-full rounded-md border border-slate-400 dark:border-border bg-background px-3 text-sm"
-                quitable={Boolean(value.rodillo_cara_b)} onCambio={(rodillo) => onChange("rodillo_cara_b", rodillo?.id ?? null)}
-              />
-            )}
-            <SelectField
-              label="Tipo de tinta"
-              value={value.pintura}
-              options={pinturas.map((pintura) => ({ value: pintura.id, label: `${pintura.codigo} · ${pintura.nombre}` }))}
-              onChange={(v) => onChange("pintura", v ? Number(v) : null)}
-            />
-          </div>
-          <div className="space-y-3">
-            <Field label="Metros/min" value={value.metros_min} type="number" min={0} step="any" onChange={(v) => num("metros_min", v)} />
-            {solventSelect("Solvente", "solvente", value.solvente, solventes)}
-            {tipoImpresionProducto && <p className="text-xs text-muted-foreground">Tipo comercial: {tipoImpresionProducto === "corrida" ? "Corrida" : tipoImpresionProducto === "dimensionada" ? "Dimensionada" : tipoImpresionProducto}</p>}
-          </div>
+          )}
+          <SelectField
+            label="Tipo de tinta"
+            value={value.pintura}
+            options={pinturas.map((pintura) => ({ value: pintura.id, label: `${pintura.codigo} · ${pintura.nombre}` }))}
+            onChange={(v) => onChange("pintura", v ? Number(v) : null)}
+          />
+          <Field label="Metros/min" value={value.metros_min} type="number" min={0} step="any" onChange={(v) => num("metros_min", v)} />
+          {solventSelect("Solvente", "solvente", value.solvente, solventes)}
         </div>
         <div className="mt-3 grid gap-3 border-t border-border pt-3 md:grid-cols-3">
           {choiceGroup("Tratado", "tipo_tratado", [

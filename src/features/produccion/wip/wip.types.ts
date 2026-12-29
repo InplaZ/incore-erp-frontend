@@ -26,6 +26,12 @@ export interface Listo {
   destino: string;
   /** Otras áreas adonde se puede mover, con motivo. */
   destinos?: Area[];
+  /** `destino` es un refilado o rebobinado que pide la OT: no hace falta el visto bueno. */
+  es_proceso?: boolean;
+  /** Lo que viene si no se hace ese proceso. Solo le llega al Jefe de Producción, que lo decide. */
+  salta?: string;
+  /** Sale de un proceso que pide la OT, donde se corta o se cambia de rollo. */
+  de_proceso?: boolean;
   /** Área de paso de la que sale; null si sale de su propia etapa. */
   area_origen?: number | null;
   /** Recibido por la etapa y todavía sin trabajar. */
@@ -57,6 +63,8 @@ export interface Entrega {
   sin_procesar: boolean;
   /** Por qué se movió fuera de la ruta. */
   motivo_desvio: string;
+  /** Va a un proceso que pide la OT. */
+  es_proceso?: boolean;
   kg: string;
   /** Rollos o paquetes; null si no se anotó. */
   bultos: number | null;
@@ -248,8 +256,10 @@ export interface Traspaso {
 /** Un área en el recorrido de un ID. Los totales son null si hay registros en unidades sin peso. */
 export interface Parada {
   area: string;
-  /** Fuera de la ruta. */
+  /** No es una etapa: un proceso de la OT o un desvío. */
   de_paso: boolean;
+  /** Lo pedía la OT. */
+  en_ruta?: boolean;
   saldo: string | null;
   kg_recibio: string | null;
   recibio: Traspaso[];
@@ -266,8 +276,8 @@ export interface Parada {
 export interface KardexId extends IdBasico {
   recorrido: Parada[];
   areas: AreaKardex[];
-  /** Áreas fuera de la ruta por las que pasó. */
-  de_paso: Array<{ area: string; saldo: string | null; lineas: LineaKardex[] }>;
+  /** Procesos y áreas fuera de la ruta por los que pasó. */
+  de_paso: Array<{ area: string; saldo: string | null; lineas: LineaKardex[]; en_ruta?: boolean }>;
   /** Producto terminado aceptado; null si el ID no tiene ruta. */
   almacenes: Pick<AreaKardex, "lineas"> & { aceptado: string; por_recibir: string; por_aclarar: string } | null;
 }
@@ -281,6 +291,8 @@ export interface DatosEntrega {
   bobinas?: number[];
   /** Solo si no va adonde indica la ruta. */
   destino?: number;
+  /** Con su `motivo`: sigue por la ruta sin el proceso que toca. */
+  saltar_proceso?: boolean;
   motivo?: string;
   area_origen?: number;
   sin_procesar?: boolean;

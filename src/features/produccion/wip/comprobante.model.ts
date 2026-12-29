@@ -27,7 +27,7 @@ export function datosComprobante(e: Comprobante) {
   const id: [string, string] = ["ID", e.orden_produccion.numero];
   const producto: [string, string] = ["Producto", e.producto || "Sin nombre"];
   const bultos: [string, string] = [unidadBultos(e.origen) === "rollos" ? "Rollos" : "Paquetes", textoBultos(e) || "Sin anotar"];
-  const calidad: [string, string] = ["Visto bueno de Calidad", e.calidad_por || (e.motivo_desvio ? "No hace falta, va fuera de la ruta" : "Sin anotar")];
+  const calidad: [string, string] = ["Visto bueno de Calidad", e.calidad_por || (e.motivo_desvio ? "No hace falta, va fuera de la ruta" : e.es_proceso ? "No hace falta, va a un proceso" : "Sin anotar")];
   return {
     titulo: e.es_nepa ? "Nota de entrega de producto terminado" : merma ? "Comprobante de desperdicio" : "Comprobante de traspaso entre áreas",
     numero: e.numero,

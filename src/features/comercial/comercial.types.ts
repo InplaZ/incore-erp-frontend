@@ -1634,8 +1634,19 @@ export interface OrdenRevisionComercial extends CambiosOT {
   pdf_aprobado?: string | null;
 }
 
+/** El diseño que confirmó el cliente en la oferta. */
+export interface DisenoPedido {
+  nombre_cara_a: string;
+  nombre_cara_b: string;
+  comentario: string;
+  /** Imágenes o PDF; vacío si no se cargó ninguno. */
+  archivos: string[];
+}
+
 export interface PedidoDetalleVista {
   id: number;
+  /** null si el producto no lleva impresión. */
+  diseno?: DisenoPedido | null;
   version_aceptada_id: number | null;
   es_historico: boolean;
   numero_registro_lote: number | null;

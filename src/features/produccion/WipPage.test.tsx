@@ -168,6 +168,45 @@ describe("WipPage", () => {
       await entregado({ operacion: 1, kg: "100.00", bultos: 1, bobinas: [11], calidad_por: "Ana", observaciones: "", area_origen: 7, kg_merma: "4.00" });
     });
 
+    const enProceso = { ...enRefilado, kg: "207.00", motivo: "", destinos: [], de_proceso: true, bobinas: bobinas.slice(0, 2) };
+
+    it("la ruta manda a refilado sin motivo ni visto bueno", async () => {
+      const user = abrir(entregas({ listos: [{ ...conBobinas, destino: "Refilado", es_proceso: true, salta: "", destinos: [] }] }));
+      expect(await screen.findByText("Extrusión → Refilado")).toBeInTheDocument();
+      await user.click(await desdeExtrusion());
+      expect(screen.queryByLabelText(/Calidad/)).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /sin refilado/ })).not.toBeInTheDocument();
+      await user.click(enviar());
+      await entregado({ operacion: 1, kg: "310.38", bultos: 3, bobinas: [11, 12, 13], calidad_por: "", observaciones: "" });
+    });
+
+    it("el Jefe se salta el refilado con un motivo", async () => {
+      const user = abrir(entregas({ listos: [{ ...conBobinas, destino: "Refilado", es_proceso: true, salta: "Confección", destinos: [] }] }));
+      await user.click(await desdeExtrusion());
+      await user.click(screen.getByRole("button", { name: "Confección, sin refilado" }));
+      await user.click(enviar());
+      expect(screen.getByRole("alert")).toHaveTextContent("Elige por qué no pasa por Refilado.");
+      await user.click(screen.getByRole("button", { name: "Ya salió bien" }));
+      await user.type(screen.getByLabelText(/Calidad/), "Ana");
+      await user.click(enviar());
+      await entregado({ operacion: 1, kg: "310.38", bultos: 3, bobinas: [11, 12, 13], calidad_por: "Ana", observaciones: "", saltar_proceso: true, motivo: "Ya salió bien" });
+    });
+
+    it("de refilado salen más rollos y se anota lo que se perdió", async () => {
+      const user = abrir(entregas({ listos: [], de_paso: [enProceso] }));
+      expect(await screen.findByText("En proceso")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Entregar OT-00005 desde Refilado" }));
+      await user.type(screen.getByLabelText(/Kg que se perdieron/), "7");
+      expect(screen.getByLabelText(/Kg que entregas/)).toHaveValue("200");
+      const rollos = screen.getByLabelText(/Cuántos rollos salen/);
+      expect(rollos).toHaveValue("2");
+      await user.clear(rollos);
+      await user.type(rollos, "4");
+      await user.type(screen.getByLabelText(/Calidad/), "Ana");
+      await user.click(enviar());
+      await entregado({ operacion: 1, kg: "200.00", bultos: 4, bobinas: [11, 12], calidad_por: "Ana", observaciones: "", area_origen: 7, kg_merma: "7.00" });
+    });
+
     it("al recibir se quita la que no llegó", async () => {
       const user = abrir(entregas({ en_transito: [{ ...entrega, kg: "207.00", bobinas: bobinas.slice(0, 2).map(b => ({ ...b, llego: true })) }] }));
       await user.click(await screen.findByRole("button", { name: "Llegó menos en WIP-00009" }));

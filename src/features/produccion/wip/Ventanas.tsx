@@ -82,7 +82,7 @@ function DatosDeEntrega({ listo, calidad, setCalidad, observaciones, setObservac
     <>
       {listo.requiere_visto_bueno
         ? <Campo label="Visto bueno de Calidad (nombre)"><input className="pid-input" maxLength={150} value={calidad} onChange={e => setCalidad(e.target.value)} /></Campo>
-        : <p>La calidad final de {listo.origen} ya está aprobada.</p>}
+        : !listo.es_proceso && <p>La calidad final de {listo.origen} ya está aprobada.</p>}
       <Campo label="Observaciones (opcional)"><input className="pid-input" maxLength={255} value={observaciones} onChange={e => setObservaciones(e.target.value)} /></Campo>
       <p>Quedan en tránsito hasta que {listo.destino} los confirme.</p>
     </>

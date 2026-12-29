@@ -96,6 +96,9 @@ export interface ParametrosFlexografiaOT {
   orden_produccion: number;
   arte_a: number | null;
   arte_b: number | null;
+  /** Como sale en la hoja. Sin valor, vale el de la oferta. */
+  nombre_diseno_a?: string | null;
+  nombre_diseno_b?: string | null;
   colores_impresion: string[];
   detalles_color: ColorParametroFlexografiaOT[];
   cantidad_colores: number;
@@ -202,15 +205,12 @@ export interface ActualizarParametrosOTResponse {
   cambios: number;
 }
 
-export interface CatalogoDiseno { id: number; nombre: string; version: number; estado: string; }
 export interface CatalogoPintura { id: number; codigo: string; nombre: string; }
 export interface CatalogoRodilloExtrusion { id: number; codigo: string; identificacion: string; medida: string; unidad: string; estado: string; }
 export interface CatalogoTesa { id: number; codigo: string; nombre: string; espesor: string; unidad_medida: string; activo: boolean; }
 export interface CatalogoDisolvente { id: number; codigo: string; nombre: string; tipo: "alcohol" | "solvente" | "acetato"; unidad_medida: string; activo: boolean; }
 
 export const ordenesTrabajoApi = {
-  obtenerDisenos: (): Promise<CatalogoDiseno[]> =>
-    api.get<CatalogoDiseno[]>("/recursos/disenos/", { params: { page_size: 200 } }).then((r: any) => Array.isArray(r) ? r : r.results ?? []),
   obtenerPinturas: (): Promise<CatalogoPintura[]> =>
     api.get<CatalogoPintura[]>("/inventario/pinturas/", { params: { page_size: 200 } }).then((r: any) => Array.isArray(r) ? r : r.results ?? []),
   obtenerRodillosExtrusion: (): Promise<CatalogoRodilloExtrusion[]> =>

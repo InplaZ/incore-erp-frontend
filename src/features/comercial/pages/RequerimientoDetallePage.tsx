@@ -30,8 +30,7 @@ import CatalogoOfertaModal from "../components/ofertas/CatalogoOfertaModal";
 import { DetalleCierre } from "../components/ofertas/MotivoCierre";
 import NuevaActividadModal from "../components/actividades/NuevaActividadModal";
 import ProductoComercialWizardModal from "@/features/productos/ProductoComercialWizardModal";
-import VisorArchivo from "@/components/ui/VisorArchivo";
-import { VistaArchivos } from "@/features/productos/VistaArchivo";
+import { EnlaceDiseno, VistaArchivos } from "@/features/productos/VistaArchivo";
 import type { ProductoBase } from "@/features/productos/productos.types";
 import type { Moneda, MotivoVersion, ProductoBusquedaResultado, ProductoCotizadoEnSolicitud, ProductType } from "../comercial.types";
 import { cotizacionesDetallesApi, cotizacionesVersionesApi, especificacionesProductoApi } from "../comercial.api";
@@ -51,19 +50,6 @@ function obtenerNumeroOfertaVisible(numero: string) {
     const coincidencia = numero.match(/^COT-\d{8}-(\d+)(-\d+)?$/i);
     if (!coincidencia) return numero;
     return `OF-${coincidencia[1].padStart(4, "0")}${coincidencia[2] ?? ""}`;
-}
-
-/** La imagen se amplía aquí mismo; el PDF ya guardado se abre aparte, porque el servidor no permite incrustarlo. */
-function EnlaceDiseno({ archivo, medida }: { archivo: string; medida: string }) {
-    const [ampliado, setAmpliado] = useState(false);
-    const clase = `flex shrink-0 items-center justify-center overflow-hidden rounded-md border border-slate-200 bg-white text-blue-700 ${medida}`;
-    if (/\.pdf($|\?)/i.test(archivo)) {
-        return <a href={archivo} target="_blank" rel="noreferrer" title="Ver el diseño" className={clase}><FileText className="h-1/2 w-1/2" /></a>;
-    }
-    return <>
-        <button type="button" onClick={() => setAmpliado(true)} aria-label="Ampliar diseño" title="Ver en grande" className={`cursor-zoom-in ${clase}`}><img src={archivo} alt="Diseño de referencia" className="h-full w-full object-contain" /></button>
-        {ampliado && <VisorArchivo url={archivo} nombre="Diseño de referencia" onClose={() => setAmpliado(false)} />}
-    </>;
 }
 
 interface LineaEdicionForm extends DatosPedido {
