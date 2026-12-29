@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 const DIRECCIONES = [
   { nombre: "hacia la izquierda", giro: -90 },
   { nombre: "hacia la derecha", giro: 90 },
@@ -33,13 +35,15 @@ function Rollo({ giro, detras }: { giro: number; detras: boolean }) {
   );
 }
 
-export default function FiguraFinalSelector({ value, onChange }: {
+export default function FiguraFinalSelector({ value, onChange, children }: {
   value: number | null;
   onChange: (figura: number | null) => void;
+  children?: ReactNode;
 }) {
   return (
     <fieldset className="rounded-lg border border-border p-4">
       <legend className="px-1 text-sm font-semibold">Cortado · Rebobinado · Figura final</legend>
+      {children}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
         <p>{FIGURAS.find((figura) => figura.numero === value)?.nombre ?? "Elige cómo debe quedar el rollo. Es una sola por OT."}</p>
         {value !== null && (

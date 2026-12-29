@@ -159,12 +159,107 @@ function useModoFuelle(izquierdo: string | null, derecho: string | null): ModoFu
   return siguiente;
 }
 
+type EtapaPrevia = "extrusion" | "flexografia";
+const NOMBRE_ETAPA: Record<EtapaPrevia, string> = { extrusion: "Extrusión", flexografia: "Flexografía" };
+
+/** «SI», «Sí»… Una OT antigua puede tener otro texto, que se conserva. */
+const esSi = (texto?: string | null) => /^s[ií]$/i.test((texto ?? "").trim());
+
+/** Las áreas del producto con el refilado y el rebobinado en su lugar. Es la misma regla que usa la hoja de la OT. */
+function rutaConProcesos(value: ParametrosExtrusionOT, conFlexografia: boolean, conConfeccion: boolean) {
+  const etapas: EtapaPrevia[] = conFlexografia ? ["extrusion", "flexografia"] : ["extrusion"];
+  const lugar = (etapa: string) => (etapas.includes(etapa as EtapaPrevia) ? etapa : "extrusion");
+  const refilado = esSi(value.refilado) && lugar(value.refilado_despues_de);
+  const rebobinado = value.rebobinado_despues_de && lugar(value.rebobinado_despues_de);
+  return [
+    ...etapas.flatMap((etapa) => [
+      { nombre: NOMBRE_ETAPA[etapa], proceso: false },
+      ...(refilado === etapa ? [{ nombre: "Refilado", proceso: true }] : []),
+      ...(rebobinado === etapa ? [{ nombre: "Rebobinado", proceso: true }] : []),
+    ]),
+    ...(conConfeccion ? [{ nombre: "Confección", proceso: false }] : []),
+  ];
+}
+
+/** Sí o No y, si va, después de qué área. Solo se elige: no se escribe. */
+function ProcesoField({ nombre, lleva, despuesDe, conFlexografia, anterior, onChange }: {
+  nombre: string;
+  lleva: boolean;
+  despuesDe: string;
+  conFlexografia: boolean;
+  /** Texto de una OT antigua que no es sí ni no. */
+  anterior?: string;
+  onChange: (lleva: boolean, despuesDe: "" | EtapaPrevia) => void;
+}) {
+  return (
+    <div className={lleva && conFlexografia ? "grid grid-cols-[5.5rem_1fr] gap-2" : ""}>
+      <Field label={nombre} value="">
+        <select
+          value={lleva ? "SI" : anterior || "NO"}
+          onChange={(event) => onChange(event.target.value === "SI", event.target.value === "SI" ? "extrusion" : "")}
+          className="h-9 w-full rounded-md border border-slate-400 dark:border-border bg-background px-3"
+        >
+          {anterior && <option value={anterior} disabled>{anterior} (histórico)</option>}
+          <option value="NO">No</option>
+          <option value="SI">Sí</option>
+        </select>
+      </Field>
+      {lleva && conFlexografia && (
+        <Field label="Después de" value="">
+          <select
+            aria-label={`${nombre} después de`}
+            value={despuesDe || "extrusion"}
+            onChange={(event) => onChange(true, event.target.value as EtapaPrevia)}
+            className="h-9 w-full rounded-md border border-slate-400 dark:border-border bg-background px-3"
+          >
+            <option value="extrusion">Extrusión</option>
+            <option value="flexografia">Flexografía</option>
+          </select>
+        </Field>
+      )}
+    </div>
+  );
+}
+
+/** Refilado y Rebobinado. Están en Extrusión y también junto a la figura final: es el mismo dato. */
+export function ProcesosOTFields({ value, onChange, conFlexografia }: {
+  value: ParametrosExtrusionOT;
+  onChange: Change<ParametrosExtrusionOT>;
+  conFlexografia: boolean;
+}) {
+  return (
+    <>
+      <ProcesoField
+        nombre="Refilado"
+        lleva={esSi(value.refilado)}
+        despuesDe={value.refilado_despues_de}
+        conFlexografia={conFlexografia}
+        anterior={esSi(value.refilado) || /^(no)?$/i.test((value.refilado ?? "").trim()) ? undefined : value.refilado}
+        onChange={(lleva, despuesDe) => {
+          onChange("refilado", lleva ? "SI" : "NO");
+          onChange("refilado_despues_de", despuesDe);
+        }}
+      />
+      <ProcesoField
+        nombre="Rebobinado"
+        lleva={Boolean(value.rebobinado_despues_de)}
+        despuesDe={value.rebobinado_despues_de}
+        conFlexografia={conFlexografia}
+        onChange={(_, despuesDe) => onChange("rebobinado_despues_de", despuesDe)}
+      />
+    </>
+  );
+}
+
 export function ExtrusionOTFields({
   value,
   onChange,
   esBobina = false,
+  conFlexografia = false,
 }: {
   value: ParametrosExtrusionOT;
+  /** El producto lleva impresión: un proceso puede ir después de Flexografía. */
+  conFlexografia?: boolean;
   /** La bobina es el producto final, no un paso previo de la bolsa. */
   esBobina?: boolean;
   onChange: Change<ParametrosExtrusionOT>;
@@ -281,11 +376,7 @@ export function ExtrusionOTFields({
           value={value.laminado}
           onChange={(v) => text("laminado", v)}
         />
-        <Field
-          label="Refilado"
-          value={value.refilado}
-          onChange={(v) => text("refilado", v)}
-        />
+        <ProcesosOTFields value={value} onChange={onChange} conFlexografia={conFlexografia} />
       </Column>
 
       {/* Columna 3: fuelles y ancho plegado */}
@@ -379,6 +470,15 @@ export function ExtrusionOTFields({
         />
       </Column>
     </ThreeColumnLayout>
+    <p aria-label="Ruta de la orden" className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-blue-200 bg-blue-50 px-3 py-1.5 text-sm text-blue-900 dark:border-border dark:bg-sidebar/40 dark:text-foreground">
+      <span className="font-medium">Ruta:</span>
+      {rutaConProcesos(value, conFlexografia, !esBobina).map(({ nombre, proceso }, indice) => (
+        <span key={nombre} className="flex items-center gap-2">
+          {indice > 0 && <span aria-hidden="true">→</span>}
+          <span className={proceso ? "rounded-full border border-blue-300 px-2 font-semibold dark:border-border" : ""}>{nombre}</span>
+        </span>
+      ))}
+    </p>
     <ObservacionesArea value={value.observaciones} onChange={(v) => text("observaciones", v)} />
     </div>
   );
@@ -443,6 +543,7 @@ export function FlexografiaOTFields({
   medidas = SIN_MEDIDAS,
   rodilloOferta,
   readOnly = false,
+  procesos,
 }: {
   value: ParametrosFlexografiaOT;
   onChange: Change<ParametrosFlexografiaOT>;
@@ -454,6 +555,8 @@ export function FlexografiaOTFields({
   /** El que eligió la ejecutiva: se mantiene si el jefe no elige otro. */
   rodilloOferta?: { a: string; b: string };
   readOnly?: boolean;
+  /** Refilado y rebobinado, encima de las figuras. */
+  procesos?: ReactNode;
 }) {
   const [solventes, setSolventes] = useState<CatalogoDisolvente[]>([]);
   const { rodillos, error: errorRodillos } = useRodillosSugeridos({ ...medidas, tratamiento: value.tratamiento });
@@ -718,7 +821,9 @@ export function FlexografiaOTFields({
         </table>
       </section>
 
-      <FiguraFinalSelector value={value.figura_final ?? null} onChange={(figura) => onChange("figura_final", figura)} />
+      <FiguraFinalSelector value={value.figura_final ?? null} onChange={(figura) => onChange("figura_final", figura)}>
+        {procesos && <div className="mb-3 grid gap-3 border-b border-border pb-3 sm:grid-cols-2">{procesos}</div>}
+      </FiguraFinalSelector>
       <ObservacionesArea value={value.observaciones} onChange={(v) => txt("observaciones", v)} />
     </div>
   );

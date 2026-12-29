@@ -23,7 +23,11 @@ const ESTADOS = {
 
 const OCULTOS = new Set(["id", "orden_produccion", "created_at", "updated_at"]);
 
+const ETIQUETAS: Record<string, string> = { refilado_despues_de: "Refilado después de", rebobinado_despues_de: "Rebobinado después de" };
+const VALORES: Record<string, string> = { extrusion: "Extrusión", flexografia: "Flexografía" };
+
 function etiqueta(campo: string) {
+  if (ETIQUETAS[campo]) return ETIQUETAS[campo];
   const nombre = campo.replaceAll("_", " ");
   return nombre.charAt(0).toUpperCase() + nombre.slice(1);
 }
@@ -38,7 +42,7 @@ function texto(valor: unknown): string {
       .map(([campo, item]) => `${etiqueta(campo)}: ${texto(item)}`)
       .join(", ");
   }
-  return String(valor);
+  return VALORES[String(valor)] ?? String(valor);
 }
 
 /** Datos de fabricación que la ejecutiva revisa antes de decidir. */

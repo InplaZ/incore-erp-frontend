@@ -7,7 +7,7 @@ import { ConfeccionOTFields, ExtrusionOTFields, FlexografiaOTFields } from "./Pa
 
 let actual: Record<string, unknown>;
 
-function Formulario({ inicial }: { inicial: object }) {
+function Formulario({ inicial, conFlexografia }: { inicial: object; conFlexografia?: boolean }) {
   const [value, setValue] = useState({
     ancho_desdoblado: "40.00", ancho_extrusion: "27.00", fuelle: true,
     fuelle_izquierdo: "5.00", fuelle_derecho: "8.00", fuelle_superior: null, fuelle_inferior: null,
@@ -17,6 +17,7 @@ function Formulario({ inicial }: { inicial: object }) {
   return (
     <ExtrusionOTFields
       value={value}
+      conFlexografia={conFlexografia}
       onChange={(campo, valor) => setValue((antes) => ({ ...antes, [campo]: valor }))}
     />
   );
@@ -71,6 +72,34 @@ describe("ExtrusionOTFields: fuelles", () => {
     abrir({ fuelle_superior: "2.00", fuelle_inferior: "3.00" });
     escribir(/Fuelle superior/, "4");
     expect(actual).toMatchObject({ fuelle_superior: 4, fuelle_inferior: "3.00", ancho_extrusion: "27.00" });
+  });
+});
+
+describe("ExtrusionOTFields: refilado y rebobinado", () => {
+  const elegir = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const ruta = () => screen.getByLabelText("Ruta de la orden").textContent;
+
+  it("se eligen, no se escriben, y arman la ruta", () => {
+    render(<Formulario conFlexografia inicial={{ refilado: "", refilado_despues_de: "", rebobinado_despues_de: "" }} />);
+    expect(ruta()).toBe("Ruta:Extrusión→Flexografía→Confección");
+    expect(screen.queryByLabelText("Refilado después de")).toBeNull();
+    elegir("Refilado", "SI");
+    elegir("Rebobinado", "SI");
+    elegir("Rebobinado después de", "flexografia");
+    expect(ruta()).toBe("Ruta:Extrusión→Refilado→Flexografía→Rebobinado→Confección");
+    expect(actual).toMatchObject({ refilado: "SI", refilado_despues_de: "extrusion", rebobinado_despues_de: "flexografia" });
+    elegir("Refilado", "NO");
+    elegir("Rebobinado", "NO");
+    expect(actual).toMatchObject({ refilado: "NO", refilado_despues_de: "", rebobinado_despues_de: "" });
+  });
+
+  it("sin impresión no pregunta el lugar y conserva el texto de una OT antigua", () => {
+    render(<Formulario inicial={{ refilado: "Un lado", refilado_despues_de: "", rebobinado_despues_de: "" }} />);
+    expect(screen.getByLabelText("Refilado")).toHaveValue("Un lado");
+    expect(ruta()).toBe("Ruta:Extrusión→Confección");
+    elegir("Refilado", "SI");
+    expect(screen.queryByLabelText("Refilado después de")).toBeNull();
+    expect(ruta()).toBe("Ruta:Extrusión→Refilado→Confección");
   });
 });
 

@@ -58,7 +58,12 @@ export interface ParametrosExtrusionOT {
   metros: string | null;
   rodillo: number | null;
   tratado: string;
+  /** «SI» o «NO»; una OT antigua puede tener otro texto. */
   refilado: string;
+  /** Vacío: después de Extrusión. */
+  refilado_despues_de: "" | "extrusion" | "flexografia";
+  /** Vacío: no lleva rebobinado. */
+  rebobinado_despues_de: "" | "extrusion" | "flexografia";
   laminado: string;
   medio: string;
   fuelle: boolean | null;

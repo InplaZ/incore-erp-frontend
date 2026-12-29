@@ -69,6 +69,18 @@ describe("OrdenTrabajoFormulario", () => {
     expect(extrusion).toEqual({ micraje: 60, ancho_desdoblado: "45", ancho_extrusion: "45", metros: 500, otras_caracteristicas_bobina: "Sin empalmes" });
   });
 
+  it("el rebobinado elegido junto a la figura final es el mismo dato de Extrusión", async () => {
+    const user = userEvent.setup();
+    abrir();
+    await user.click(screen.getByRole("button", { name: "Siguiente" }));
+    fireEvent.change(screen.getByLabelText("Rebobinado"), { target: { value: "SI" } });
+    fireEvent.change(screen.getByLabelText("Rebobinado después de"), { target: { value: "flexografia" } });
+    await user.click(screen.getByRole("button", { name: "Anterior" }));
+    expect(screen.getByLabelText("Ruta de la orden").textContent).toBe("Ruta:Extrusión→Flexografía→Rebobinado");
+    const { extrusion } = await generar();
+    expect(extrusion).toEqual({ rebobinado_despues_de: "flexografia" });
+  });
+
   it("al corregir guarda todas las áreas modificadas, con los datos de la bobina", async () => {
     const user = userEvent.setup();
     abrir({ modo: "edicion", ordenProduccionId: 20 });

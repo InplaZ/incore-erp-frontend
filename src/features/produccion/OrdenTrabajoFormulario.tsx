@@ -20,7 +20,7 @@ import type {
   ParametrosConfeccionOT,
 } from "./ordenes-trabajo-api";
 import { extrusionConBobina, parametrosParaGuardar } from "./parametros-cambiados";
-import { ExtrusionOTFields, FlexografiaOTFields, ConfeccionOTFields } from "./steps/ParametrosOTFields";
+import { ExtrusionOTFields, FlexografiaOTFields, ConfeccionOTFields, ProcesosOTFields } from "./steps/ParametrosOTFields";
 
 type DatosRevisionOT = Record<string, any>;
 
@@ -257,6 +257,7 @@ function crearParametrosInicialesRevision(values: DatosRevisionOT) {
       ancho_desdoblado: textoOT(values.ancho_desdoblado) || null,
       micraje: textoOT(values.micraje) || null, metros: textoOT(values.metros) || null,
       rodillo: null, tratado: tratadoSegunCaras(values), refilado: textoOT(values.refilado),
+      refilado_despues_de: "", rebobinado_despues_de: "",
       laminado: textoOT(values.laminado), medio: textoOT(values.medio),
       fuelle: typeof values.fuelle === "boolean" ? values.fuelle : null,
       fuelle_izquierdo: textoOT(values.fuelle_izquierdo) || null,
@@ -618,6 +619,10 @@ export default function OrdenTrabajoFormulario({
     );
   };
 
+  const procesosOT = parametrosExtrusion && (
+    <ProcesosOTFields conFlexografia value={parametrosExtrusion} onChange={(field, value) => handleExtrusionChange(field, value as string)} />
+  );
+
   const handleFlexografiaChange = (
     field: keyof ParametrosFlexografiaOT,
     value: string | number | boolean | string[] | ColorParametroFlexografiaOT[] | DistanciasArte | null,
@@ -924,7 +929,7 @@ export default function OrdenTrabajoFormulario({
               esModoEdicion ? (
                 parametrosExtrusion ? (
                   <OrdenTrabajoStepPanel stepNumber={currentStep + 1} title="Parámetros planificados · Extrusión" description="Ancho desdoblado solicitado y ancho plegado calculado/validado para la película.">
-                    <ExtrusionOTFields esBobina={isRoll} value={parametrosExtrusion} onChange={(field, value) => handleExtrusionChange(field as keyof ParametrosExtrusionOT, value as string | number | boolean | null)} />
+                    <ExtrusionOTFields esBobina={isRoll} conFlexografia={showFlexografia} value={parametrosExtrusion} onChange={(field, value) => handleExtrusionChange(field as keyof ParametrosExtrusionOT, value as string | number | boolean | null)} />
                     {parametrosExtrusion.ancho_desdoblado && parametrosExtrusion.fuelle_izquierdo !== null && parametrosExtrusion.fuelle_derecho !== null && <p className="text-xs text-muted-foreground">Referencia: ancho plegado = ancho desdoblado − fuelle izquierdo − fuelle derecho.</p>}
                     {isRoll && (
                       <Section
@@ -942,7 +947,7 @@ export default function OrdenTrabajoFormulario({
                 ) : <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Esta OT no tiene parámetros planificados de Extrusión.</p>
               ) : (
                 <OrdenTrabajoStepPanel stepNumber={currentStep + 1} title="Extrusión" description="Revisa los parámetros de material y dimensiones requeridas para extrusión.">
-                  {parametrosExtrusion ? <ExtrusionOTFields esBobina={isRoll} value={parametrosExtrusion} onChange={(field, value) => setParametrosExtrusion(current => current ? ({ ...current, [field]: value } as ParametrosExtrusionOT) : current)} /> : <p className="text-sm text-muted-foreground">Cargando parámetros de Extrusión…</p>}
+                  {parametrosExtrusion ? <ExtrusionOTFields esBobina={isRoll} conFlexografia={showFlexografia} value={parametrosExtrusion} onChange={(field, value) => setParametrosExtrusion(current => current ? ({ ...current, [field]: value } as ParametrosExtrusionOT) : current)} /> : <p className="text-sm text-muted-foreground">Cargando parámetros de Extrusión…</p>}
                   {isRoll && <Section title="Bobina" description="Dimensiones y configuración de la bobina." fields={bobinaFields} values={values} onChange={handleChange} />}
                 </OrdenTrabajoStepPanel>
               )
@@ -952,7 +957,7 @@ export default function OrdenTrabajoFormulario({
               <OrdenTrabajoStepPanel stepNumber={currentStep + 1} title="Parámetros planificados · Flexografía" description="Datos de impresión, artes, rodillos y consumibles de catálogo.">
                 <p className="mb-3 text-sm font-medium text-muted-foreground">{carasImpresion === "una_cara" ? "1 Cara" : carasImpresion === "dos_caras" ? "2 Caras" : "Cantidad de caras no registrada"}</p>
                 {parametrosFlexografia
-                  ? <FlexografiaOTFields value={parametrosFlexografiaPorCaras(parametrosFlexografia, carasImpresion)!} carasImpresion={carasParametrosFlexografia} tipoImpresionProducto={textoOT(values.tipo_impresion_cara_a || values.tipo_impresion)} tipoImpresionCaraB={textoOT(values.tipo_impresion_cara_b)} medidas={medidasRodillo} onChange={handleFlexografiaChange} />
+                  ? <FlexografiaOTFields value={parametrosFlexografiaPorCaras(parametrosFlexografia, carasImpresion)!} carasImpresion={carasParametrosFlexografia} tipoImpresionProducto={textoOT(values.tipo_impresion_cara_a || values.tipo_impresion)} tipoImpresionCaraB={textoOT(values.tipo_impresion_cara_b)} medidas={medidasRodillo} procesos={procesosOT} onChange={handleFlexografiaChange} />
                   : <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">El producto requiere Flexografía, pero esta OT no tiene parámetros de Flexografía inicializados.</p>}
               </OrdenTrabajoStepPanel>
             )}
@@ -969,7 +974,7 @@ export default function OrdenTrabajoFormulario({
                 title="Flexografía"
                 description="Parámetros de impresión. Revisa o completa los datos correspondientes a este proceso."
               >
-                {parametrosFlexografia ? <><p className="text-sm font-medium text-muted-foreground">{carasImpresion === "una_cara" ? "1 Cara" : carasImpresion === "dos_caras" ? "2 Caras" : "Cantidad de caras no registrada"}</p><FlexografiaOTFields value={parametrosFlexografiaPorCaras(parametrosFlexografia, carasImpresion)!} carasImpresion={carasParametrosFlexografia} tipoImpresionProducto={textoOT(values.tipo_impresion_cara_a || values.tipo_impresion)} tipoImpresionCaraB={textoOT(values.tipo_impresion_cara_b)} medidas={medidasRodillo} rodilloOferta={{ a: textoOT(values.numero_rodillo_cara_a), b: textoOT(values.numero_rodillo_cara_b) }} onChange={handleFlexografiaChange} /></> : <p className="text-sm text-muted-foreground">Cargando parámetros de Flexografía…</p>}
+                {parametrosFlexografia ? <><p className="text-sm font-medium text-muted-foreground">{carasImpresion === "una_cara" ? "1 Cara" : carasImpresion === "dos_caras" ? "2 Caras" : "Cantidad de caras no registrada"}</p><FlexografiaOTFields value={parametrosFlexografiaPorCaras(parametrosFlexografia, carasImpresion)!} carasImpresion={carasParametrosFlexografia} tipoImpresionProducto={textoOT(values.tipo_impresion_cara_a || values.tipo_impresion)} tipoImpresionCaraB={textoOT(values.tipo_impresion_cara_b)} medidas={medidasRodillo} rodilloOferta={{ a: textoOT(values.numero_rodillo_cara_a), b: textoOT(values.numero_rodillo_cara_b) }} procesos={procesosOT} onChange={handleFlexografiaChange} /></> : <p className="text-sm text-muted-foreground">Cargando parámetros de Flexografía…</p>}
               </OrdenTrabajoStepPanel>
             )}
 
