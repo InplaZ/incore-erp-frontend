@@ -5,10 +5,15 @@ import { Camera, LoaderCircle } from "lucide-react";
 import { mensajeError } from "@/features/produccion/programacion/programacion.model";
 import { useSubirFoto } from "./productos.hooks";
 
-export default function SubirFotoButton({ productoId, tieneFoto }: { productoId: number; tieneFoto: boolean }) {
+export default function SubirFotoButton({ productoId, tieneFoto, nombre = "foto" }: {
+  productoId: number;
+  tieneFoto: boolean;
+  /** Cómo se llama en el botón: Homologación le dice «arte». Es la misma imagen. */
+  nombre?: "foto" | "arte";
+}) {
   const entrada = useRef<HTMLInputElement>(null);
   const subir = useSubirFoto();
-  const texto = subir.isPending ? "Subiendo…" : tieneFoto ? "Cambiar foto" : "Subir foto";
+  const texto = subir.isPending ? "Subiendo…" : `${tieneFoto ? "Cambiar" : "Subir"} ${nombre}`;
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -16,7 +21,7 @@ export default function SubirFotoButton({ productoId, tieneFoto }: { productoId:
         ref={entrada}
         type="file"
         accept="image/jpeg,image/png,image/webp"
-        aria-label="Foto del producto"
+        aria-label={nombre === "arte" ? "Arte del producto" : "Foto del producto"}
         className="hidden"
         onChange={e => {
           const foto = e.target.files?.[0];
