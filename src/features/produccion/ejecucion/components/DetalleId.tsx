@@ -6,8 +6,8 @@ import { Barra } from "../../registro/Barra";
 import { mayuscula } from "../../registro/registro.model";
 import { ejecucionApi } from "../ejecucion.api";
 import { useAccionEjecucion, useIdEjecucion } from "../ejecucion.hooks";
-import { leToca, nombreProducto, tareaDe, TONO_GRUPO } from "../ejecucion.model";
-import type { IdEjecucionDetalle, OperacionDetalle, Respuesta } from "../ejecucion.types";
+import { etapasPrevias, kilosDelId, leToca, nombreProducto, nombresEtapas, rutaCompleta, tareaDe, TONO_GRUPO } from "../ejecucion.model";
+import type { IdEjecucionDetalle, OperacionDetalle, ProcesosRuta, Respuesta } from "../ejecucion.types";
 import { AvisoBloqueo } from "./AvisoBloqueo";
 import { Datos } from "./Datos";
 import { Etapa } from "./Etapa";
@@ -33,6 +33,54 @@ function Camino({ id: d }: { id: IdEjecucionDetalle }) {
         </li>
       ))}
     </ol>
+  );
+}
+
+/** La ruta en una línea. El refilado y el rebobinado van marcados: son procesos, no áreas. */
+function Ruta({ etapas, procesos }: { etapas: string[]; procesos?: ProcesosRuta | null }) {
+  const pasos = rutaCompleta(etapas, procesos);
+  return (
+    <p className="eje-ruta" aria-label="Ruta">
+      {pasos.length ? pasos.map((p, i) => (
+        <span key={p.nombre}>{i > 0 && "→ "}{p.proceso ? <span className="pid-badge en_curso">{p.nombre}</span> : <b>{p.nombre}</b>}</span>
+      )) : <b>Una ruta sin definir</b>}
+    </p>
+  );
+}
+
+/** El Jefe revisa la ruta antes de aprobarla: qué procesos lleva y en qué máquina va cada etapa. */
+function AprobarRuta({ id: d, ocupado, onMaquina, onAprobar }: {
+  id: IdEjecucionDetalle;
+  ocupado: boolean;
+  onMaquina: (operacion: number, equipo: number) => void;
+  onAprobar: (procesos?: ProcesosRuta) => void;
+}) {
+  const [procesos, setProcesos] = useState(d.procesos ?? undefined);
+  const etapas = nombresEtapas(d);
+  // Con corte a medida, Refilado ya es una etapa.
+  const elegibles = ([["refilado", "Refilado"], ["rebobinado", "Rebobinado"]] as const).filter(([, nombre]) => !etapas.includes(nombre));
+  const cambio = elegibles.some(([clave]) => procesos?.[clave] !== d.procesos?.[clave]);
+  return (
+    <>
+      <p>Mira si la ruta y las máquinas están bien. Si algo no va, cámbialo aquí.</p>
+      <Ruta etapas={etapas} procesos={procesos} />
+      {procesos && (
+        <div className="eje-campos">
+          {elegibles.map(([clave, nombre]) => (
+            <label key={clave} className="eje-campo">
+              <span>{nombre}</span>
+              <select className="pid-select" value={procesos[clave]} disabled={ocupado} onChange={e => setProcesos({ ...procesos, [clave]: e.target.value })}>
+                <option value="">No lleva</option>
+                {etapasPrevias(etapas).map(([etapa, texto]) => <option key={etapa} value={etapa}>Después de {texto}</option>)}
+              </select>
+            </label>
+          ))}
+        </div>
+      )}
+      {cambio && <p className="reg-nota">Al aprobar, la orden de trabajo se actualiza con esta ruta.</p>}
+      {d.operaciones.map(o => <SelectMaquina key={o.id} operacion={o} ocupado={ocupado} onCambiar={onMaquina} />)}
+      <button type="button" className="reg-boton verde" disabled={ocupado} onClick={() => onAprobar(cambio ? procesos : undefined)}>Aprobar ruta</button>
+    </>
   );
 }
 
@@ -92,12 +140,13 @@ export function DetalleId({ id, onVolver, onReporte }: { id: number; onVolver: (
       <section className="pid-card reg-tarjeta" aria-label="Trabajo">
         <div className="eje-reporte">
           <div>
-            <p className="reg-nota">{[d.pedido?.cliente, d.pedido?.numero, d.kg_objetivo && `${fmt(d.kg_objetivo, 0)} kg`].filter(Boolean).join(" · ")}</p>
+            <p className="reg-nota">{[d.pedido?.cliente, d.pedido?.numero, kilosDelId(d)].filter(Boolean).join(" · ")}</p>
             <h2>{[d.orden_produccion.numero, nombreProducto(d.producto)].join(" · ")}</h2>
           </div>
           {d.operaciones.length > 0 && <button type="button" className="pid-btn" onClick={onReporte}>Reporte de producción</button>}
         </div>
         <Camino id={d} />
+        {!sinEmpezar && (d.procesos?.refilado || d.procesos?.rebobinado) && <Ruta etapas={nombresEtapas(d)} procesos={d.procesos} />}
       </section>
 
       {mensaje && (
@@ -115,19 +164,19 @@ export function DetalleId({ id, onVolver, onReporte }: { id: number; onVolver: (
           {d.paso === "completada" && <p>No queda nada por hacer.</p>}
           {d.paso === "crear_ruta" && (
             <>
-              <p>Pasará por <b>{(d.ruta ?? []).join(" → ") || "una ruta sin definir"}</b>. Se pone la máquina del Plan semanal o, si no hay, la recomendada por viabilidad.</p>
+              <Ruta etapas={nombresEtapas(d)} procesos={d.procesos} />
+              <p>Se pone la máquina del Plan semanal o, si no hay, la recomendada por viabilidad.</p>
               {d.puede_gestionar
                 ? <button type="button" className="reg-boton verde" disabled={ocupado} onClick={() => void ejecutar(() => ejecucionApi.crearRuta(id))}>Crear ruta</button>
                 : <p className="reg-nota">La crea el Jefe de Producción.</p>}
             </>
           )}
           {d.paso === "aprobar" && (d.puede_gestionar ? (
-            <>
-              <p>Mira si las máquinas están bien. Si una no va, cámbiala aquí.</p>
-              {d.operaciones.map(o => <SelectMaquina key={o.id} operacion={o} ocupado={ocupado} onCambiar={cambiarMaquina} />)}
-              <button type="button" className="reg-boton verde" disabled={ocupado} onClick={() => void ejecutar(() => ejecucionApi.aprobarRuta(id))}>Aprobar ruta</button>
-            </>
-          ) : <p className="reg-nota">La aprueba el Jefe de Producción.</p>)}
+            <AprobarRuta
+              key={id} id={d} ocupado={ocupado} onMaquina={cambiarMaquina}
+              onAprobar={procesos => void ejecutar(() => (procesos ? ejecucionApi.aprobarRuta(id, procesos) : ejecucionApi.aprobarRuta(id)))}
+            />
+          ) : <><Ruta etapas={nombresEtapas(d)} procesos={d.procesos} /><p className="reg-nota">La aprueba el Jefe de Producción.</p></>)}
           {sinEmpezar && <AvisoBloqueo bloqueo={d.bloqueo} ordenId={id} pedidoId={d.pedido?.id} />}
         </section>
       )}

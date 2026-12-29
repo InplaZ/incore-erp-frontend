@@ -100,7 +100,7 @@ export function Recorrido({ orden, onElegir, onVolver, onVerComprobante }: {
       {d && (
         <div>
           <h2 className="wip-titulo">{d.orden_produccion.numero}</h2>
-          <p>{[nombreProducto(d.producto), d.pedido?.cliente, d.kg_objetivo && `objetivo ${conKg(d.kg_objetivo)}`].filter(Boolean).join(" · ")}</p>
+          <p>{[nombreProducto(d.producto), d.pedido?.cliente, d.kg_objetivo && `objetivo ${conKg(d.kg_objetivo)}`, d.kilos_a_producir && `a producir ${conKg(d.kilos_a_producir)}`].filter(Boolean).join(" · ")}</p>
         </div>
       )}
       {d && !d.recorrido.length && <p className="pid-card pid-empty">Este ID todavía no tiene ruta de producción.</p>}

@@ -292,7 +292,7 @@ function FilaIdRow({ fila, pedido, riesgoPedido: riesgo, abierta, onToggleArea, 
         </td>
         {productoCell}
         <td><span className={`pid-badge ${estado.tone === "neutral" ? "neutral" : estado.tone}`}>{estado.label}</span></td>
-        <td className="num divider">{fmtKg(id.kg_objetivo)}</td>
+        <td className="num divider">{fmtKg(id.kg_objetivo)}{id.kilos_a_producir && <small className="block">a producir {fmtKg(id.kilos_a_producir)}</small>}</td>
         <td className="num"><Pair done={id.kg_terminado} pending={id.kg_pendiente} /></td>
         <td className="num divider">{fmtUnidades(id.unidades_objetivo)}</td>
         <td className="num"><Pair done={id.unidades_terminadas} pending={id.unidades_pendientes} decimals={0} /></td>

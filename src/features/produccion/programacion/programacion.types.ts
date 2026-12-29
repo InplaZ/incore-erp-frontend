@@ -94,6 +94,8 @@ export interface IdBasico {
   importe_bs: string | null;
   kg_objetivo: string | null;
   sin_kg_objetivo: boolean;
+  /** Los que fijó el Jefe para Extrusión, con la merma; null si dejó los del pedido. */
+  kilos_a_producir?: string | null;
   /** "comercial": el ID aún no tiene ruta de producción; se usa la prevista por tipo de producto. */
   ruta_origen?: "orden" | "comercial";
   /** Cantidad del ID en su unidad comercial. */

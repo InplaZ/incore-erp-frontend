@@ -77,7 +77,7 @@ export interface Cuadre {
   sin_cuadrar: string;
 }
 
-export interface ReporteId extends Pick<IdBasico, "orden_produccion" | "pedido" | "producto" | "objetivo" | "kg_objetivo" | "ruta"> {
+export interface ReporteId extends Pick<IdBasico, "orden_produccion" | "pedido" | "producto" | "objetivo" | "kg_objetivo" | "kilos_a_producir" | "ruta"> {
   paso: PasoId;
   paso_label: string;
   generado_en: string;

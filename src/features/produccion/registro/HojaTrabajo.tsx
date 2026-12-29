@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
+import { numero } from "@/features/comercial/utils/peso";
 import { BotonHojaOT } from "../components/BotonHojaOT";
 import { FormMerma } from "../ejecucion/components/Formularios";
 import { ejecucionApi } from "../ejecucion/ejecucion.api";
@@ -46,7 +47,8 @@ function Datos({ hoja: h, onVolver }: { hoja: Hoja; onVolver: () => void }) {
   const pendiente = num(h.fase?.pendiente_kg);
   const datos: Array<[string, string]> = [
     ["Pedido", h.pedido?.numero ?? ""],
-    ["Objetivo", `${fmt(h.objetivo, 0)} ${unidad}${h.kg_objetivo && unidad !== "kg" ? ` · ${fmt(h.kg_objetivo)} kg` : ""}`],
+    ["Objetivo", `${fmt(h.objetivo, 0)} ${unidad}${h.kg_objetivo && unidad !== "kg" ? ` · ${numero(h.kg_objetivo, 2)} kg` : ""}`],
+    ["Kilos a producir", h.kilos_a_producir && o.clave === "extrusion" ? `${numero(h.kilos_a_producir, 2)} kg` : ""],
     ["Material", h.instrucciones.some(i => i.label === "Material") ? "" : h.producto?.material?.toUpperCase() ?? ""],
     ["Material recibido", o.wip.recibido === null ? "" : `${fmt(o.wip.recibido, 2)} kg`],
     ["Mezcla sin usar", o.mezcla?.disponible ? `${fmt(o.mezcla.disponible, 2)} kg` : ""],
@@ -65,7 +67,7 @@ function Datos({ hoja: h, onVolver }: { hoja: Hoja; onVolver: () => void }) {
       {h.fase?.objetivo_kg && (
         <>
           <div className="reg-linea">
-            <span><b className="reg-hecho">{fmt(h.fase.hecho_kg, 2)}</b> de {fmt(h.fase.objetivo_kg, 0)} kg</span>
+            <span><b className="reg-hecho">{fmt(h.fase.hecho_kg, 2)}</b> de {numero(h.fase.objetivo_kg, 2)} kg</span>
             <b>{pendiente > 0 ? `Faltan ${fmt(pendiente, 2)} kg` : "Completo"}</b>
           </div>
           <Barra avance={h.fase.avance} />

@@ -93,7 +93,7 @@ export interface DesperdicioAparte {
   anulado: boolean;
 }
 
-export interface Hoja extends Pick<IdBasico, "orden_produccion" | "pedido" | "producto" | "kg_objetivo"> {
+export interface Hoja extends Pick<IdBasico, "orden_produccion" | "pedido" | "producto" | "kg_objetivo" | "kilos_a_producir"> {
   puede_gestionar: boolean;
   puede_ejecutar: boolean;
   bloqueo: string | null;

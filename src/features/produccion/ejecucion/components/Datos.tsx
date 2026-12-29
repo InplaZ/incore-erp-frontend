@@ -1,6 +1,7 @@
 /** Lo que se consulta de vez en cuando: máquinas, kg y todo lo anotado en cada etapa. */
 import { Link } from "react-router-dom";
 
+import { numero } from "@/features/comercial/utils/peso";
 import { fmt, fmtPct } from "../../programacion/programacion.model";
 import { DESPERDICIO, mayuscula } from "../../registro/registro.model";
 import { fechaHora } from "../ejecucion.model";
@@ -79,7 +80,8 @@ export function Datos({ id: d, ocupado, onMaquina }: { id: IdEjecucionDetalle; o
       <summary><span>Ver más datos</span></summary>
       <dl className="reg-datos">
         <div><dt>Pedido</dt><dd>{d.pedido?.numero ?? "—"}</dd></div>
-        <div><dt>Objetivo</dt><dd>{fmt(d.objetivo, 2)} {unidad}{d.kg_objetivo && unidad !== "kg" ? ` · ${fmt(d.kg_objetivo)} kg` : ""}</dd></div>
+        <div><dt>Objetivo</dt><dd>{fmt(d.objetivo, 2)} {unidad}{d.kg_objetivo && unidad !== "kg" ? ` · ${numero(d.kg_objetivo, 2)} kg` : ""}</dd></div>
+        {d.kilos_a_producir && <div><dt>Kilos a producir</dt><dd>{numero(d.kilos_a_producir, 2)} kg</dd></div>}
         <div><dt>Avance del ID</dt><dd>{fmtPct(d.avance_id)}</dd></div>
         {d.producto?.material && <div><dt>Material</dt><dd>{d.producto.material.toUpperCase()}</dd></div>}
       </dl>

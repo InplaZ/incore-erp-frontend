@@ -221,8 +221,9 @@ function ProcesoField({ nombre, lleva, despuesDe, conFlexografia, anterior, onCh
   );
 }
 
-/** Refilado y Rebobinado. Están en Extrusión y también junto a la figura final: es el mismo dato. */
-export function ProcesosOTFields({ value, onChange, conFlexografia }: {
+/** El refilado se elige en Extrusión y también junto a la figura final, donde además va el rebobinado. */
+export function ProcesosOTFields({ value, onChange, conFlexografia, conRebobinado = false }: {
+  conRebobinado?: boolean;
   value: ParametrosExtrusionOT;
   onChange: Change<ParametrosExtrusionOT>;
   conFlexografia: boolean;
@@ -240,13 +241,15 @@ export function ProcesosOTFields({ value, onChange, conFlexografia }: {
           onChange("refilado_despues_de", despuesDe);
         }}
       />
-      <ProcesoField
-        nombre="Rebobinado"
-        lleva={Boolean(value.rebobinado_despues_de)}
-        despuesDe={value.rebobinado_despues_de}
-        conFlexografia={conFlexografia}
-        onChange={(_, despuesDe) => onChange("rebobinado_despues_de", despuesDe)}
-      />
+      {conRebobinado && (
+        <ProcesoField
+          nombre="Rebobinado"
+          lleva={Boolean(value.rebobinado_despues_de)}
+          despuesDe={value.rebobinado_despues_de}
+          conFlexografia={conFlexografia}
+          onChange={(_, despuesDe) => onChange("rebobinado_despues_de", despuesDe)}
+        />
+      )}
     </>
   );
 }

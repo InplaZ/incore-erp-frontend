@@ -83,16 +83,28 @@ export const textoTipos = (tipos: TipoDesperdicio[]) =>
 export const terminado = (r: ReporteId) => r.paso === "completada";
 
 /** Título, número grande y explicación de «Cuánto falta». */
-export function avance(r: ReporteId): { titulo: string; valor: string; detalle: string; almacenes: string } {
+export function avance(r: ReporteId): { titulo: string; valor: string; detalle: string; almacenes: string; porcentaje: number | null } {
   const almacenes = num(r.kg_almacenes);
   const recibido = almacenes > 0 ? `Almacenes recibió ${fmt(almacenes, 2)} kg.` : "Almacenes todavía no recibió nada.";
   if (r.kg_objetivo === null || r.kg_terminado === null) {
-    return { titulo: "Cuánto falta", valor: "Sin peso", detalle: "El producto no tiene peso cargado, por eso no se puede calcular en kg.", almacenes: recibido };
+    return { titulo: "Cuánto falta", valor: "Sin peso", detalle: "El producto no tiene peso cargado, por eso no se puede calcular en kg.", almacenes: recibido, porcentaje: null };
+  }
+  // Hasta que Extrusión termine, falta lo que el Jefe mandó a producir; después, lo que pidió el cliente.
+  const extrusion = r.areas.find(a => a.clave === "extrusion");
+  const producir = num(r.kilos_a_producir);
+  if (producir > 0 && extrusion?.estado !== "completada" && !terminado(r)) {
+    const hechos = num(extrusion?.kg_producido) - num(extrusion?.kg_no_conforme);
+    const porcentaje = (hechos / producir) * 100;
+    return {
+      titulo: "Cuánto falta", valor: `${fmt(Math.max(producir - hechos, 0), 2)} kg`,
+      detalle: `Extrusión hizo ${fmt(hechos, 2)} de ${fmt(producir, 2)} kg a producir, el ${fmt(porcentaje, 0)}\u00a0%. El pedido es de ${fmt(r.kg_objetivo, 2)} kg.`,
+      almacenes: recibido, porcentaje,
+    };
   }
   const van = `de ${fmt(r.kg_objetivo, 2)} kg pedidos, el ${fmt(r.porcentaje, 0)}\u00a0%.`;
   return terminado(r)
-    ? { titulo: "Terminado", valor: `${kg(r.kg_terminado)} kg`, detalle: `Se hicieron ${kg(r.kg_terminado)} ${van}`, almacenes: recibido }
-    : { titulo: "Cuánto falta", valor: `${kg(r.kg_falta)} kg`, detalle: `Van ${kg(r.kg_terminado)} ${van}`, almacenes: recibido };
+    ? { titulo: "Terminado", valor: `${kg(r.kg_terminado)} kg`, detalle: `Se hicieron ${kg(r.kg_terminado)} ${van}`, almacenes: recibido, porcentaje: r.porcentaje }
+    : { titulo: "Cuánto falta", valor: `${kg(r.kg_falta)} kg`, detalle: `Van ${kg(r.kg_terminado)} ${van}`, almacenes: recibido, porcentaje: r.porcentaje };
 }
 
 export function descuadre(r: ReporteId): string {

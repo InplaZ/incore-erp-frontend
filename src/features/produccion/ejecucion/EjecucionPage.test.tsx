@@ -92,6 +92,30 @@ describe("EjecucionPage", () => {
     expect(api.aprobarRuta).toHaveBeenCalledWith(5);
   });
 
+  it("el Jefe pone el rebobinado y quita el refilado antes de aprobar", async () => {
+    const user = userEvent.setup();
+    abrir(id({
+      paso: "aprobar", procesos: { refilado: "extrusion", rebobinado: "" },
+      operaciones: [operacion(), operacion({ id: 2, clave: "flexografia", etapa: "Flexografía" }), operacion({ id: 3, clave: "confeccion", etapa: "Confección" })],
+    }));
+    const ruta = await screen.findByLabelText("Ruta");
+    expect(ruta).toHaveTextContent("Extrusión→ Refilado→ Flexografía→ Confección");
+    await user.selectOptions(screen.getByLabelText("Refilado"), "No lleva");
+    await user.selectOptions(screen.getByLabelText("Rebobinado"), "Después de Flexografía");
+    expect(ruta).toHaveTextContent("Extrusión→ Flexografía→ Rebobinado→ Confección");
+    await user.click(screen.getByRole("button", { name: "Aprobar ruta" }));
+    expect(api.aprobarRuta).toHaveBeenCalledWith(5, { refilado: "", rebobinado: "flexografia" });
+  });
+
+  it("con corte a medida, Refilado ya es una etapa y no se elige otra vez", async () => {
+    abrir(id({
+      paso: "aprobar", procesos: { refilado: "", rebobinado: "" },
+      operaciones: [operacion(), operacion({ id: 2, clave: "refilado", etapa: "Refilado" })],
+    }));
+    expect(await screen.findByLabelText("Rebobinado")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Refilado")).not.toBeInTheDocument();
+  });
+
   it("no inicia Extrusión sin mezcla recibida y lleva a recibirla", async () => {
     abrir(id({
       paso: "iniciar", operacion_actual: 1,
@@ -302,6 +326,13 @@ describe("EjecucionPage", () => {
     await user.click(screen.getByRole("button", { name: "Confirmar entrega" }));
     expect(http.post).toHaveBeenCalledWith("/produccion/wip/entregar/", expect.objectContaining({ operacion: 1, kg: "50.00" }));
     await waitFor(() => expect(screen.getByRole("link", { name: "Anotar producción" })).toBeInTheDocument());
+  });
+
+  it("muestra los kilos que fijó el Jefe y, aparte, los del pedido", async () => {
+    abrir(id({ kilos_a_producir: "30.50", kg_objetivo: "26.34" }));
+    expect(await screen.findByText("Cliente Andino · PED-2 · 30,5 kg")).toBeInTheDocument();
+    expect(screen.getByText("Kilos a producir").nextElementSibling).toHaveTextContent("30,5 kg");
+    expect(screen.getByText(/· 26,34 kg$/)).toBeInTheDocument();
   });
 
   it("bloquea el inicio cuando falta la aceptación comercial", async () => {

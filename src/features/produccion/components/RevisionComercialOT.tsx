@@ -4,6 +4,7 @@ import type {
   OrdenRevisionComercial,
   PedidoDetalleVista,
 } from "@/features/comercial/comercial.types";
+import { numero } from "@/features/comercial/utils/peso";
 import CambiosProduccion from "./CambiosProduccion";
 import PdfPreviewModal from "@/features/productos/PDFPreViewModal";
 import { ordenesTrabajoApi } from "../ordenes-trabajo-api";
@@ -238,6 +239,10 @@ function OrdenRevision({
           descripcion={hoja.aprobada ? "Copia tal como la aprobó la ejecutiva" : "Hoja de la orden con los datos actuales"}
           onClose={() => setHoja(null)}
         />
+      )}
+
+      {orden.kilos_a_producir != null && (
+        <p className="mt-2 text-sm">Kilos a producir: <strong>{numero(orden.kilos_a_producir)} kg</strong></p>
       )}
 
       {orden.modificados && <CambiosProduccion cambios={orden} nota={orden.nota_produccion} />}

@@ -1,5 +1,6 @@
+import { numero } from "@/features/comercial/utils/peso";
 import { normalizar, num } from "../programacion/programacion.model";
-import type { IdEjecucion, Operacion, OperacionDetalle } from "./ejecucion.types";
+import type { EtapaPrevia, IdEjecucion, IdEjecucionDetalle, Operacion, OperacionDetalle, ProcesosRuta } from "./ejecucion.types";
 
 export type Grupo = "jefe" | "operador" | "almacenes" | "comercial" | "terminado";
 
@@ -18,6 +19,12 @@ export const FILTROS: Array<{ grupo: Grupo | null; label: string }> = [
   { grupo: "almacenes", label: "Almacenes" },
   { grupo: "terminado", label: "Terminados" },
 ];
+
+/** Los kilos que fijó el Jefe en la OT o, si no los fijó, los del pedido. Vacío si no tiene peso. */
+export function kilosDelId(id: Pick<IdEjecucion, "kilos_a_producir" | "kg_objetivo">): string {
+  const kilos = id.kilos_a_producir ?? id.kg_objetivo;
+  return kilos ? `${numero(kilos, 2)} kg` : "";
+}
 
 export const TONO_GRUPO: Record<Grupo, string> = {
   jefe: "en_curso", operador: "finalizado", almacenes: "pendiente", comercial: "pendiente", terminado: "neutral",
@@ -113,6 +120,28 @@ export function nombreProducto(producto: IdEjecucion["producto"]) {
 
 export function etapaDe(id: IdEjecucion) {
   return id.operaciones.find(o => o.id === id.operacion_actual) ?? null;
+}
+
+const NOMBRE_PREVIA: Record<EtapaPrevia, string> = { extrusion: "Extrusión", flexografia: "Flexografía" };
+
+/** Etapas del ID: las de su ruta o, si todavía no se creó, las previstas. */
+export const nombresEtapas = (d: Pick<IdEjecucionDetalle, "operaciones" | "ruta">) => (
+  d.operaciones.length ? d.operaciones.map(o => o.etapa) : d.ruta ?? []
+);
+
+/** Etapas de la ruta después de las que puede ir un proceso. */
+export const etapasPrevias = (etapas: string[]) => (
+  (Object.entries(NOMBRE_PREVIA) as Array<[EtapaPrevia, string]>).filter(([, nombre]) => etapas.includes(nombre))
+);
+
+/** La ruta con el refilado y el rebobinado en su lugar; juntos, primero se refila. */
+export function rutaCompleta(etapas: string[], procesos?: ProcesosRuta | null) {
+  const despuesDe = (etapa: string, clave: keyof ProcesosRuta) => Boolean(procesos?.[clave]) && NOMBRE_PREVIA[procesos![clave] as EtapaPrevia] === etapa;
+  return etapas.flatMap(etapa => [
+    { nombre: etapa, proceso: false },
+    ...(despuesDe(etapa, "refilado") ? [{ nombre: "Refilado", proceso: true }] : []),
+    ...(despuesDe(etapa, "rebobinado") ? [{ nombre: "Rebobinado", proceso: true }] : []),
+  ]);
 }
 
 export const enGrupo = (id: IdEjecucion, grupo: Grupo | null) => {

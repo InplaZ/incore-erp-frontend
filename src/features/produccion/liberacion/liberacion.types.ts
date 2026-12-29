@@ -11,6 +11,7 @@ export interface OrdenLiberacion {
   producto: IdEjecucion["producto"];
   objetivo: string;
   kg_objetivo: string | null;
+  kilos_a_producir?: string | null;
   ruta: string[];
   lote: string;
   observaciones: string;

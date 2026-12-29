@@ -71,7 +71,7 @@ export function Reporte({ id, onVolver }: { id: number; onVolver: () => void }) 
             <section className="pid-card reg-tarjeta" aria-label={resumen.titulo}>
               <h2>{resumen.titulo}</h2>
               <strong className="rep-grande">{resumen.valor}</strong>
-              <Barra avance={r.porcentaje} />
+              <Barra avance={resumen.porcentaje} />
               <p>{resumen.detalle}</p>
               <p className="reg-nota">{resumen.almacenes}</p>
             </section>

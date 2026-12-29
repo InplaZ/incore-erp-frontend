@@ -9,7 +9,7 @@ vi.mock("@/api/api.config", () => ({ api }));
 import OrdenTrabajoFormulario from "./OrdenTrabajoFormulario";
 
 const line = {
-  cantidad_sin_orden: 100,
+  cantidad_sin_orden: 100, unidad_comercial: "kg",
   id: 7, cantidad: 100, ordenes_revision: [], orden_produccion_lote: null, producto_version: null,
   especificacion_snapshot: {
     nombre: "Bobina impresa",
@@ -69,7 +69,24 @@ describe("OrdenTrabajoFormulario", () => {
     expect(extrusion).toEqual({ micraje: 60, ancho_desdoblado: "45", ancho_extrusion: "45", metros: 500, otras_caracteristicas_bobina: "Sin empalmes" });
   });
 
-  it("el rebobinado elegido junto a la figura final es el mismo dato de Extrusión", async () => {
+  it("avisa si los kilos son más o menos que los del pedido, sin impedir generar la OT", async () => {
+    const user = userEvent.setup();
+    abrir({ line: { ...line, cantidad: 5123, cantidad_sin_orden: 5123, unidad_comercial: "unidad", peso_kg: 127.26, peso_unitario_kg: "0.02484" } });
+    const kilos = await screen.findByLabelText("Kilos a producir");
+    expect(kilos).toHaveValue(127.26);
+    fireEvent.change(kilos, { target: { value: "100" } });
+    expect(screen.getByText(/27,26 kg menos/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Lo que falta")).toHaveValue("otra");
+    await user.selectOptions(screen.getByLabelText("Lo que falta"), "esta");
+    fireEvent.change(kilos, { target: { value: "130" } });
+    expect(screen.getByText(/2,74 kg más/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Lo que falta")).not.toBeInTheDocument();
+    await generar();
+    expect(api.post).toHaveBeenCalledWith(expect.stringContaining("crear-desde-pedido"),
+      { pedido_detalle_id: 7, observaciones: "", kilos_a_producir: 130, resto_en_otra_ot: false });
+  });
+
+  it("el rebobinado se elige junto a la figura final y sale en la ruta de Extrusión", async () => {
     const user = userEvent.setup();
     abrir();
     await user.click(screen.getByRole("button", { name: "Siguiente" }));

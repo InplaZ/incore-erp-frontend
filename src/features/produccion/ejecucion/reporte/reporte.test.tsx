@@ -52,6 +52,18 @@ function abrir(datos: ReporteId, url = "/produccion/ejecucion?id=5&vista=reporte
 }
 
 describe("Reporte de producción", () => {
+  it("hasta terminar Extrusión, falta lo que el Jefe mandó a producir", () => {
+    const enMarcha = [area({ estado: "en_proceso", kg_producido: "130.00" }), confeccion];
+    const cambiado = { kilos_a_producir: "650.00", kg_terminado: "0.00", kg_falta: "600.00", porcentaje: 0 };
+    expect(avance(reporte({ ...cambiado, areas: enMarcha }))).toMatchObject({
+      valor: "520,00 kg", detalle: "Extrusión hizo 130,00 de 650,00 kg a producir, el 20\u00a0%. El pedido es de 600,00 kg.", porcentaje: 20,
+    });
+    expect(avance(reporte({ ...cambiado, areas: [] })).valor).toBe("650,00 kg");
+    // Con Extrusión terminada o sin cambios del Jefe, cuenta lo pedido.
+    expect(avance(reporte(cambiado)).valor).toBe("600,00 kg");
+    expect(avance(reporte({ ...cambiado, kilos_a_producir: null, areas: enMarcha })).valor).toBe("600,00 kg");
+  });
+
   it("muestra cuánto falta, dónde están los kg y lo de cada área", async () => {
     abrir(reporte());
     expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("OT-00005 · Bolsa · 40×60");
@@ -99,7 +111,7 @@ describe("textos del reporte", () => {
 
   it("al terminar dice cuánto se hizo, y sin peso no inventa kg", () => {
     expect(avance(reporte({ paso: "completada", kg_terminado: "602.40", porcentaje: 100.4, kg_almacenes: "602.40" })))
-      .toEqual({ titulo: "Terminado", valor: "602,40 kg", detalle: "Se hicieron 602,40 de 600,00 kg pedidos, el 100\u00a0%.", almacenes: "Almacenes recibió 602,40 kg." });
+      .toMatchObject({ titulo: "Terminado", valor: "602,40 kg", detalle: "Se hicieron 602,40 de 600,00 kg pedidos, el 100\u00a0%.", almacenes: "Almacenes recibió 602,40 kg." });
     expect(avance(reporte({ kg_objetivo: null, kg_falta: null })).valor).toBe("Sin peso");
   });
 

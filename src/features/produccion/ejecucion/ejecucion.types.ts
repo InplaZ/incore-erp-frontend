@@ -117,7 +117,13 @@ export interface OperacionDetalle extends Operacion {
   alternativas: Array<Maquina & { recomendada: boolean; ocupada_por: string | null }>;
 }
 
+/** Etapa después de la que va cada proceso; vacío si no va. Son procesos, no áreas. */
+export type EtapaPrevia = "extrusion" | "flexografia";
+export type ProcesosRuta = Record<"refilado" | "rebobinado", "" | EtapaPrevia>;
+
 export interface IdEjecucionDetalle extends Omit<IdEjecucion, "operaciones">, Permisos {
+  /** null si la OT no tiene parámetros de Extrusión donde guardarlos. */
+  procesos?: ProcesosRuta | null;
   operaciones: OperacionDetalle[];
 }
 

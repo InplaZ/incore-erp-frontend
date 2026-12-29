@@ -37,6 +37,8 @@ export interface PedidoIdProduccion {
   fases: PedidoIdsFase[];
   operaciones: PedidoIdsOperacion[];
   kg_objetivo: string | null;
+  /** Los que fijó el Jefe para Extrusión; null si dejó los del pedido. */
+  kilos_a_producir?: string | null;
   kg_terminado: string | null;
   kg_pendiente: string | null;
   unidades_objetivo: string | null;

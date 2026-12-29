@@ -1622,6 +1622,8 @@ export interface OrdenRevisionComercial extends CambiosOT {
   id: number;
   numero: string;
   cantidad: number;
+  /** Kilos que fijó el Jefe de Producción para Extrusión; null en órdenes antiguas. */
+  kilos_a_producir?: number | null;
   estado: "pendiente" | "aceptada" | "rechazada";
   observaciones: string;
   editable: boolean;

@@ -2,6 +2,7 @@ import { api } from "@/api/api.config";
 import type {
   EjecucionListado,
   IdEjecucionDetalle,
+  ProcesosRuta,
   RegistroMerma,
   Respuesta,
   ResultadoCalidad,
@@ -15,7 +16,8 @@ export const ejecucionApi = {
   detalle: (id: number) => api.get<IdEjecucionDetalle>(`/produccion/ejecucion/${id}/`),
 
   crearRuta: (ordenId: number) => api.post<Respuesta>(`${ORDENES}${ordenId}/crear-ruta/`, {}),
-  aprobarRuta: (ordenId: number) => api.post<Respuesta>(`${ORDENES}${ordenId}/aprobar_jefe/`, {}),
+  aprobarRuta: (ordenId: number, procesos?: ProcesosRuta) =>
+    api.post<Respuesta>(`${ORDENES}${ordenId}/aprobar_jefe/`, procesos ? { procesos } : {}),
   cambiarMaquina: (operacionId: number, equipoId: number) =>
     api.post<Respuesta>(`${OPERACIONES}${operacionId}/modificar_maquina/`, { equipo_id: equipoId }),
 

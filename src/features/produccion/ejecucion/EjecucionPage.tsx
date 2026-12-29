@@ -9,10 +9,10 @@ import { useSearchParams } from "react-router-dom";
 import { CATEGORIA } from "@/app/config/categorias";
 import { LoadingState } from "@/components/ui/States";
 import { useListaDetalle } from "@/hooks/usePosicion";
-import { fmt, fmtPct, mensajeError } from "../programacion/programacion.model";
+import { fmtPct, mensajeError } from "../programacion/programacion.model";
 import { DetalleId } from "./components/DetalleId";
 import { useEjecucion } from "./ejecucion.hooks";
-import { enGrupo, FILTROS, filtrarIds, nombreProducto, tareaDe, TONO_GRUPO, type Grupo } from "./ejecucion.model";
+import { enGrupo, FILTROS, filtrarIds, kilosDelId, nombreProducto, tareaDe, TONO_GRUPO, type Grupo } from "./ejecucion.model";
 import { Reporte } from "./reporte/Reporte";
 import "../pedidos-ids/pedidos-ids.css";
 import "../programacion/programacion.css";
@@ -64,7 +64,7 @@ export default function EjecucionPage() {
                     <strong>{tarea.titulo}</strong>
                     <span className="reg-linea">
                       <span className={`pid-badge ${TONO_GRUPO[tarea.grupo]}`}>{tarea.quien}</span>
-                      <small>{id.kg_objetivo ? `${fmt(id.kg_objetivo, 0)} kg · ` : ""}{fmtPct(id.avance_id)}</small>
+                      <small>{kilosDelId(id) ? `${kilosDelId(id)} · ` : ""}{fmtPct(id.avance_id)}</small>
                     </span>
                   </span>
                   <ChevronRight aria-hidden="true" />

@@ -203,7 +203,7 @@ export function AvanceProductivoModal({ linea, hoy, onCerrar }: {
           <RiskSignal riesgo={plazo.tono} label={plazo.texto} size="sm" /> {etapaActual(linea)} · {plazo.texto}
         </p>
         <div className="prg-kpis prg-kpis-5" aria-label="Indicadores del ID">
-          <div><small>Objetivo</small><b>{fmt(linea.kg_objetivo, 3)} kg</b></div>
+          <div><small>Objetivo</small><b>{fmt(linea.kg_objetivo, 3)} kg</b>{linea.kilos_a_producir && <small>A producir: {fmt(linea.kilos_a_producir, 3)} kg</small>}</div>
           <div><small>PT aceptado</small><b>{fmt(linea.kg_pt ?? 0, 3)} kg</b></div>
           <div><small>Pendiente</small><b>{a.pendiente === null ? "—" : `${fmt(a.pendiente, 3)} kg`}</b></div>
           <div><small>Avance integral</small><b>{fmtPct(linea.avance_id)}</b></div>

@@ -123,7 +123,7 @@ export function pdfReporte(r: ReporteId): jsPDF {
     ["Producto", nombreProducto(r.producto)],
     ["Cliente", r.pedido?.cliente || "Sin cliente"],
     ["Pedido", r.pedido?.numero || "Sin pedido"],
-    ["Pedido por", r.kg_objetivo === null ? "Sin peso" : `${kg(r.kg_objetivo)} kg`],
+    ["Pedido por", r.kg_objetivo === null ? "Sin peso" : `${kg(r.kg_objetivo)} kg${r.kilos_a_producir ? ` · a producir ${kg(r.kilos_a_producir)} kg` : ""}`],
     ["Terminado", r.kg_terminado === null ? "Sin peso" : `${kg(r.kg_terminado)} kg`],
     ultima && unidades > 0 ? ["Unidades", `${fmt(unidades, 0)} en ${totalBultos(ultima)} ${nombreBultos(ultima).toLowerCase()}`] : ["En Almacenes", `${kg(r.kg_almacenes)} kg`],
   ];

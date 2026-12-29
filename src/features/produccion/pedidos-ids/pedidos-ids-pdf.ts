@@ -161,7 +161,7 @@ export function generarPdfSeguimientoPedido(pedido: PedidoIdsPedido, opciones: {
       id ? id.numero : "Sin ID",
       `${producto.nombre}\n${medidaProducto(producto)}`,
       id ? estadoId(id).label : "Sin ID generado",
-      fmt(id ? id.kg_objetivo : producto.kg_objetivo),
+      `${fmt(id ? id.kg_objetivo : producto.kg_objetivo)}${id?.kilos_a_producir ? `\nProducir ${fmt(id.kilos_a_producir)}` : ""}`,
       fmt(id ? id.kg_terminado : null),
       fmt(id ? id.unidades_objetivo : producto.unidades_objetivo, 0),
       fmt(id ? id.unidades_terminadas : null, 0),

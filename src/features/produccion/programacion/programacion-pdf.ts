@@ -247,6 +247,7 @@ export function construirPdfAvance(l: IdBasico, consulta: string): DocumentoPdf 
   pdf.linea(`Cliente: ${l.pedido?.cliente || "—"}    Entrega comprometida: ${l.pedido?.fecha_entrega?.slice(0, 10) ?? "Sin fecha"}`);
   pdf.linea(`${l.producto?.nombre ?? "Producto"} · ${[l.producto?.medida, l.producto?.material?.toUpperCase()].filter(Boolean).join(" · ") || "—"}`, { bold: true });
   pdf.linea(`Estado: ${etapaActual(l)}`);
+  if (l.kilos_a_producir) pdf.linea(`Kilos a producir: ${fmt(l.kilos_a_producir, 3)} kg`);
   pdf.y += 2;
   pdf.kpis([
     ["Objetivo", `${fmt(l.kg_objetivo, 3)} kg`],

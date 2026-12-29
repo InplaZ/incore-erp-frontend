@@ -13,6 +13,13 @@ export interface PedidoHabilitadoConDetalles {
 }
 
 
+/** Lo que decide el Jefe: pueden ser más o menos kilos que los del pedido. */
+export interface KilosOT {
+  kilos_a_producir: number;
+  /** Con menos kilos, lo que falta del pedido queda para otra OT; si no, esta OT lo cubre todo. */
+  resto_en_otra_ot: boolean;
+}
+
 export interface BorradorRevisionOTResponse {
   existe: boolean;
   id?: number;
@@ -241,11 +248,11 @@ export const ordenesTrabajoApi = {
     pedidoDetalleId: number,
     datosRevision: Record<string, any>,
     observaciones = "",
-    cantidad?: number,
+    kilos?: KilosOT,
   ): Promise<Blob> =>
     api.post<Blob>(
       `/comercial/pedidos-detalles/${pedidoDetalleId}/pdf-requerimiento/`,
-      { datos_revision: datosRevision, observaciones, cantidad },
+      { datos_revision: datosRevision, observaciones, ...kilos },
       { config: { responseType: "blob" } },
     ),
 
@@ -259,11 +266,11 @@ export const ordenesTrabajoApi = {
   crearDesdePedido: (
     pedidoDetalleId: number,
     observaciones = "",
-    cantidadPlanificada?: number,
+    kilos?: KilosOT,
   ): Promise<CrearOrdenProduccionDesdePedidoResponse> =>
     api.post<CrearOrdenProduccionDesdePedidoResponse>(
       "/produccion/ordenes-produccion/crear-desde-pedido/",
-      { pedido_detalle_id: pedidoDetalleId, observaciones, ...(cantidadPlanificada ? { cantidad_planificada: cantidadPlanificada } : {}) },
+      { pedido_detalle_id: pedidoDetalleId, observaciones, ...kilos },
     ),
 
   reenviarARevision: (ordenId: number, motivo: string) =>

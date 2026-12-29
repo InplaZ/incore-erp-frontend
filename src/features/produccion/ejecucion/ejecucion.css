@@ -242,6 +242,13 @@
   color: var(--pid-muted-2);
 }
 
+.eje-ruta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
 .eje-ahora {
   border-width: 2px;
 }

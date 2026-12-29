@@ -412,17 +412,18 @@ export default function OrdenTrabajoFormulario({
   const [previewLoading, setPreviewLoading] = useState(false);
   const [generandoOT, setGenerandoOT] = useState(false);
   const [confirmarGeneracionOT, setConfirmarGeneracionOT] = useState(false);
-  // Un producto se puede repartir en varias OT; por defecto, todo lo que falta.
-  const [cantidadOT, setCantidadOT] = useState(String(line.cantidad_sin_orden));
-  const cantidadValida = Number(cantidadOT) > 0 && Number(cantidadOT) <= line.cantidad_sin_orden;
-  // Los kilos son los de este producto, en proporción a lo que lleva esta OT.
   const porKg = esPorKg(line.unidad_comercial);
   const kilosPedidos = kilosDeLinea(line);
   const unidadesDe = (kilos: number) => unidadesASalir(kilos, line.peso_unitario_kg);
-  const kilosOT = Number(line.cantidad) > 0 ? kilosPedidos * Number(cantidadOT) / Number(line.cantidad) : 0;
-  const equivalenteOT = porKg
-    ? unidadesDe(kilosOT) && `≈ ${numero(unidadesDe(kilosOT))} unidades`
-    : kilosOT > 0 && `${numero(kilosOT)} kg`;
+  // El Jefe parte de los kilos que faltan del pedido y pone más o menos según la merma.
+  const kilosPendientes = Number(line.cantidad) > 0
+    ? Math.round(kilosPedidos * line.cantidad_sin_orden / Number(line.cantidad) * 100) / 100
+    : 0;
+  const [kilosOT, setKilosOT] = useState(kilosPendientes ? String(kilosPendientes) : "");
+  const [restoEnOtraOT, setRestoEnOtraOT] = useState(true);
+  const kilosValidos = Number(kilosOT) > 0;
+  const diferenciaKilos = kilosValidos && kilosPendientes ? Math.round((Number(kilosOT) - kilosPendientes) * 100) / 100 : 0;
+  const kilosParaOT = { kilos_a_producir: Number(kilosOT), resto_en_otra_ot: diferenciaKilos < 0 && restoEnOtraOT };
   const generacionOTEnCurso = useRef(false);
   const [guardandoBorrador, setGuardandoBorrador] = useState(false);
   const [cargandoBorrador, setCargandoBorrador] = useState(!esModoEdicion);
@@ -498,6 +499,10 @@ export default function OrdenTrabajoFormulario({
             Boolean(datos.__parametros_ot.cantidad_colores_manual),
           );
           setParametrosConfeccion(datos.__parametros_ot.confeccion ?? null);
+          if (datos.__parametros_ot.kilos_a_producir) {
+            setKilosOT(String(datos.__parametros_ot.kilos_a_producir));
+            setRestoEnOtraOT(datos.__parametros_ot.resto_en_otra_ot !== false);
+          }
         }
         setObservaciones(borrador.observaciones || "");
         setFechaGuardadoBorrador(borrador.actualizado_en ?? null);
@@ -620,7 +625,7 @@ export default function OrdenTrabajoFormulario({
   };
 
   const procesosOT = parametrosExtrusion && (
-    <ProcesosOTFields conFlexografia value={parametrosExtrusion} onChange={(field, value) => handleExtrusionChange(field, value as string)} />
+    <ProcesosOTFields conFlexografia conRebobinado value={parametrosExtrusion} onChange={(field, value) => handleExtrusionChange(field, value as string)} />
   );
 
   const handleFlexografiaChange = (
@@ -704,6 +709,7 @@ export default function OrdenTrabajoFormulario({
             : null,
           confeccion: parametrosConfeccion,
           cantidad_colores_manual: cantidadColoresManual,
+          ...(kilosValidos && { kilos_a_producir: Number(kilosOT), resto_en_otra_ot: restoEnOtraOT }),
         },
       }, observaciones);
       setLoteActual(respuesta.lote ?? null);
@@ -752,7 +758,7 @@ export default function OrdenTrabajoFormulario({
         line.id,
         datosRevisionPdf,
         observaciones,
-        cantidadValida ? Number(cantidadOT) : undefined,
+        kilosValidos ? kilosParaOT : undefined,
       );
       setPreviewPdf(blob);
     } catch (previewError) {
@@ -774,7 +780,7 @@ export default function OrdenTrabajoFormulario({
       const respuesta = await ordenesTrabajoApi.crearDesdePedido(
         line.id,
         observaciones,
-        Number(cantidadOT),
+        kilosParaOT,
       );
 
       const ordenId = respuesta.orden_produccion_id;
@@ -900,25 +906,45 @@ export default function OrdenTrabajoFormulario({
               </dl>
               {!esModoEdicion && (
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border bg-accent px-4 py-1.5 text-sm text-accent-foreground">
-                  <label htmlFor="cantidad-ot" className="font-medium">Cantidad de esta OT ({line.unidad_comercial || "unidad"})</label>
-                  <input
-                    id="cantidad-ot"
-                    type="number"
-                    min="0.01"
-                    step="0.01"
-                    max={line.cantidad_sin_orden}
-                    value={cantidadOT}
-                    onChange={(event) => setCantidadOT(event.target.value)}
-                    aria-invalid={!cantidadValida}
-                    aria-describedby="cantidad-ot-ayuda"
-                    className="h-9 w-32 rounded-md border border-border bg-card px-3 font-semibold text-foreground aria-[invalid=true]:border-destructive"
-                  />
-                  {cantidadValida && equivalenteOT && <strong>{equivalenteOT}</strong>}
-                  <span id="cantidad-ot-ayuda" className={`text-xs ${cantidadValida ? "text-muted-foreground" : "text-destructive"}`}>
-                    {cantidadValida
-                      ? "Pon menos para repartir el producto en varias OT."
-                      : `Debe ser mayor que 0 y no pasar de ${line.cantidad_sin_orden}.`}
+                  <label htmlFor="kilos-ot" className="font-medium">Kilos a producir</label>
+                  <span className="flex h-9 items-center rounded-md border border-border bg-card focus-within:border-primary has-[[aria-invalid=true]]:border-destructive">
+                    <input
+                      id="kilos-ot"
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      value={kilosOT}
+                      onChange={(event) => { setKilosOT(event.target.value); setGuardadoExitoso(false); }}
+                      aria-invalid={!kilosValidos}
+                      aria-describedby="kilos-ot-ayuda"
+                      className="h-full w-28 bg-transparent px-3 font-semibold text-foreground outline-none"
+                    />
+                    <span className="pr-3 text-muted-foreground">kg</span>
                   </span>
+                  <span
+                    id="kilos-ot-ayuda"
+                    role="status"
+                    className={`text-xs ${!kilosValidos ? "text-destructive" : diferenciaKilos ? "rounded-md bg-amber-100 px-2 py-1 font-medium text-amber-800" : "text-muted-foreground"}`}
+                  >
+                    {!kilosValidos
+                      ? "Escribe los kilos a producir."
+                      : diferenciaKilos
+                        ? `${numero(Math.abs(diferenciaKilos))} kg ${diferenciaKilos > 0 ? "más" : "menos"} que lo que pide el pedido (${numero(kilosPendientes)} kg).`
+                        : "Son los que pide el pedido. Súmale la merma si hace falta."}
+                  </span>
+                  {diferenciaKilos < 0 && (
+                    <label className="flex items-center gap-2 text-xs font-medium">
+                      Lo que falta
+                      <select
+                        value={restoEnOtraOT ? "otra" : "esta"}
+                        onChange={(event) => { setRestoEnOtraOT(event.target.value === "otra"); setGuardadoExitoso(false); }}
+                        className="h-9 rounded-md border border-border bg-card px-2 text-sm text-foreground"
+                      >
+                        <option value="otra">va en otra OT</option>
+                        <option value="esta">no se produce: esta OT cubre todo el pedido</option>
+                      </select>
+                    </label>
+                  )}
                 </div>
               )}
             </section>
@@ -1063,7 +1089,7 @@ export default function OrdenTrabajoFormulario({
                         <Eye className="h-4 w-4" />
                         {previewLoading ? "Generando PDF…" : "Previsualizar PDF"}
                       </Button>
-                      <Button onClick={() => { if (!avisarErrorArte()) setConfirmarGeneracionOT(true); }} disabled={!cantidadValida || generandoOT || previewLoading || guardandoBorrador || cargandoBorrador}>
+                      <Button onClick={() => { if (!avisarErrorArte()) setConfirmarGeneracionOT(true); }} disabled={!kilosValidos || generandoOT || previewLoading || guardandoBorrador || cargandoBorrador}>
                         {generandoOT ? "Generando OT…" : "Generar OT"}
                       </Button>
                     </>
@@ -1099,7 +1125,7 @@ export default function OrdenTrabajoFormulario({
       <ConfirmDialog
         open={confirmarGeneracionOT}
         title="Confirmar generación de OT"
-        description="Se avisará a la ejecutiva para que la apruebe."
+        description={`Se producirán ${numero(kilosOT)} kg. Se avisará a la ejecutiva para que la apruebe.`}
         confirmText="Sí, generar OT"
         cancelText="Cancelar"
         loading={generandoOT}
