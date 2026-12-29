@@ -18,9 +18,23 @@ interface Tablas {
   parametros: ParametroCotizador[];
 }
 
+/** Los pasos del precio, en Bs por kg. El costo base es lo que cuesta producir un kilo, antes del margen. */
+export interface DesglosePrecio {
+  material: number;
+  impresion: number;
+  manoObra: number;
+  indirectos: number;
+  costoBase: number;
+  margen: { porcentaje: number; monto: number };
+  /** Lo que suma la factura; null si no lleva. */
+  factura: number | null;
+  precio: number;
+}
+
 export interface PrecioCalculado {
-  /** Bs por kg con dos decimales; null si todavía no se puede calcular. */
+  /** Bs por kg sin redondear a centavos, para que el importe salga igual que en el Cotizador; null si todavía no se puede calcular. */
   precio: string | null;
+  desglose?: DesglosePrecio;
   /** Por qué no hay precio. */
   motivo: "" | "material" | "margen" | "tarifa";
 }
@@ -60,11 +74,20 @@ export function calcularPrecioKg(especificacion: Record<string, unknown> | undef
 
   const manoObra = Number(costos.cotizador_mano_obra_kg || valorParametro(parametros, "mano_obra") || 0);
   const indirectos = Number(costos.cotizador_costos_indirectos_kg || valorParametro(parametros, "costos_indirectos") || 0);
-  const costoBase = Number(material.costo_por_kg) + tarifaA + tarifaB + manoObra + indirectos;
-  let precioKg = costoBase * (1 + Number(margen.porcentaje) / 100);
-  if (costos.cotizador_factura) precioKg *= Number(valorParametro(parametros, "factor_factura") ?? 1);
+  const costoMaterial = Number(material.costo_por_kg);
+  const impresionKg = tarifaA + tarifaB;
+  const costoBase = costoMaterial + impresionKg + manoObra + indirectos;
+  const porcentaje = Number(margen.porcentaje);
+  const sinFactura = costoBase * (1 + porcentaje / 100);
+  const precioKg = costos.cotizador_factura ? sinFactura * Number(valorParametro(parametros, "factor_factura") ?? 1) : sinFactura;
+  const desglose: DesglosePrecio = {
+    material: costoMaterial, impresion: impresionKg, manoObra, indirectos, costoBase,
+    margen: { porcentaje, monto: sinFactura - costoBase },
+    factura: costos.cotizador_factura ? precioKg - sinFactura : null,
+    precio: precioKg,
+  };
   // Siempre es Bs por kg: la unidad pedida solo cambia cuántos kilos son.
-  return Number.isFinite(precioKg) && precioKg > 0 ? { precio: precioKg.toFixed(2), motivo: "" } : { precio: null, motivo: "material" };
+  return Number.isFinite(precioKg) && precioKg > 0 ? { precio: precioKg.toFixed(6), motivo: "", desglose } : { precio: null, motivo: "material" };
 }
 
 const VACIO: never[] = [];

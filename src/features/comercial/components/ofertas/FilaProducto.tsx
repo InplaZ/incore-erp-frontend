@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { cn } from "@/utils";
+import { dinero, esPorKg, nombreUnidades, numero, precioPorUnidad, unidadesASalir } from "../../utils/peso";
 
 /** Mismas columnas en el encabezado y en cada fila; en espacios angostos se apilan. */
 const COLUMNAS = "@xl:grid-cols-[12rem_minmax(0,1fr)_5rem_8.5rem] @xl:gap-x-3 @xl:pl-12";
@@ -17,6 +18,26 @@ export function ListaProductos({ precio, children }: { precio: string; children:
     </div>
     {children}
   </div>;
+}
+
+/** Peso por unidad y total de la línea; si el cliente pide por kilos, las unidades que salen. */
+export function PesosLinea({ tipo, unidad, kilos, pesoUnitario }: { tipo: "bolsa" | "bobina"; unidad?: string | null; kilos: number; pesoUnitario?: string | number | null }) {
+  const salen = esPorKg(unidad) ? unidadesASalir(kilos, pesoUnitario) : null;
+  const datos: Array<[etiqueta: string, valor: string]> = [];
+  if (Number(pesoUnitario) > 0) datos.push([tipo === "bobina" ? "Peso por rollo" : "Peso por bolsa", `${numero(pesoUnitario, 6)} kg`]);
+  if (salen !== null) datos.push(["Salen", `≈ ${numero(salen, 0)} ${nombreUnidades(tipo)}`]);
+  else if (!esPorKg(unidad) && kilos > 0) datos.push(["Peso total", `${numero(kilos)} kg`]);
+  if (!datos.length) return null;
+  return <p className="col-span-2 flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-600 @xl:order-last @xl:col-span-3">
+    {datos.map(([etiqueta, valor]) => <span key={etiqueta}>{etiqueta}: <b className="font-semibold text-slate-900">{valor}</b></span>)}
+  </p>;
+}
+
+/** Cuánto cuesta cada bolsa o rollo: es lo que suele preguntar el cliente. */
+export function PrecioUnidad({ tipo, moneda = "Bs", linea }: { tipo: "bolsa" | "bobina"; moneda?: string; linea: Parameters<typeof precioPorUnidad>[0] }) {
+  const precio = precioPorUnidad(linea);
+  if (!(precio > 0)) return null;
+  return <p className="text-xs text-slate-500">≈ {moneda} {precio < 1 ? numero(precio, 4) : dinero(precio)} por {tipo === "bobina" ? "rollo" : "bolsa"}{Number(linea.descuento_porcentaje) > 0 && " con descuento"}</p>;
 }
 
 export default function FilaProducto({ posicion, nombre, codigo, pendiente = "", completo = false, reciente = false, miniatura, acciones, detalles, children }: {
@@ -43,9 +64,10 @@ export default function FilaProducto({ posicion, nombre, codigo, pendiente = "",
 
   return <article ref={fila} aria-label={`Producto ${posicion}: ${nombre}`} className={cn("scroll-mt-24 border-t border-slate-200", reciente && "bg-blue-50/50")}>
     <div className="flex flex-wrap items-start gap-x-3 gap-y-1 px-3 pt-2.5">
-      <span title={pendiente || (completo ? "Completo" : undefined)} className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold", pendiente ? "bg-amber-100 text-amber-800" : completo ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-600")}>{completo && !pendiente ? <Check className="h-3.5 w-3.5" /> : posicion}</span>
+      <span title={pendiente || (completo ? "Completo" : undefined)} className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold", pendiente ? "bg-amber-100 text-amber-800" : completo ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-600")}>{posicion}</span>
       <p className="flex min-w-[11rem] flex-1 flex-wrap items-baseline gap-x-2 break-words pt-0.5 text-xs text-slate-500">
         <b className="text-sm font-semibold text-slate-900">{nombre}</b><span>{codigo}</span>
+        {completo && !pendiente && <Check aria-label="Completo" className="h-4 w-4 self-center text-emerald-600" />}
         {pendiente && <span className="font-medium text-amber-700">{pendiente}</span>}
       </p>
       {miniatura}
@@ -55,6 +77,6 @@ export default function FilaProducto({ posicion, nombre, codigo, pendiente = "",
       </div>
     </div>
     <div className={cn("grid min-w-0 grid-cols-2 items-start gap-3 px-3 pb-3 pt-1.5", COLUMNAS)}>{children}</div>
-    <div className={cn("space-y-3 border-t border-dashed border-slate-200 bg-slate-50/70 px-3 py-3", !abierta && "hidden")}>{detalles}</div>
+    <div className={cn("space-y-3 border-t border-dashed border-slate-200 bg-slate-50/70 px-3 py-3 @xl:pl-12", !abierta && "hidden")}>{detalles}</div>
   </article>;
 }

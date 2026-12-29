@@ -24,9 +24,9 @@ vi.mock("../components/ReclamoModal", () => ({
 
 import ReclamosPage from "./ReclamosPage";
 
-const Direccion = () => { const { pathname, search } = useLocation(); return <output>{pathname + search}</output>; };
+const Direccion = () => { const { pathname, search } = useLocation(); return <output data-testid="direccion">{pathname + search}</output>; };
 const abrir = (ruta = "/reclamos") => render(<MemoryRouter initialEntries={[ruta]}><ReclamosPage /><Direccion /></MemoryRouter>);
-const direccion = () => decodeURIComponent(screen.getByRole("status").textContent ?? "");
+const direccion = () => decodeURIComponent(screen.getByTestId("direccion").textContent ?? "");
 const ultima = () => consultas.mock.lastCall?.[0];
 
 describe("ReclamosPage", () => {

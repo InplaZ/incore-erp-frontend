@@ -53,7 +53,7 @@ import CostosCotizador from "../components/ofertas/CostosCotizador";
 import { PesoProductoCatalogo, PesoProductoNuevo, type PesosProductoResponse } from "../components/ofertas/PesoProducto";
 import { respuestaError } from "../utils/respuestaError";
 import { lineaProductoSolicitado } from "@/features/comercial/utils/productoSolicitado";
-import { dinero, kilosDeLinea, numero, unidadDelPedido, ventaPorSegunUnidad } from "@/features/comercial/utils/peso";
+import { dinero, kilosDeLinea, sumaKilos, unidadDelPedido, ventaPorSegunUnidad } from "@/features/comercial/utils/peso";
 import NuevaVersionModal from "../components/negociacion/NuevaVersionModal";
 import RequerimientoStepBusquedaProducto from "../components/requerimientos/RequerimientoStepBusquedaProducto";
 import RequerimientoStepDetalles from "../components/requerimientos/RequerimientoStepDetalles";
@@ -1562,6 +1562,7 @@ export default function RequerimientosPage() {
         version={versionEnEdicion ? String(versionEnEdicion.version).padStart(2, "0") : ofertaPersistida ? String(ofertaPersistida.version).padStart(2, "0") : null}
         estado={versionEnEdicion?.estado ?? ofertaPersistida?.estado ?? "Preparación temporal"}
         cantidad={lineasCotizacion.length}
+        kilosTotales={sumaKilos(lineasCotizacion.map(kilosDeLinea))}
         total={dinero(totalOferta)}
         evidenciaRegistrada={evidenciaRegistrada}
         pestañaActiva={pestañaOferta}
@@ -1623,8 +1624,7 @@ export default function RequerimientosPage() {
         {!lineasCotizacion.length ? <div className="py-12 text-center text-sm text-slate-500">Agrega un producto homologado o crea uno comercial nuevo.</div> : <ListaProductos precio="Margen">
           {lineasCotizacion.map((linea, indice) => {
             const subtotal = importeLineaCotizacion(linea);
-            const { motivo } = calcularPrecio(linea.especificacion, linea);
-            const pesoUnidad = Number(linea.peso_unitario_kg || 0);
+            const { motivo, desglose } = calcularPrecio(linea.especificacion, linea);
             const motivoPrecioPendiente = motivo === "margen" && Number(linea.precio_lista) > 0
               ? "Precio guardado. Elige un margen si quieres recalcularlo."
               : motivo !== "material" && motivo !== "margen" && !kilosDeLinea(linea)
@@ -1647,14 +1647,13 @@ export default function RequerimientosPage() {
               onQuitar={() => void quitarLinea(linea)}
               onActualizar={linea.persistida ? () => void actualizarLinea(linea) : undefined}
             >
-              <p className="text-xs font-semibold text-slate-700">Costos y factura</p>
-              <CostosCotizador valor={linea} manoObra={cotizador.manoObra} costosIndirectos={cotizador.costosIndirectos} bloqueada={bloqueada} onCambio={(cambios) => cambiarLinea(linea.key, cambios)} />
-              {linea.producto_version_id ? <PesoProductoCatalogo
+              <CostosCotizador valor={linea} manoObra={cotizador.manoObra} costosIndirectos={cotizador.costosIndirectos} desglose={desglose} descuento={linea.descuento_porcentaje} bloqueada={bloqueada} onCambio={(cambios) => cambiarLinea(linea.key, cambios)} />
+              {/* Aquí se calcula el peso, que ya se ve en la fila; solo aparece si falta, para decir por qué. */}
+              <div hidden={Number(linea.peso_unitario_kg) > 0}>{linea.producto_version_id ? <PesoProductoCatalogo
                   productoVersionId={linea.producto_version_id}
                   cantidad={linea.cantidad} unidad={linea.unidad_comercial} tipoProducto={linea.tipo_producto}
                   lineaKey={linea.key} onPesosChange={actualizarPesosLinea} /> : linea.especificacion ?
-                  <PesoProductoNuevo tipoProducto={linea.tipo_producto} cantidad={linea.cantidad} unidad={linea.unidad_comercial} especificacion={linea.especificacion} especificacionBolsa={linea.especificacion_bolsa} especificacionBobina={linea.especificacion_bobina} lineaKey={linea.key} onPesosChange={actualizarPesosLinea} /> : null}
-              {subtotal > 0 && <p className="text-xs text-slate-600">{numero(kilosDeLinea(linea))} kg × Bs {dinero(Number(linea.precio_lista))}{Number(linea.descuento_porcentaje) > 0 ? ` − ${linea.descuento_porcentaje}%` : ""} = <b>Bs {dinero(subtotal)}</b>{pesoUnidad > 0 && ` · ≈ Bs ${numero(Number(linea.precio_lista) * pesoUnidad, 4)} por ${linea.tipo_producto === "bobina" ? "rollo" : "bolsa"}`}</p>}
+                  <PesoProductoNuevo tipoProducto={linea.tipo_producto} cantidad={linea.cantidad} unidad={linea.unidad_comercial} especificacion={linea.especificacion} especificacionBolsa={linea.especificacion_bolsa} especificacionBobina={linea.especificacion_bobina} lineaKey={linea.key} onPesosChange={actualizarPesosLinea} /> : null}</div>
               {motivoPrecioPendiente && !bloqueada && <p className="text-xs text-slate-600">{motivoPrecioPendiente}</p>}
             </LineaCarrito>;
           })}
@@ -1830,7 +1829,7 @@ export default function RequerimientosPage() {
                         </select>
                       </label>
                       <label className="text-xs text-muted-foreground">Precio de lista
-                        <input type="number" min="0" step="0.01" value={linea.precio_lista} onChange={(event) => setLineasCotizacion((items) => items.map((item) => item.key === linea.key ? { ...item, precio_lista: event.target.value } : item))} className="mt-1 w-full rounded border border-border bg-background px-2 py-2 text-sm text-foreground" />
+                        <input type="number" min="0" step="any" value={linea.precio_lista} onChange={(event) => setLineasCotizacion((items) => items.map((item) => item.key === linea.key ? { ...item, precio_lista: event.target.value } : item))} className="mt-1 w-full rounded border border-border bg-background px-2 py-2 text-sm text-foreground" />
                       </label>
                       <label className="text-xs text-muted-foreground">Descuento %
                         <input type="number" min="0" max="100" step="0.01" value={linea.descuento_porcentaje} onChange={(event) => setLineasCotizacion((items) => items.map((item) => item.key === linea.key ? { ...item, descuento_porcentaje: event.target.value } : item))} className="mt-1 w-full rounded border border-border bg-background px-2 py-2 text-sm text-foreground" />

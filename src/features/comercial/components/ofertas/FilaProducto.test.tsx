@@ -12,6 +12,11 @@ describe("FilaProducto", () => {
     fireEvent.click(screen.getByText("Detalles"));
     expect(screen.getByText("Peso").parentElement!.className).not.toContain("hidden");
   });
+  it("conserva el número cuando el producto está completo", () => {
+    render(<FilaProducto posicion={2} nombre="BLS" codigo="B-1" completo detalles={null}><p>500</p></FilaProducto>);
+    expect(screen.getByText("2")).toBeTruthy();
+    expect(screen.getByLabelText("Completo")).toBeTruthy();
+  });
 });
 
 const cotizador = { margenes: [{ id: 1, nombre: "Minorista", porcentaje: "40", activo: true, orden: 1, created_at: "", updated_at: "" }], manoObra: "6.15", costosIndirectos: "1.39" };

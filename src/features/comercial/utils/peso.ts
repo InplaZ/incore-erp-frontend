@@ -10,10 +10,19 @@ export function kilosDeLinea(linea: { unidad_comercial?: string | null; cantidad
   return Number(esPorKg(linea.unidad_comercial) ? linea.cantidad : linea.peso_kg) || 0;
 }
 
+/** Total de kilos; undefined si a algún producto todavía le falta el peso. */
+export const sumaKilos = (kilos: number[]) =>
+  kilos.every((valor) => valor > 0) ? kilos.reduce((total, valor) => total + valor, 0) : undefined;
+
 /** Unidades que salen de esos kilos; null si falta el peso de una unidad. */
 export function unidadesASalir(kilos: Numero, pesoUnitario: Numero) {
   const total = Number(kilos), unidad = Number(pesoUnitario);
   return total > 0 && unidad > 0 ? Math.round(total / unidad) : null;
+}
+
+/** Lo que paga el cliente por una bolsa o un rollo, con el descuento aplicado; 0 si falta el peso o el precio. */
+export function precioPorUnidad(linea: { precio_lista: Numero; peso_unitario_kg?: Numero; descuento_porcentaje?: Numero }) {
+  return Number(linea.precio_lista || 0) * Number(linea.peso_unitario_kg || 0) * (1 - Number(linea.descuento_porcentaje || 0) / 100);
 }
 
 /** Producción lee "venta por": debe decir lo mismo que la unidad pedida. */
