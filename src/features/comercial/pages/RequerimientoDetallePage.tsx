@@ -27,14 +27,13 @@ import CamposPedido, { precioDelPedido, type DatosPedido } from "../components/o
 import FilaProducto, { ACCION, ETIQUETA, ListaProductos, PesosLinea, PrecioUnidad, QUITAR } from "../components/ofertas/FilaProducto";
 import VentanaActividad from "../components/actividades/VentanaActividad";
 import CatalogoOfertaModal from "../components/ofertas/CatalogoOfertaModal";
-import NuevaVersionModal from "../components/negociacion/NuevaVersionModal";
 import { DetalleCierre } from "../components/ofertas/MotivoCierre";
 import NuevaActividadModal from "../components/actividades/NuevaActividadModal";
 import ProductoComercialWizardModal from "@/features/productos/ProductoComercialWizardModal";
 import VisorArchivo from "@/components/ui/VisorArchivo";
 import { VistaArchivos } from "@/features/productos/VistaArchivo";
 import type { ProductoBase } from "@/features/productos/productos.types";
-import type { DatosNuevaVersion, Moneda, MotivoVersion, ProductoBusquedaResultado, ProductoCotizadoEnSolicitud, ProductType } from "../comercial.types";
+import type { Moneda, MotivoVersion, ProductoBusquedaResultado, ProductoCotizadoEnSolicitud, ProductType } from "../comercial.types";
 import { cotizacionesDetallesApi, cotizacionesVersionesApi, especificacionesProductoApi } from "../comercial.api";
 import { api } from "@/api/api.config";
 import RegistrarComunicacionModal from "@/features/comercial/components/RegistrarComunicacionModal";
@@ -147,11 +146,9 @@ export default function RequerimientoDetallePage() {
     const [horaRecordatorioOferta, setHoraRecordatorioOferta] = useState("09:00");
     const [mostrarActividadOferta, setMostrarActividadOferta] = useState(false);
     const crearVersionCotizacion = useCrearCotizacionVersion();
-    const [motivoVersion, setMotivoVersion] = useState<MotivoVersion | null>(null);
     const reabrirCotizacion = useReabrirCotizacion();
     const [mostrarReapertura, setMostrarReapertura] = useState(false);
     const [motivoReapertura, setMotivoReapertura] = useState("");
-    const [reaperturaConCambios, setReaperturaConCambios] = useState<boolean | null>(null);
     const [pdfVersionPreview, setPdfVersionPreview] = useState<{
         blob: Blob;
         nombreArchivo: string;
@@ -669,7 +666,7 @@ export default function RequerimientoDetallePage() {
         }
     };
 
-    const prepararNuevaVersionOferta = async (motivo: MotivoVersion, datos?: DatosNuevaVersion) => {
+    const prepararNuevaVersionOferta = async (motivo: MotivoVersion) => {
         if (!cotizacionDeSolicitud) {
             setErrorAccionOferta("No se pudo identificar la cotización para preparar una versión.");
             return;
@@ -683,19 +680,12 @@ export default function RequerimientoDetallePage() {
             if (ultimaVersion) seleccionarVersion(ultimaVersion.id);
             return;
         }
-        // Una enviada no se modifica: primero se indica por qué cambia.
-        if (!continuarBorrador && !datos) {
-            setMotivoVersion(motivo);
-            return;
-        }
-
         try {
             const resultado = await crearVersionCotizacion.mutateAsync({
-                ...datos,
+                motivo,
                 cotizacionId: cotizacionDeSolicitud.id,
                 moneda: continuarBorrador ? ultimaVersion!.moneda : versionSeleccionada!.moneda,
             });
-            setMotivoVersion(null);
             await abrirVersionParaEditar(resultado.cotizacion_version);
         } catch (error) {
             const response = respuestaError(error);
@@ -703,20 +693,11 @@ export default function RequerimientoDetallePage() {
         }
     };
 
-    const ventanaVersion = motivoVersion && <NuevaVersionModal
-        motivoInicial={motivoVersion}
-        oferta={`${cotizacionDeSolicitud?.numero ?? "Oferta"} · V${versionesCotizacion[0]?.version ?? ""}`}
-        guardando={crearVersionCotizacion.isPending}
-        error={errorAccionOferta}
-        onClose={() => { setMotivoVersion(null); setErrorAccionOferta(""); }}
-        onConfirmar={(datos) => void prepararNuevaVersionOferta(datos.motivo, datos)}
-    />;
-
-    const confirmarReapertura = async () => {
-        if (!cotizacionDeSolicitud || reaperturaConCambios === null) return;
+    const confirmarReapertura = async (conCambios: boolean) => {
+        if (!cotizacionDeSolicitud) return;
         setErrorAccionOferta("");
         try {
-            await reabrirCotizacion.mutateAsync({ id: cotizacionDeSolicitud.id, motivo: motivoReapertura.trim(), conCambios: reaperturaConCambios });
+            await reabrirCotizacion.mutateAsync({ id: cotizacionDeSolicitud.id, motivo: motivoReapertura.trim(), conCambios });
             await Promise.all([
                 queryClient.invalidateQueries({ queryKey: comercialQueryKeys.solicitud(solicitudId) }),
                 ...(versionSeleccionada ? [
@@ -726,9 +707,7 @@ export default function RequerimientoDetallePage() {
             ]);
             setMostrarReapertura(false);
             setMotivoReapertura("");
-            setReaperturaConCambios(null);
-            // Se abre la misma ventana de siempre para indicar qué cambia.
-            if (reaperturaConCambios) setMotivoVersion("cambio_cliente");
+            if (conCambios) await prepararNuevaVersionOferta("cambio_cliente");
             else setToast({ title: "Oferta reabierta", description: "La oferta vuelve a estar enviada. Registra la respuesta del cliente cuando la tengas." });
         } catch (error) {
             const response = respuestaError(error);
@@ -817,34 +796,35 @@ export default function RequerimientoDetallePage() {
         const ultimaVersion = versionesCotizacion[0];
         const puedeCrearVersion = Boolean(gestiona && ultimaVersion && ultimaVersion.id === versionSeleccionada.id && !["aceptada", "borrador", "anulada"].includes(versionSeleccionada.estado) && !["activa", "cerrada", "anulada"].includes(cotizacionDeSolicitud.estado));
         const puedeReabrir = gestiona && cotizacionDeSolicitud.estado === "cerrada" && ["cerrada_sin_respuesta", "rechazada"].includes(solicitud.estado);
-        const cerrarReapertura = () => { setMostrarReapertura(false); setReaperturaConCambios(null); setMotivoReapertura(""); setErrorAccionOferta(""); };
+        const cerrarReapertura = () => { setMostrarReapertura(false); setMotivoReapertura(""); setErrorAccionOferta(""); };
         const totalProductos = Number(totalVersionSeleccionada || 0).toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         // Tras reabrir se acepta con el precio que se ofertó, no con el de hoy.
         const fechaDe = (evento: string) => Math.max(0, ...eventosSeguimiento.filter((item) => item.evento === evento && item.version_id === versionSeleccionada.id).map((item) => new Date(item.fecha).getTime()));
         const envioOferta = fechaDe("envio");
         const reabiertaSinReenviar = esEnviada && fechaDe("reapertura") > envioOferta;
         const avisoPrecio = envioOferta > 0 && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Se envió el {formatDate(new Date(envioOferta).toISOString())} con un total de {versionSeleccionada.moneda === "BOB" ? "Bs" : versionSeleccionada.moneda} {totalProductos}. <strong>Confirma que el precio sigue vigente</strong>; si cambió, prepara otra versión.</p>;
+        const reabriendo = reabrirCotizacion.isPending || crearVersionCotizacion.isPending;
         const ventanaReapertura = mostrarReapertura && <VentanaActividad
             titulo="Reabrir oferta" descripcion={`${cotizacionDeSolicitud.numero} · V${ultimaVersion?.version ?? versionSeleccionada.version}`}
-            guardar={reaperturaConCambios ? "Reabrir y cambiar" : "Reabrir oferta"} guardando={reabrirCotizacion.isPending}
-            bloqueado={reaperturaConCambios === null} error={errorAccionOferta}
-            onClose={cerrarReapertura} onSubmit={() => void confirmarReapertura()}
+            guardando={reabriendo} error={errorAccionOferta} onClose={cerrarReapertura}
         >
             <div>
+                <label htmlFor="reapertura-motivo" className="mb-1 block text-sm font-medium text-foreground">Motivo de la reapertura (opcional)</label>
+                <textarea id="reapertura-motivo" rows={2} value={motivoReapertura} disabled={reabriendo} onChange={(event) => setMotivoReapertura(event.target.value)} placeholder="Ej. El cliente volvió a comunicarse" className="w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/15" />
+            </div>
+            {avisoPrecio}
+            <div>
                 <p id="reapertura-pregunta" className="mb-1.5 text-sm font-medium text-foreground">¿Cómo sigue el cliente?</p>
+                {/* Cada botón reabre la oferta: no hace falta confirmar después. */}
                 <div role="group" aria-labelledby="reapertura-pregunta" className="grid gap-2 sm:grid-cols-2">
-                    {([[false, "Con la misma oferta", `Sin cambios: sigue la V${ultimaVersion?.version ?? ""}`], [true, "Pide un cambio", "Precio, cantidad, producto… Se prepara otra versión"]] as const).map(([valor, nombre, detalle]) =>
-                        <button key={nombre} type="button" aria-pressed={reaperturaConCambios === valor} onClick={() => setReaperturaConCambios(valor)} className={`rounded-lg border px-3 py-2.5 text-left ${reaperturaConCambios === valor ? "border-primary bg-primary/10 ring-1 ring-primary" : "border-border hover:bg-secondary"}`}>
-                            <span className="block text-sm font-semibold text-foreground">{nombre}</span>
+                    {([[false, "Con la misma oferta", `Sin cambios: sigue la V${ultimaVersion?.version ?? ""}`], [true, "Pide un cambio", "Se abre una copia para editarla"]] as const).map(([valor, nombre, detalle]) =>
+                        <button key={nombre} type="button" disabled={reabriendo} onClick={() => void confirmarReapertura(valor)} className="rounded-lg border border-primary bg-primary/5 px-3 py-2.5 text-left hover:bg-primary/15 disabled:opacity-50">
+                            <span className="block text-sm font-semibold text-foreground">{nombre} →</span>
                             <span className="mt-0.5 block text-xs text-muted-foreground">{detalle}</span>
                         </button>)}
                 </div>
             </div>
-            {reaperturaConCambios === false && avisoPrecio}
-            <div>
-                <label htmlFor="reapertura-motivo" className="mb-1 block text-sm font-medium text-foreground">Motivo de la reapertura (opcional)</label>
-                <textarea id="reapertura-motivo" rows={2} value={motivoReapertura} disabled={reabrirCotizacion.isPending} onChange={(event) => setMotivoReapertura(event.target.value)} placeholder="Ej. El cliente volvió a comunicarse" className="w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/15" />
-            </div>
+            {reabriendo && <p role="status" className="text-sm text-muted-foreground">Reabriendo la oferta…</p>}
         </VentanaActividad>;
         const acciones = <div className="space-y-2">
             {solicitud.cierre && <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3"><DetalleCierre cierre={solicitud.cierre} /></div>}
@@ -949,6 +929,8 @@ export default function RequerimientoDetallePage() {
                         .toUpperCase();
                 })();
                 const especificacion = linea.especificacionProductoSolicitadoVersion;
+                // Lo homologado no cambia de características: para eso se crea otro producto.
+                const caracteristicasFijas = !especificacion || especificacion.homologado;
                 const editing = lineaEditandoId === detalle.id && formLinea;
                 const esBobinaLinea = esBobina(linea);
                 const salen = unidadesASalir(detalle.peso_kg, detalle.peso_unitario_kg);
@@ -991,7 +973,8 @@ export default function RequerimientoDetallePage() {
                     >
                         <CamposPedido tipo={esBobinaLinea ? "bobina" : "bolsa"} valor={formLinea} calculado={cotizador.calcular(especificacionEditada(linea).datos, formLinea)} cotizador={cotizador} pesoKg={formLinea.peso_kg} unidadGuardada={detalle.unidad_comercial} onCambio={(cambios) => { setErrorLinea(""); setFormLinea({ ...formLinea, ...cambios }); }} />
                         {calculandoPeso && <p className="text-xs text-slate-500">Calculando el peso…</p>}
-                        {especificacion && <fieldset className="space-y-3"><legend className="text-xs font-semibold text-slate-700">Especificaciones de esta línea</legend><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{campoTecnico("material", "Material", ["PEAD", "PEBD", "PP", "BOPP", "OTRO"])}{campoTecnico("capas", "Capas", ["monocapa", "bicapa", "tricapa"])}{campoTecnico("micraje", "Micraje")}{campoTecnico("color_bolsa", "Color")}{campoTecnico("impresion", "Lleva impresión")}{campoTecnico("color_impresion", "Colores (separados por coma)")}{especificacion.especificacionBolsa && <>
+                        {caracteristicasFijas && <p className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs text-blue-900">Producto del catálogo: solo se cambia la cantidad, el margen y el descuento. Si el cliente quiere otra medida o color, quítalo y agrega un producto nuevo a partir de este.</p>}
+                        {especificacion && !caracteristicasFijas && <fieldset className="space-y-3"><legend className="text-xs font-semibold text-slate-700">Especificaciones de esta línea</legend><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{campoTecnico("material", "Material", ["PEAD", "PEBD", "PP", "BOPP", "OTRO"])}{campoTecnico("capas", "Capas", ["monocapa", "bicapa", "tricapa"])}{campoTecnico("micraje", "Micraje")}{campoTecnico("color_bolsa", "Color")}{campoTecnico("impresion", "Lleva impresión")}{campoTecnico("color_impresion", "Colores (separados por coma)")}{especificacion.especificacionBolsa && <>
                             {[
                                 "ancho_desdoblado",
                                 "largo_desdoblado",
@@ -1104,7 +1087,6 @@ export default function RequerimientoDetallePage() {
                 accionInicial={accionOferta}
             />}
             {ventanaReapertura}
-            {ventanaVersion}
             <NuevaActividadModal open={mostrarActividadOferta} onClose={() => setMostrarActividadOferta(false)} cuentaComercialInicial={solicitud.cuenta_comercial} solicitudInicial={solicitudId} cotizacionVersionInicial={versionSeleccionada.id} />
             {toast && <Toast open title={toast.title} description={toast.description} onClose={cerrarToast} />}
             <CatalogoOfertaModal open={mostrarCatalogo} product={tipoProductoCatalogo} onProductType={setTipoProductoCatalogo} onClose={() => setMostrarCatalogo(false)} versionsInCart={lineasVersionSeleccionada.map((linea) => linea.productoVersion?.id ?? 0).filter(Boolean)} onCreate={() => { setProductoBase(null); setMostrarCatalogo(false); setMostrarProductoWizard(true); }} onUsarBase={(base) => { setProductoBase(base); setMostrarCatalogo(false); setMostrarProductoWizard(true); }} onAdd={(producto: ProductoBusquedaResultado) => {
@@ -1196,7 +1178,6 @@ export default function RequerimientoDetallePage() {
                 GRID PRINCIPAL
                ============================================================ */}
 
-            {ventanaVersion}
             {versionesCotizacion.length > 0 && (
                 <section className="mb-8 rounded-2xl border border-border bg-card p-5">
                     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">

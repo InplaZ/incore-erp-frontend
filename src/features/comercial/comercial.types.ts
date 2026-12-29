@@ -443,6 +443,8 @@ export interface ProductoCotizadoEnSolicitud {
   especificacionProductoSolicitadoVersion: {
     id: number;
     version: number;
+    /** Ya es un producto homologado: sus características no cambian. */
+    homologado: boolean;
     especificacion_producto_solicitado: number;
     categoria_producto: number;
     material: string;
@@ -1164,12 +1166,9 @@ export interface MovimientoNegociacion {
 }
 
 export type MotivoVersion = "cambio_cliente" | "correccion";
-export type AspectoVersion = "precio" | "plazo" | "cantidad" | "color" | "medidas" | "producto" | "otro";
-/** Por qué se hace otra versión: la pidió el cliente o corrige un error nuestro. */
+/** Por qué se hace otra versión: la pidió el cliente o corrige un error nuestro. Qué cambió lo detecta el servidor al enviarla. */
 export interface DatosNuevaVersion {
   motivo: MotivoVersion;
-  aspectos: AspectoVersion[];
-  detalle: string;
 }
 
 /** «listo» solo aplica a lo que todavía no tiene oferta. */
