@@ -104,6 +104,8 @@ export function useSubirFoto() {
   return useMutation({
     mutationFn: ({ id, foto }: { id: number; foto: File }) => productosApi.subirFoto(id, foto),
     onSuccess: producto => {
+      // Homologación muestra la misma imagen.
+      void queryClient.invalidateQueries({ queryKey: ["produccion", "liberacion"] });
       queryClient.setQueryData(productosQueryKeys.producto(producto.id), producto);
       void queryClient.invalidateQueries({ queryKey: productosQueryKeys.lista() });
       void queryClient.invalidateQueries({ queryKey: [...productosQueryKeys.all, "catalogo"] });

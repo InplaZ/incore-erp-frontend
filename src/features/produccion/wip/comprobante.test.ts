@@ -26,7 +26,7 @@ describe("Comprobante", () => {
 
   it("una merma no tiene quien la reciba", () => {
     const c = datosComprobante({ ...traspaso, estado: "baja", origen: "Refilado", destino: "Merma", sigue: "", motivo_desvio: "Corte de orillas" });
-    expect([c.pesos, c.personas.length, c.sigue]).toEqual([[["Merma", "50 kg"]], 1, "Motivo: corte de orillas"]);
+    expect([c.pesos, c.personas.length, c.sigue]).toEqual([[["Desperdicio", "50 kg"]], 1, "Motivo: corte de orillas"]);
   });
 
   it("dice qué bobinas pasaron y cuál faltó", () => {
@@ -43,6 +43,29 @@ describe("Comprobante", () => {
     const doc = pdfComprobante({ ...traspaso, producto: largo, estado: "recibida", kg_recibidos: "48.00", kg_diferencia: "2.00", motivo: largo, observaciones: largo });
     expect(doc.getNumberOfPages()).toBe(1);
     expect([doc.internal.pageSize.getWidth(), doc.internal.pageSize.getHeight()].map(Math.round)).toEqual([216, 140]);
+  });
+});
+
+describe("Nota NEPA", () => {
+  const nota: Comprobante = {
+    ...traspaso, numero: "NEPA-00055", origen: "Refilado", destino: "Almacenes", sigue: "", es_nepa: true, cliente: "Cliente Sur", pedido: "PED-115", kg: "400.00", bultos: 16,
+    estado: "recibida", kg_recibidos: "395.00", kg_diferencia: "5.00", motivo: "La balanza marca distinto", diferencia_estado: "pendiente", cerrada_por: "Nora", cerrada_en: "2026-12-26T19:40:00Z",
+    almacenes: { aceptado: "895.00", objetivo: "1200.00" },
+  };
+
+  it("lleva pedido, cliente y cuánto aceptó Almacenes", () => {
+    const c = datosComprobante(nota);
+    expect([c.titulo, c.estado.texto, c.aceptado, c.motivo, c.aclaracion]).toEqual([
+      "Nota de entrega de producto terminado", "Diferencia por aclarar", "Almacenes ya aceptó 895 de los 1.200 kg de este ID", "Motivo de la diferencia: la balanza marca distinto", "Por aclarar",
+    ]);
+    expect(c.datos.map(([nombre, valor]) => `${nombre} ${valor}`)).toEqual(["Pedido PED-115", "Cliente Cliente Sur", "ID OT-00005", "Rollos 16 rollos", "Producto Bolsa", "Visto bueno de Calidad Ana"]);
+    expect(pdfComprobante(nota).getNumberOfPages()).toBe(1);
+  });
+
+  it("dice cómo se aclaró y quién rechazó", () => {
+    expect(datosComprobante({ ...nota, diferencia_estado: "retornada", diferencia_nota: "Estaba en la mesa", diferencia_por: "Raúl" }).aclaracion).toBe("Aclarado, volvieron a Refilado: estaba en la mesa (Raúl)");
+    const c = datosComprobante({ ...nota, estado: "devuelta", kg_recibidos: null, kg_diferencia: null, diferencia_estado: "", motivo: "Sin etiqueta" });
+    expect([c.estado.texto, c.motivo, c.personas[1].papel, c.aclaracion]).toEqual(["Rechazada", "Motivo del rechazo: sin etiqueta", "Rechazó, Almacenes", ""]);
   });
 });
 

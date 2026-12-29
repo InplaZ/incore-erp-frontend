@@ -12,7 +12,7 @@ interface Encontrado {
   productos: Array<{ id: number; codigo: string; nombre: string; homologado: boolean }>;
 }
 
-interface Resultado {
+export interface Resultado {
   clave: string;
   ruta: string;
   icono: ReactNode;
@@ -36,9 +36,10 @@ const juntar = (...partes: Array<string | null | undefined | false>) => partes.f
 const importe = (moneda: string, total: string) =>
   `${moneda === "BOB" ? "Bs" : moneda} ${Number(total).toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-function agrupar(paginas: PaginaBusqueda[], datos?: Encontrado): Array<[string, Resultado[]]> {
+function agrupar(paginas: PaginaBusqueda[], trabajos: Resultado[], datos?: Encontrado): Array<[string, Resultado[]]> {
   const grupos: Array<[string, Resultado[]]> = [
     ["Ir a", paginas.map((item) => ({ clave: `pagina-${item.id}`, ruta: item.href, icono: item.icon, titulo: item.label }))],
+    ["Trabajos", trabajos],
     ["Clientes", (datos?.clientes ?? []).map((item) => ({
       clave: `cliente-${item.id}`, ruta: `/clientes/${item.id}`, icono: <UserRound className={ICONO} />,
       titulo: item.nombre, detalle: juntar(item.documento, item.ejecutivo && `Ejecutivo: ${item.ejecutivo}`),
@@ -61,10 +62,13 @@ function agrupar(paginas: PaginaBusqueda[], datos?: Encontrado): Array<[string, 
 }
 
 /** Lo que encuentra el buscador de la barra superior. Son enlaces: así avisan si hay cambios sin guardar. */
-export default function ResultadosBusqueda({ texto, paginas, onElegir }: {
+export default function ResultadosBusqueda({ texto, paginas, trabajos = [], avisoTrabajos, onElegir }: {
   texto: string;
   /** Pantallas del menú que ve este usuario. */
   paginas: PaginaBusqueda[];
+  /** Órdenes de trabajo que coinciden, y un aviso si faltan. */
+  trabajos?: Resultado[];
+  avisoTrabajos?: string;
   onElegir: () => void;
 }) {
   const termino = texto.trim();
@@ -90,7 +94,7 @@ export default function ResultadosBusqueda({ texto, paginas, onElegir }: {
   });
   const buscando = alcanza && (consulta !== termino || isPlaceholderData || (isFetching && !data));
   const grupos = alcanza
-    ? agrupar(paginas.filter((item) => plano(item.label).includes(plano(termino))).slice(0, 5), isError ? undefined : data)
+    ? agrupar(paginas.filter((item) => plano(item.label).includes(plano(termino))).slice(0, 5), trabajos, isError ? undefined : data)
     : [];
   const total = grupos.reduce((suma, [, items]) => suma + items.length, 0);
   // Con otro texto se vuelve al primero.
@@ -118,7 +122,7 @@ export default function ResultadosBusqueda({ texto, paginas, onElegir }: {
   let orden = -1;
   return <>
     <div ref={lista} className="max-h-[60dvh] overflow-y-auto p-2">
-      {!alcanza && <p className="px-2 py-3 text-sm text-muted-foreground">Escribe el nombre de un cliente, el número de una oferta o pedido, un producto o una pantalla del menú.</p>}
+      {!alcanza && <p className="px-2 py-3 text-sm text-muted-foreground">Escribe el nombre de un cliente, el número de una OT, oferta o pedido, un producto o una pantalla del menú.</p>}
       {grupos.map(([nombre, items]) => <section key={nombre} aria-label={nombre} className="mb-1">
         <h3 className="px-2 py-1.5 text-xs font-semibold text-muted-foreground">{nombre}</h3>
         {items.map((item) => {
@@ -139,6 +143,7 @@ export default function ResultadosBusqueda({ texto, paginas, onElegir }: {
           </Link>;
         })}
       </section>)}
+      {alcanza && avisoTrabajos && <p className="px-2 py-2 text-xs text-muted-foreground">{avisoTrabajos}</p>}
       <p role="status" className={alcanza && (buscando || isError || total === 0) ? "px-2 py-3 text-sm text-muted-foreground" : "sr-only"}>
         {!alcanza ? "" : buscando ? "Buscando…" : isError ? "No se pudo buscar en clientes, ofertas, pedidos y productos. Inténtalo de nuevo." : total === 0 ? `No se encontró nada con «${termino}».` : `${total} resultados`}
       </p>

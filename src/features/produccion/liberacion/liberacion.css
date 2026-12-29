@@ -1,30 +1,53 @@
-/* Aceptar y homologar. Usa las variables y clases de ../pedidos-ids, ../programacion y ../ejecucion. */
+/* Homologación. Usa las variables y clases de ../pedidos-ids y ../programacion. Letra grande: la usa Almacenes, también desde el celular. */
 
-.lib-tabla .pid-link {
-  white-space: nowrap;
+.lib {
+  font-size: 16px;
+  line-height: 1.4;
 }
 
-.lib-rechazo {
-  margin-top: 8px;
-}
-
-.lib-ficha {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 8px;
-  margin: 8px 0 0;
-  font-size: 12.5px;
-}
-
-.lib-ficha dt {
-  font-size: 11px;
-  color: var(--pid-muted-2);
-}
-
-.lib-ficha dd {
+.lib p {
   margin: 0;
-  font-weight: 600;
+}
+
+.lib-cols {
+  display: grid;
+  grid-template-columns: minmax(300px, 5fr) minmax(0, 11fr);
+  align-items: start;
+  gap: 20px;
+}
+
+.lib-lista,
+.lib-detalle,
+.lib-tarjeta,
+.lib-paso > form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+.lib :is(h2, h3) {
+  margin: 0;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.lib h2 {
+  font-size: 22px;
   overflow-wrap: anywhere;
+}
+
+.lib h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 18px;
+}
+
+.lib .pid-badge {
+  justify-self: start;
+  border-radius: 8px;
+  font-size: 14px;
+  line-height: 20px;
 }
 
 .pid-badge.rechazado {
@@ -32,24 +55,391 @@
   background: color-mix(in srgb, var(--pid-red) 14%, transparent);
 }
 
-.lib .eje-lista thead th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
+.lib .pid-banner {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  font-size: 16px;
 }
 
-.lib-volver {
+.lib .pid-banner small {
+  display: block;
+  font-size: 14px;
+}
+
+.lib .pid-empty {
+  font-size: 16px;
+  padding: 20px;
+  text-align: center;
+}
+
+/* --------------------------------------------------------------------- Lista */
+
+.lib-lista {
+  gap: 12px;
+}
+
+.lib-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lib-filtros .pid-btn {
+  min-height: 44px;
+  padding: 0 13px;
+  border-radius: 22px;
+  font-size: 15px;
+}
+
+.lib .pid-input {
+  width: 100%;
+  min-height: 48px;
+  font-size: 16px;
+}
+
+/* Aire para que el borde de lo elegido no se corte. */
+.lib-filas {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 10px;
+  margin: 0 -4px;
+  padding: 4px;
+}
+
+.lib-fila {
+  display: grid;
+  gap: 3px;
+  padding: 13px 16px;
+  border: 1px solid var(--pid-border);
+  border-radius: 14px;
+  background: var(--pid-card);
+  color: var(--pid-text);
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.lib-fila.sel {
+  border-color: var(--pid-blue);
+  box-shadow: 0 0 0 1px var(--pid-blue);
+}
+
+.lib-fila:focus-visible {
+  outline: 3px solid var(--pid-blue);
+  outline-offset: 2px;
+}
+
+.lib-fila > b {
+  font-size: 17px;
+  line-height: 1.3;
+}
+
+.lib-fila span:not(.pid-badge) {
+  color: var(--pid-muted-2);
+}
+
+.lib-fila span b {
+  color: var(--pid-text);
+}
+
+.lib-fila-pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin-top: 4px;
+}
+
+/* ------------------------------------------------------------------- Detalle */
+
+.lib-tarjeta {
+  padding: 18px 20px;
+}
+
+.lib-ordenes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lib-ordenes > li {
+  padding: 11px 0 9px;
+  border-top: 1px solid var(--pid-divider);
+}
+
+.lib-orden {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 24px;
+}
+
+.lib-orden > div {
+  display: grid;
+  flex: 999 1 280px;
+  min-width: 0;
+}
+
+.lib-orden small,
+.lib-nota {
+  font-size: 15px;
+  color: var(--pid-muted-2);
+}
+
+.lib-aviso-pedido {
+  flex: 1 1 300px;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.lib-aviso-pedido.falta {
+  color: var(--pid-badge-pend);
+}
+
+.lib-aviso-pedido.listo {
+  color: var(--pid-badge-done);
+}
+
+.lib .pid-link {
+  font-size: inherit;
+}
+
+.lib-cambios > div {
+  font-size: 15px;
+}
+
+.lib-dos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.lib-dos > section {
+  flex: 1 1 340px;
+  min-width: 0;
+}
+
+.lib-ficha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 14px 18px;
+}
+
+.lib-ficha dl {
+  display: grid;
+  flex: 1 1 200px;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 10px 16px;
+  min-width: 0;
+  margin: 0;
+}
+
+.lib dt {
+  font-size: 14px;
+  color: var(--pid-muted-2);
+}
+
+.lib dd {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.lib-imagen {
+  display: grid;
+  gap: 8px;
+  width: 150px;
+}
+
+.lib-imagen:empty {
   display: none;
 }
 
-/* Con poco ancho, primero la lista y, al elegir, solo esa orden. */
-@media (max-width: 1100px) {
-  .lib.lib-elegida :is(.pid-top, .eje-filtros, .eje-cols > .lista-fija) {
+.lib-imagen button {
+  width: 100%;
+  min-height: 44px;
+  justify-content: center;
+}
+
+.lib-arte {
+  display: grid;
+  gap: 6px;
+  width: 150px;
+  color: var(--pid-blue);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.lib-arte img {
+  width: 100%;
+  max-height: 200px;
+  border: 1px solid var(--pid-border);
+  border-radius: 8px;
+  background: #fff;
+  object-fit: contain;
+}
+
+.lib-arte.falta {
+  place-content: center;
+  justify-items: center;
+  min-height: 160px;
+  padding: 10px;
+  border: 2px dashed var(--pid-yellow);
+  border-radius: 8px;
+  background: var(--pid-badge-pend-bg);
+  color: var(--pid-badge-pend);
+}
+
+/* -------------------------------------------------------------- Poner el número */
+
+.lib-paso {
+  border-width: 2px;
+}
+
+.lib-paso h3 {
+  font-size: 22px;
+}
+
+.lib-revisar {
+  display: grid;
+  padding-left: 12px;
+  border-left: 4px solid var(--pid-green);
+}
+
+.lib-revisar.falta {
+  border-color: var(--pid-yellow);
+}
+
+.lib-revisar span {
+  font-size: 15px;
+  color: var(--pid-muted-2);
+}
+
+.lib-campo {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.lib .pid-input.lib-escribir {
+  min-height: 64px;
+  border-width: 2px;
+  font-size: 30px;
+  font-weight: 700;
+}
+
+.lib .lib-escribir.usado {
+  border-color: var(--pid-red);
+}
+
+.lib .lib-escribir.libre {
+  border-color: var(--pid-green);
+}
+
+.lib-numero-aviso {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--pid-muted-2);
+}
+
+.lib .lib-numero-aviso {
+  margin-top: -6px;
+}
+
+.lib-numero-aviso.usado {
+  color: var(--pid-red);
+}
+
+.lib-numero-aviso.libre {
+  color: var(--pid-green);
+}
+
+.lib-botones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.lib-botones .pid-btn,
+.lib .lib-seguir {
+  flex: 1 1 110px;
+  min-height: 56px;
+  border-radius: 12px;
+  font-size: 17px;
+}
+
+.lib-botones .pid-btn:first-child {
+  flex-grow: 3;
+}
+
+.lib .lib-seguir {
+  padding: 10px 14px;
+  line-height: 1.3;
+  white-space: normal;
+}
+
+.lib .lib-rechazar {
+  border-color: #b3261e;
+  background: #b3261e;
+  color: #fff;
+}
+
+.lib-confirmar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px 16px;
+  margin: 0;
+}
+
+.lib .lib-numero {
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.lib-atencion {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--pid-badge-pend-bg);
+  color: var(--pid-badge-pend);
+}
+
+.lib .lib-volver {
+  display: none;
+  justify-self: start;
+  min-height: 44px;
+  font-size: 16px;
+}
+
+/* Celular y tableta: primero la lista y, al elegir, solo ese producto. */
+@media (max-width: 900px) {
+  .lib-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lib:not(.lib-elegida) .lib-detalle,
+  .lib.lib-elegida :is(.pid-top, .lib-lista) {
     display: none;
   }
 
-  .lib-volver {
+  /* Lo abierto solo se marca donde se ve al lado. */
+  .lib-fila.sel {
+    border-color: var(--pid-border);
+    box-shadow: none;
+  }
+
+  .lib .lib-volver {
     display: inline-flex;
-    margin-bottom: 10px;
+    align-items: center;
   }
 }

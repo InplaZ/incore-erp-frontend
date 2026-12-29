@@ -10,10 +10,12 @@ import { SidebarNavigationLink } from "../../components/navigation/SidebarNaviga
 
 import { navigationItems } from "../../app/config/navigation";
 
+import { LimiteError } from "@/app/errors/LimiteError";
+import { LoadingState } from "@/components/ui/States";
 import { useAuthStore } from "@/app/store/auth.store";
 import { useMarcarNotificacionLeida, useMarcarTodasNotificacionesLeidas, useNotificaciones, useNotificacionesNoLeidasCount } from "@/features/notificaciones/notificaciones.hooks";
-import ResultadosBusqueda from "@/features/busqueda/ResultadosBusqueda";
 import { rutaNotificacion } from "@/features/notificaciones/notificaciones.rutas";
+import { Buscador } from "@/features/produccion/ejecucion/Buscador";
 import type { HeaderNotification } from "../../components/navigation/Header";
 
 const ContadorAgenda = lazy(() => import("@/features/comercial/components/ContadorAgenda"));
@@ -22,8 +24,9 @@ export function AppLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const { user, roles, logout } = useAuthStore();
   const navigate = useNavigate();
+  const { pathname, state } = useLocation();
   // Lo elegido en el buscador abre la pantalla de cero: de una oferta se puede pasar a otra.
-  const busqueda = (useLocation().state as { busqueda?: number } | null)?.busqueda;
+  const busqueda = (state as { busqueda?: number } | null)?.busqueda;
   const [pantalla, setPantalla] = useState(busqueda);
   if (busqueda && busqueda !== pantalla) setPantalla(busqueda);
   const { data: notificationData = [] } = useNotificaciones();
@@ -118,7 +121,7 @@ export function AppLayout() {
           search
           searchPlaceholder="Buscar cliente, oferta, pedido…"
           renderSearch={(texto, cerrar) => (
-            <ResultadosBusqueda
+            <Buscador
               texto={texto}
               paginas={paginasBusqueda}
               onElegir={cerrar}
@@ -135,9 +138,13 @@ export function AppLayout() {
         />
 
         <main className="min-w-0 flex-1 overflow-x-hidden bg-background p-4 md:p-6">
-          <Fragment key={pantalla}>
-            <Outlet />
-          </Fragment>
+          <LimiteError ruta={pathname}>
+            <Suspense fallback={<LoadingState message="Cargando…" />}>
+              <Fragment key={pantalla}>
+                <Outlet />
+              </Fragment>
+            </Suspense>
+          </LimiteError>
         </main>
       </div>
     </div>

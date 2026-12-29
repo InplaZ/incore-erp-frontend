@@ -1,15 +1,5 @@
 /* WIP y NEPA. Usa las variables de ../pedidos-ids. */
 
-.wip-aceptado {
-  display: grid;
-  gap: 4px;
-  min-width: 180px;
-}
-
-.wip-aceptado small {
-  color: var(--pid-muted-2);
-}
-
 .wip-opciones {
   display: grid;
   gap: 8px;

@@ -1,39 +1,50 @@
 /**
- * Homologación — Almacenes homologa los productos nuevos de las OT que la ejecutiva ya aprobó.
+ * Homologación — Almacenes pone el número a los productos nuevos de las OT que la ejecutiva ya aprobó.
+ * La lista va por producto y no por orden: un número sirve para todas sus órdenes.
  */
 import { useMemo, useState } from "react";
 import { RefreshCw } from "lucide-react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 
+import { CATEGORIA } from "@/app/config/categorias";
 import { LoadingState } from "@/components/ui/States";
 import { useListaDetalle } from "@/hooks/usePosicion";
-import { fmt, mensajeError } from "../programacion/programacion.model";
-import { DetalleOrden } from "./DetalleOrden";
+import { fechaCorta, mensajeError } from "../programacion/programacion.model";
+import { DetalleProducto } from "./DetalleProducto";
 import { useLiberacion } from "./liberacion.api";
-import { PASOS_ORDEN, TONO_ORDEN, filtrarOrdenes, rolLiberacion } from "./liberacion.model";
-import type { PasoOrden } from "./liberacion.types";
+import { ESTADOS, FILTROS, agrupar, enFiltro, entregaDe, filtrarProductos, lista as enumerar, rolLiberacion, sinRepetir, type Filtro, type ProductoPorHomologar } from "./liberacion.model";
 import "../pedidos-ids/pedidos-ids.css";
 import "../programacion/programacion.css";
-import "../ejecucion/ejecucion.css";
 import "../listas.css";
 import "./liberacion.css";
 
+const idDe = (p: ProductoPorHomologar) => p.ordenes[0].orden_produccion.id;
+const tieneOrden = (p: ProductoPorHomologar, id: number | null) => p.ordenes.some(o => o.orden_produccion.id === id);
+
 export default function LiberacionPage() {
   const [params, setParams] = useSearchParams();
-  const [paso, setPaso] = useState<PasoOrden | null>(null);
+  const [filtro, setFiltro] = useState<Filtro>("pendientes");
   const [busqueda, setBusqueda] = useState("");
   const q = useLiberacion();
-  const ordenes = useMemo(() => q.data?.ordenes ?? [], [q.data]);
-  const visibles = useMemo(() => filtrarOrdenes(ordenes, paso, busqueda), [ordenes, paso, busqueda]);
+  const productos = useMemo(() => agrupar(q.data?.ordenes ?? []), [q.data]);
+  const visibles = useMemo(() => filtrarProductos(productos, filtro, busqueda), [productos, filtro, busqueda]);
+
+  // `id` es una orden: así llegan los avisos. En la computadora, sin elegir, se abre el primero que falta
+  // y se queda ahí aunque la lista cambie de orden al refrescarse.
   const elegido = Number(params.get("id")) || null;
-  const orden = ordenes.find(o => o.orden_produccion.id === elegido);
+  const [primero, setPrimero] = useState<string | null>(null);
+  if (!productos.some(p => p.clave === primero) && productos.length > 0) {
+    setPrimero((productos.find(p => p.estado !== "homologado") ?? productos[0]).clave);
+  }
+  const abierto = productos.find(p => (elegido ? tieneOrden(p, elegido) : p.clave === primero));
+  const elegir = (p: ProductoPorHomologar) => setParams({ id: String(idDe(p)) });
 
   const { lista, detalle } = useListaDetalle(elegido, !q.isLoading);
 
-  if (q.isLoading) return <LoadingState message="Cargando órdenes de trabajo…" />;
+  if (q.isLoading) return <LoadingState message="Cargando productos por homologar…" />;
 
   return (
-    <main className={`pid prg lib pagina-larga mx-auto w-full max-w-[1600px]${elegido ? " lib-elegida" : ""}`}>
+    <main className={`${CATEGORIA.produccion} pid prg lib pagina-larga mx-auto w-full max-w-[1600px]${elegido ? " lib-elegida" : ""}`}>
       <header className="pid-top">
         <div>
           <div className="pid-eyebrow">INCORE / Trazabilidad y control</div>
@@ -42,7 +53,6 @@ export default function LiberacionPage() {
         </div>
         <div className="pid-top-actions">
           <span className="pid-chip">{rolLiberacion(q.data)}</span>
-          <Link className="pid-btn" to="/produccion/ejecucion">Ejecución</Link>
           <button type="button" className="pid-btn" disabled={q.isFetching} onClick={() => void q.refetch()}>
             <RefreshCw className={q.isFetching ? "pid-spin" : undefined} /> Actualizar
           </button>
@@ -51,65 +61,59 @@ export default function LiberacionPage() {
 
       {q.error && <div className="pid-banner error" role="alert">{mensajeError(q.error)}</div>}
 
-      <div className="eje-filtros" role="group" aria-label="Filtrar por paso pendiente">
-        <button type="button" className={`pid-btn mini${paso === null ? " sel" : ""}`} aria-pressed={paso === null} onClick={() => setPaso(null)}>
-          Pendientes ({ordenes.filter(o => o.paso !== "lista").length})
-        </button>
-        {PASOS_ORDEN.map(p => (
-          <button key={p.paso} type="button" className={`pid-btn mini${paso === p.paso ? " sel" : ""}`} aria-pressed={paso === p.paso} onClick={() => setPaso(p.paso)}>
-            {p.label} ({ordenes.filter(o => o.paso === p.paso).length})
-          </button>
-        ))}
-        <input
-          className="pid-input"
-          type="search"
-          placeholder="Buscar OT, pedido, cliente, producto o lote"
-          aria-label="Buscar OT, pedido, cliente, producto o lote"
-          value={busqueda}
-          onChange={e => setBusqueda(e.target.value)}
-        />
-      </div>
-
-      <div className="eje-cols">
-        <section className="pid-card prg-card lista-fija" aria-label="Órdenes de trabajo">
-          <div ref={lista} className="pid-scroll lista-filas">
-            <table className="pid-table prg-table eje-lista lib-tabla">
-              <thead>
-                <tr>
-                  <th className="left">OT / pedido</th>
-                  <th className="left">Paso</th>
-                  <th className="left">Producto</th>
-                  <th>Cantidad</th>
-                  <th>Entrega</th>
-                </tr>
-              </thead>
-              <tbody>
-                {visibles.length === 0 && (
-                  <tr><td colSpan={5} className="pid-empty">{ordenes.length ? "No hay órdenes con este filtro." : "No hay órdenes de trabajo aprobadas."}</td></tr>
-                )}
-                {visibles.map(o => (
-                  <tr key={o.orden_produccion.id} data-elegida={o.orden_produccion.id === elegido} className={`pid-row${o.orden_produccion.id === elegido ? " open" : ""}`}>
-                    <td className="left prg-idcell">
-                      <button type="button" className="pid-link" aria-pressed={o.orden_produccion.id === elegido} onClick={() => setParams({ id: String(o.orden_produccion.id) })}>
-                        {o.orden_produccion.numero}
-                      </button>
-                      <br />{o.pedido?.numero ?? "—"}
-                    </td>
-                    <td className="left"><span className={`pid-badge ${TONO_ORDEN[o.paso]}`}>{o.paso_label}</span></td>
-                    <td className="prg-prod"><b>{o.producto?.nombre ?? "Producto"}</b>{o.pedido?.cliente}</td>
-                    <td>{fmt(o.objetivo, 2)} {o.producto?.unidad}</td>
-                    <td>{o.pedido?.fecha_entrega?.slice(0, 10) ?? "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      <div className="lib-cols">
+        <section className="lista-fija lib-lista" aria-label="Productos">
+          <div className="lib-filtros" role="group" aria-label="Mostrar">
+            {FILTROS.map(f => (
+              <button key={f.filtro} type="button" className={`pid-btn${filtro === f.filtro ? " blue" : ""}`} aria-pressed={filtro === f.filtro} onClick={() => setFiltro(f.filtro)}>
+                {f.label} ({productos.filter(p => enFiltro(p, f.filtro)).length})
+              </button>
+            ))}
+          </div>
+          <input
+            className="pid-input"
+            type="search"
+            placeholder="Buscar producto, orden, cliente o N.º"
+            aria-label="Buscar producto, orden, cliente o N.º"
+            value={busqueda}
+            onChange={e => setBusqueda(e.target.value)}
+          />
+          <div ref={lista} className="lista-filas lib-filas">
+            {visibles.length === 0 && (
+              <p className="pid-empty">
+                {productos.length === 0 ? "No hay órdenes de trabajo aprobadas."
+                  : filtro === "pendientes" && !busqueda.trim() ? "No falta homologar ningún producto." : "No hay productos aquí."}
+              </p>
+            )}
+            {visibles.map(p => {
+              const entrega = entregaDe(p.ordenes[0]);
+              return (
+                <button key={p.clave} type="button" className={`lib-fila${p === abierto ? " sel" : ""}`} aria-pressed={p === abierto} data-elegida={p === abierto} onClick={() => elegir(p)}>
+                  <b>{p.nombre}</b>
+                  <span>{enumerar(p.ordenes.map(o => o.orden_produccion.numero))} · {enumerar(sinRepetir(p.ordenes.map(o => o.pedido?.cliente)))}</span>
+                  <span className="lib-fila-pie">
+                    <span className={`pid-badge ${ESTADOS[p.estado].tono}`}>{p.homologacion?.numero ? `N.º ${p.homologacion.numero}` : ESTADOS[p.estado].label}</span>
+                    <span>{entrega ? <>entrega <b>{fechaCorta(entrega)}</b></> : "sin fecha de entrega"}</span>
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </section>
 
-        <section ref={detalle} className="pid-card prg-card" aria-label="Detalle de la orden">
-          <button type="button" className="pid-btn lib-volver" onClick={() => setParams({})}>‹ Todas las órdenes</button>
-          {orden && q.data ? <DetalleOrden key={elegido} orden={orden} permisos={q.data} />
-            : <p className="pid-empty">{elegido ? "La orden todavía no está aprobada o ya terminó." : "Elige una orden para homologar su producto."}</p>}
+        <section ref={detalle} className="lib-detalle" aria-label="Producto elegido">
+          <button type="button" className="pid-link lib-volver" onClick={() => setParams({})}>‹ Todos los productos</button>
+          {abierto && q.data ? (
+            <DetalleProducto
+              key={abierto.clave}
+              producto={abierto}
+              siguiente={productos.find(p => p.estado === "pendiente" && p.homologacion && p !== abierto)}
+              puedeHomologar={q.data.puede_homologar}
+              ultimo={q.data.ultimo_numero}
+              onSeguir={elegir}
+              onHecho={() => { if (!tieneOrden(abierto, elegido)) elegir(abierto); }}
+            />
+          ) : <p className="pid-empty">{elegido ? "La orden todavía no está aprobada o ya terminó." : "Aquí se ve el producto que se va a homologar."}</p>}
         </section>
       </div>
     </main>
