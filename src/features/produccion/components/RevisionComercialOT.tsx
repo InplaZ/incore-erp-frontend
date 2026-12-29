@@ -90,11 +90,14 @@ export default function RevisionComercialOT({
   canReview,
   ordenDestacada,
   onEditar,
+  enTabla,
 }: {
   line: PedidoDetalleVista;
   canReview: boolean;
   ordenDestacada: number | null;
   onEditar?: (ordenId: number) => void;
+  /** Dentro de una tabla: el número, el estado, el PDF y la edición ya están en la fila. */
+  enTabla?: { reenviando: boolean };
 }) {
   const revisiones = line.ordenes_revision ?? [];
 
@@ -111,6 +114,7 @@ export default function RevisionComercialOT({
           canReview={canReview}
           destacada={orden.id === ordenDestacada}
           onEditar={onEditar}
+          enTabla={enTabla}
         />
       ))}
     </div>
@@ -122,17 +126,19 @@ function OrdenRevision({
   canReview,
   destacada,
   onEditar,
+  enTabla,
 }: {
   orden: OrdenRevisionComercial;
   canReview: boolean;
   destacada: boolean;
   onEditar?: (ordenId: number) => void;
+  enTabla?: { reenviando: boolean };
 }) {
   const revisar = useRevisarOTComercialmente();
   const reenviar = useReenviarOT();
-  const [accion, setAccion] = useState<"aceptar" | "rechazar" | "reenviar" | null>(null);
+  const [accion, setAccion] = useState<"aceptar" | "rechazar" | "reenviar" | null>(enTabla?.reenviando ? "reenviar" : null);
   const [motivo, setMotivo] = useState("");
-  const [verDatos, setVerDatos] = useState(destacada);
+  const [verDatos, setVerDatos] = useState(destacada || Boolean(enTabla));
   const [hoja, setHoja] = useState<{ pdf: Blob; aprobada: boolean } | null>(null);
   const [cargandoHoja, setCargandoHoja] = useState(false);
   const [errorHoja, setErrorHoja] = useState("");
@@ -172,35 +178,37 @@ function OrdenRevision({
           node.scrollIntoView?.({ block: "center" });
         }
       }}
-      className={`rounded-md border p-3 ${destacada ? "border-primary bg-primary/5" : "border-border"}`}
+      className={enTabla ? "" : `rounded-md border p-3 ${destacada ? "border-primary bg-primary/5" : "border-border"}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2 text-sm">
+        {!enTabla && <div className="flex flex-wrap items-center gap-2 text-sm">
           <strong>{orden.numero}</strong>
           <span className="text-xs text-muted-foreground">Cantidad: {orden.cantidad}</span>
           <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${estado.className}`}>
             {estado.label}
           </span>
-        </div>
+        </div>}
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="ghost" onClick={() => setVerDatos((ver) => !ver)}>
-            {verDatos ? "Ocultar datos" : "Ver datos"}
-          </Button>
-          <Button size="sm" variant="outline" disabled={cargandoHoja} onClick={() => void abrirHoja(false)}>
-            Ver PDF
-          </Button>
+          {!enTabla && <>
+            <Button size="sm" variant="ghost" onClick={() => setVerDatos((ver) => !ver)}>
+              {verDatos ? "Ocultar datos" : "Ver datos"}
+            </Button>
+            <Button size="sm" variant="outline" disabled={cargandoHoja} onClick={() => void abrirHoja(false)}>
+              Ver PDF
+            </Button>
+          </>}
           {orden.pdf_aprobado && (
-            <Button size="sm" variant="ghost" disabled={cargandoHoja} onClick={() => void abrirHoja(true)}
+            <Button size="sm" variant={enTabla ? "outline" : "ghost"} disabled={cargandoHoja} onClick={() => void abrirHoja(true)}
               title={`Copia tal como se aprobó el ${new Date(orden.pdf_aprobado).toLocaleString("es-BO")}`}>
               PDF aprobado
             </Button>
           )}
-          {onEditar && orden.editable && (
+          {!enTabla && onEditar && orden.editable && (
             <Button size="sm" variant="outline" onClick={() => onEditar(orden.id)}>
               {orden.estado === "aceptada" ? "Corregir error" : "Editar parámetros"}
             </Button>
           )}
-          {onEditar && orden.estado === "rechazada" && !accion && (
+          {!enTabla && onEditar && orden.estado === "rechazada" && !accion && (
             <Button size="sm" variant="outline" onClick={() => setAccion("reenviar")}>
               Reenviar sin cambios
             </Button>
@@ -232,7 +240,7 @@ function OrdenRevision({
 
       {verDatos && <DatosOrden ordenId={orden.id} />}
 
-      {orden.observaciones && (
+      {orden.observaciones && !(enTabla && orden.estado === "rechazada") && (
         <p className="mt-2 text-xs text-muted-foreground">
           {{ pendiente: "Motivo del rechazo anterior", rechazada: "Motivo del rechazo", aceptada: "Observaciones" }[orden.estado]}: {orden.observaciones}
         </p>
