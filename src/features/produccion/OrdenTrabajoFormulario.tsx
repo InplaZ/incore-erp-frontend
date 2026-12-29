@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Eye, FileText, X } from "lucide-react";
 import Button from "@/components/ui/Button";
+import Seccion from "@/components/ui/Seccion";
 import OrdenTrabajoStepper, { type OrdenTrabajoStep } from "./components/OrdenTrabajoStepper";
 import OrdenTrabajoStepPanel from "./components/OrdenTrabajoStepPanel";
 import OrdenTrabajoStepFooter from "./components/OrdenTrabajoStepFooter";
 import type { PedidoDetalleVista, SnapshotValor } from "@/features/comercial/comercial.types";
 import { cantidadConUnidad, esPorKg, kilosDeLinea, numero, unidadesASalir } from "@/features/comercial/utils/peso";
+import { errorUbicacion, type DistanciasArte } from "@/features/productos/UbicacionArte";
 import PdfPreviewModal from "@/features/productos/PDFPreViewModal";
 import ConfirmDialog from "@/components/feedback/ConfirmDialog";
 import type { PedidoHabilitadoConDetalles } from "./ordenes-trabajo-api";
@@ -111,6 +113,8 @@ function buildInitialValues(line: PedidoDetalleVista): DatosRevisionOT {
     tipo_impresion_cara_b: getVersion("tipo_impresion_cara_b"),
     numero_rodillo_cara_a: getVersion("numero_rodillo_cara_a"),
     numero_rodillo_cara_b: getVersion("numero_rodillo_cara_b"),
+    distancias_arte_cara_a: getVersion("distancias_arte_cara_a"),
+    distancias_arte_cara_b: getVersion("distancias_arte_cara_b"),
     denominacion_arte_cara_a: getVersion("denominacion_arte_cara_a"),
     denominacion_arte_cara_b: getVersion("denominacion_arte_cara_b"),
     color_impresion: getVersion("color_impresion", product?.color_impresion ?? requested?.color_impresion),
@@ -196,14 +200,14 @@ function Section({ title, description, fields, values, onChange }: SectionDefini
                     value === "true" ? true : value === "false" ? false : ""
                   );
                 }}
-                className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm"
+                className="h-9 w-full rounded-md border border-slate-400 dark:border-border bg-background px-3 text-sm"
               >
                 <option value="">Sin información</option>
                 <option value="true">Sí</option>
                 <option value="false">No</option>
               </select>
             ) : (
-              <span className="flex h-10 items-center rounded-md border border-border bg-background focus-within:border-primary">
+              <span className="flex h-9 items-center rounded-md border border-slate-400 dark:border-border bg-background focus-within:border-primary">
                 <input
                   type={field.type === "number" ? "number" : "text"}
                   step={field.type === "number" ? "any" : undefined}
@@ -240,6 +244,10 @@ const contarColoresUnicosOT = (colores: string[]): number =>
       .map((color) => color.trim().toLowerCase())
       .filter(Boolean),
   ).size;
+
+/** `values` guarda los objetos como texto. */
+const distanciasOT = (valor: string | boolean | undefined): DistanciasArte | null =>
+  typeof valor === "string" && valor ? JSON.parse(valor) as DistanciasArte : null;
 
 function crearParametrosInicialesRevision(values: DatosRevisionOT) {
   return {
@@ -291,6 +299,8 @@ function crearParametrosInicialesRevision(values: DatosRevisionOT) {
       peso_inicial: null,
       peso_final: null,
       observaciones: "",
+      distancias_arte_cara_a: distanciasOT(values.distancias_arte_cara_a),
+      distancias_arte_cara_b: distanciasOT(values.distancias_arte_cara_b),
       rodillo_cara_a: null, rodillo_cara_b: null, tesa: "", tesa_catalogo: null,
       espesor_tesa: null, pintura: null, alcohol: null, solvente: null, acetato: null,
       espesor_cliche: null, pz: null, lpi: null, bcm: null, aplicacion_placa: "",
@@ -513,6 +523,15 @@ export default function OrdenTrabajoFormulario({
     : carasImpresion === "dos_caras"
       ? "Flexografía · 2 Caras"
       : "Flexografía";
+  const medidasRodillo = {
+    ancho_doblado: textoOT(isRoll ? values.ancho_doblado_bobina : values.ancho_doblado),
+    ancho_desdoblado: textoOT(isRoll ? values.ancho_bobina : values.ancho_desdoblado),
+    largo_doblado: textoOT(values.largo_doblado),
+    largo_desdoblado: textoOT(values.largo_desdoblado),
+    sello: textoOT(values.tipo_sello),
+    colores: Number(values.colores_cara_a || 0) + (carasImpresion === "dos_caras" ? Number(values.colores_cara_b || 0) : 0),
+    dimensionada: [values.tipo_impresion, values.tipo_impresion_cara_a, values.tipo_impresion_cara_b].includes("dimensionada"),
+  };
   const carasParametrosFlexografia = carasImpresion || (
     parametrosFlexografia?.arte_b || parametrosFlexografia?.rodillo_cara_b ||
       parametrosFlexografia?.detalles_color?.some((row) => row.cara === "cara_b")
@@ -551,6 +570,27 @@ export default function OrdenTrabajoFormulario({
     }
   }, [currentStep, stepItems.length]);
   const activeStep = stepItems[currentStep];
+  // Una distancia que no entra en el producto no puede llegar a la planta.
+  const errorArte = !showFlexografia ? "" : (["a", ...(carasImpresion === "dos_caras" ? ["b"] : [])] as ("a" | "b")[]).map((cara) => {
+    const tipo = values[`tipo_impresion_cara_${cara}`] || (cara === "a" ? values.tipo_impresion : "");
+    const noEntra = tipo === "dimensionada" && errorUbicacion(
+      parametrosFlexografia?.[`distancias_arte_cara_${cara}`],
+      medidasRodillo.ancho_doblado || medidasRodillo.ancho_desdoblado, medidasRodillo.largo_doblado || medidasRodillo.largo_desdoblado,
+    );
+    return noEntra ? `Ubicación del arte, cara ${cara.toUpperCase()}: ${noEntra.mensaje}` : "";
+  }).find(Boolean) ?? "";
+  const avisarErrorArte = () => {
+    if (!errorArte) return false;
+    setError(errorArte);
+    setCurrentStep(stepItems.findIndex((paso) => paso.id === "flexografia"));
+    return true;
+  };
+  const tituloObservaciones = ordenAceptada ? "Motivo de la corrección *" : esModoEdicion ? "Observación del cambio (para el historial)" : "Observaciones";
+  const siguientePaso = () => {
+    if (activeStep?.id === "flexografia" && avisarErrorArte()) return;
+    setError("");
+    setCurrentStep((step) => Math.min(stepItems.length - 1, step + 1));
+  };
   const productName = line.producto_version?.nombre || snapshot?.nombre || `Producto #${line.id}`;
   const productCode = line.producto_version?.codigo || snapshot?.codigo || `DET-${line.id}`;
   const filename = `Requerimiento_${pedido.pedido.numero}_${productCode}.pdf`;
@@ -580,7 +620,7 @@ export default function OrdenTrabajoFormulario({
 
   const handleFlexografiaChange = (
     field: keyof ParametrosFlexografiaOT,
-    value: string | number | boolean | string[] | ColorParametroFlexografiaOT[] | null,
+    value: string | number | boolean | string[] | ColorParametroFlexografiaOT[] | DistanciasArte | null,
   ) => {
     if (field === "cantidad_colores") {
       setCantidadColoresManual(true);
@@ -616,6 +656,7 @@ export default function OrdenTrabajoFormulario({
       setError("Comercial ya aceptó esta orden. Indica el motivo de la corrección.");
       return;
     }
+    if (avisarErrorArte()) return;
     const porCaras = (parametros: ParametrosFlexografiaOT | null) =>
       parametrosFlexografiaPorCaras(parametros, carasImpresion);
     // Se calcula antes de guardar: cada guardado vuelve a cargar los datos de la OT.
@@ -839,9 +880,9 @@ export default function OrdenTrabajoFormulario({
             <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-md p-2 hover:bg-sidebar-hover"><X className="h-5 w-5" /></button>
           </header>
 
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
-            <section aria-label="Información general" className="overflow-hidden rounded-xl border border-border bg-card">
-              <dl className="grid px-4 py-3 grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4 lg:grid-cols-7">
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 sm:p-4">
+            <section aria-label="Información general" className="overflow-hidden rounded-xl border border-slate-300 bg-card shadow-sm dark:border-border">
+              <dl className="grid px-4 py-2 grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4 lg:grid-cols-7">
                 <Info label="Lote" value={loteActual || (line.orden_produccion_id ? "Sin lote asignado" : "Pendiente de asignación")} />
                 <Info label="Venta por" value={{ kilo: "Kilo", bobina: "Bobina", bolsa: "Bolsa" }[line.venta_por as string] ?? "No especificado"} />
                 <Info label="Cantidad pedida" value={cantidadConUnidad(line.cantidad, line.unidad_comercial || "unidad")} />
@@ -853,7 +894,7 @@ export default function OrdenTrabajoFormulario({
                 <Info label="Fecha de entrega" value={fechaCorta(line.fecha_entrega_comprometida)} />
               </dl>
               {!esModoEdicion && (
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border bg-accent px-4 py-2.5 text-sm text-accent-foreground">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border bg-accent px-4 py-1.5 text-sm text-accent-foreground">
                   <label htmlFor="cantidad-ot" className="font-medium">Cantidad de esta OT ({line.unidad_comercial || "unidad"})</label>
                   <input
                     id="cantidad-ot"
@@ -911,7 +952,7 @@ export default function OrdenTrabajoFormulario({
               <OrdenTrabajoStepPanel stepNumber={currentStep + 1} title="Parámetros planificados · Flexografía" description="Datos de impresión, artes, rodillos y consumibles de catálogo.">
                 <p className="mb-3 text-sm font-medium text-muted-foreground">{carasImpresion === "una_cara" ? "1 Cara" : carasImpresion === "dos_caras" ? "2 Caras" : "Cantidad de caras no registrada"}</p>
                 {parametrosFlexografia
-                  ? <FlexografiaOTFields value={parametrosFlexografiaPorCaras(parametrosFlexografia, carasImpresion)!} carasImpresion={carasParametrosFlexografia} tipoImpresionProducto={textoOT(values.tipo_impresion)} onChange={handleFlexografiaChange} />
+                  ? <FlexografiaOTFields value={parametrosFlexografiaPorCaras(parametrosFlexografia, carasImpresion)!} carasImpresion={carasParametrosFlexografia} tipoImpresionProducto={textoOT(values.tipo_impresion_cara_a || values.tipo_impresion)} tipoImpresionCaraB={textoOT(values.tipo_impresion_cara_b)} medidas={medidasRodillo} onChange={handleFlexografiaChange} />
                   : <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">El producto requiere Flexografía, pero esta OT no tiene parámetros de Flexografía inicializados.</p>}
               </OrdenTrabajoStepPanel>
             )}
@@ -928,7 +969,7 @@ export default function OrdenTrabajoFormulario({
                 title="Flexografía"
                 description="Parámetros de impresión. Revisa o completa los datos correspondientes a este proceso."
               >
-                {parametrosFlexografia ? <><p className="text-sm font-medium text-muted-foreground">{carasImpresion === "una_cara" ? "1 Cara" : carasImpresion === "dos_caras" ? "2 Caras" : "Cantidad de caras no registrada"}</p><FlexografiaOTFields value={parametrosFlexografiaPorCaras(parametrosFlexografia, carasImpresion)!} carasImpresion={carasParametrosFlexografia} tipoImpresionProducto={textoOT(values.tipo_impresion)} onChange={handleFlexografiaChange} /></> : <p className="text-sm text-muted-foreground">Cargando parámetros de Flexografía…</p>}
+                {parametrosFlexografia ? <><p className="text-sm font-medium text-muted-foreground">{carasImpresion === "una_cara" ? "1 Cara" : carasImpresion === "dos_caras" ? "2 Caras" : "Cantidad de caras no registrada"}</p><FlexografiaOTFields value={parametrosFlexografiaPorCaras(parametrosFlexografia, carasImpresion)!} carasImpresion={carasParametrosFlexografia} tipoImpresionProducto={textoOT(values.tipo_impresion_cara_a || values.tipo_impresion)} tipoImpresionCaraB={textoOT(values.tipo_impresion_cara_b)} medidas={medidasRodillo} rodilloOferta={{ a: textoOT(values.numero_rodillo_cara_a), b: textoOT(values.numero_rodillo_cara_b) }} onChange={handleFlexografiaChange} /></> : <p className="text-sm text-muted-foreground">Cargando parámetros de Flexografía…</p>}
               </OrdenTrabajoStepPanel>
             )}
 
@@ -960,10 +1001,9 @@ export default function OrdenTrabajoFormulario({
               </p>
             )}
 
-            <section className="space-y-2 rounded-xl border border-border bg-card p-4">
-              <label htmlFor="observaciones-jp" className="block text-sm font-semibold">{ordenAceptada ? "Motivo de la corrección *" : esModoEdicion ? "Observación del cambio (para el historial)" : "Observaciones"}</label>
-              <textarea id="observaciones-jp" value={observaciones} onChange={(event) => { setObservaciones(event.target.value); setGuardadoExitoso(false); }} rows={3} maxLength={2000} placeholder="Indicaciones adicionales para fabricación…" className="w-full rounded-md border border-border bg-background p-3 text-sm outline-none focus:border-primary" />
-            </section>
+            <Seccion titulo={tituloObservaciones}>
+              <textarea id="observaciones-jp" aria-label={tituloObservaciones} value={observaciones} onChange={(event) => { setObservaciones(event.target.value); setGuardadoExitoso(false); }} rows={2} maxLength={2000} placeholder="Indicaciones adicionales para fabricación…" className="block w-full rounded-md border border-slate-400 dark:border-border bg-background p-2.5 text-sm outline-none focus:border-primary" />
+            </Seccion>
 
             {cargandoBorrador && !esModoEdicion && (
               <p role="status" className="rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">Recuperando el avance guardado…</p>
@@ -1004,7 +1044,7 @@ export default function OrdenTrabajoFormulario({
                       currentStep={currentStep}
                       totalSteps={stepItems.length}
                       onPrevious={() => setCurrentStep((step) => Math.max(0, step - 1))}
-                      onNext={() => setCurrentStep((step) => Math.min(stepItems.length - 1, step + 1))}
+                      onNext={siguientePaso}
                       disabled={cargandoBorrador || guardandoBorrador || generandoOT || previewLoading}
                     />
                   ) : (
@@ -1018,7 +1058,7 @@ export default function OrdenTrabajoFormulario({
                         <Eye className="h-4 w-4" />
                         {previewLoading ? "Generando PDF…" : "Previsualizar PDF"}
                       </Button>
-                      <Button onClick={() => setConfirmarGeneracionOT(true)} disabled={!cantidadValida || generandoOT || previewLoading || guardandoBorrador || cargandoBorrador}>
+                      <Button onClick={() => { if (!avisarErrorArte()) setConfirmarGeneracionOT(true); }} disabled={!cantidadValida || generandoOT || previewLoading || guardandoBorrador || cargandoBorrador}>
                         {generandoOT ? "Generando OT…" : "Generar OT"}
                       </Button>
                     </>
@@ -1029,7 +1069,7 @@ export default function OrdenTrabajoFormulario({
                   currentStep={currentStep}
                   totalSteps={stepItems.length}
                   onPrevious={() => setCurrentStep((step) => Math.max(0, step - 1))}
-                  onNext={() => setCurrentStep((step) => Math.min(stepItems.length - 1, step + 1))}
+                  onNext={siguientePaso}
                   lastStepLabel="Guardar cambios"
                   disabled={actualizarParametros.isPending}
                 />

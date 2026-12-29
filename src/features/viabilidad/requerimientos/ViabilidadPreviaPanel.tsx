@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 
+import Seccion from "@/components/ui/Seccion";
 import type { EvaluarViabilidadResponse } from "@/features/viabilidad/viabilidad.types";
 
 import { resumirProceso, type EstadoMaquina } from "./viabilidadPrevia.model";
@@ -48,11 +49,10 @@ export default function ViabilidadPreviaPanel({
   return (
     <section
       aria-live="polite"
-      className="rounded-xl border border-border bg-card p-4 sm:p-5"
     >
-      <div className="flex items-start gap-3">
-        <div className="mt-0.5">
-          {cargando ? (
+      <Seccion
+        titulo="Viabilidad"
+        icono={cargando ? (
             <LoaderCircle className="h-5 w-5 animate-spin text-primary" />
           ) : !resultado && !error ? (
             <Settings2 className="h-5 w-5 text-muted-foreground" />
@@ -63,17 +63,9 @@ export default function ViabilidadPreviaPanel({
           ) : (
             <Clock3 className="h-5 w-5 text-amber-600" />
           )}
-        </div>
-
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h4 className="font-semibold text-foreground">
-              Viabilidad
-            </h4>
-
-            {!cargando && resultado && (
+        extra={!cargando && resultado && (
               <span
-                className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
                   estado === "viable"
                     ? "bg-emerald-50 text-emerald-700"
                     : estado === "no_viable"
@@ -87,10 +79,9 @@ export default function ViabilidadPreviaPanel({
                     ? "No viable"
                     : "Pendiente"}
               </span>
-            )}
-          </div>
-
-          <p className="mt-1 text-sm text-muted-foreground">
+        )}
+      >
+          <p className="text-sm text-muted-foreground">
             {cargando
               ? "Evaluando las características actuales…"
               : error
@@ -110,12 +101,8 @@ export default function ViabilidadPreviaPanel({
             </p>
           )}
 
-        </div>
-      </div>
-
-          {/* A todo el ancho del panel, no bajo el título. */}
           {resultado && (
-            <div className="mt-3 space-y-2">
+            <div className="mt-2 space-y-2">
               {resultado.ruta.map((proceso) => {
                 const detalle = resultado.resultados_por_proceso?.[proceso];
                 const procesoEstado =
@@ -140,7 +127,7 @@ export default function ViabilidadPreviaPanel({
                 return (
                   <div
                     key={proceso}
-                    className="rounded-lg border border-border p-3"
+                    className="rounded-lg border border-slate-300 px-3 py-2 dark:border-border"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-sm font-semibold">
@@ -148,7 +135,7 @@ export default function ViabilidadPreviaPanel({
                       </span>
 
                       <span
-                        className={`rounded-full px-2.5 py-1 text-xs font-medium ${color}`}
+                        className={`rounded-full px-2 py-0.5 text-xs font-medium ${color}`}
                       >
                         {resumen.aptas > 0
                           ? "Compatible"
@@ -167,7 +154,7 @@ export default function ViabilidadPreviaPanel({
                     )}
 
                     {resumen.maquinas.length > 0 && (
-                      <ul className="mt-2 space-y-1 text-xs">
+                      <ul className="mt-1.5 space-y-0.5 text-xs">
                         {resumen.maquinas.map((maquina) => (
                           <li key={maquina.nombre} className="flex gap-1.5">
                             <span className="mt-0.5 shrink-0">{iconosMaquina[maquina.estado]}</span>
@@ -184,6 +171,7 @@ export default function ViabilidadPreviaPanel({
               })}
             </div>
           )}
+      </Seccion>
     </section>
   );
 }

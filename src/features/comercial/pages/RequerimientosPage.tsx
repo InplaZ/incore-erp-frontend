@@ -46,7 +46,7 @@ import {
   useProductosCategorias,
 } from "@/features/productos/productos.hooks";
 import type { MaterialCotizador } from "@/features/cotizador/cotizador.types";
-import type { DatosNuevaVersion, MotivoVersion, ProductType } from "@/features/comercial/comercial.types";
+import type { MotivoVersion, ProductType } from "@/features/comercial/comercial.types";
 import type { ProductoBase } from "@/features/productos/productos.types";
 import { MOTIVO_PRECIO, usePrecioCotizador } from "../utils/precioCotizador";
 import CostosCotizador from "../components/ofertas/CostosCotizador";
@@ -54,7 +54,6 @@ import { PesoProductoCatalogo, PesoProductoNuevo, type PesosProductoResponse } f
 import { respuestaError } from "../utils/respuestaError";
 import { lineaProductoSolicitado } from "@/features/comercial/utils/productoSolicitado";
 import { dinero, kilosDeLinea, sumaKilos, unidadDelPedido, ventaPorSegunUnidad } from "@/features/comercial/utils/peso";
-import NuevaVersionModal from "../components/negociacion/NuevaVersionModal";
 import RequerimientoStepBusquedaProducto from "../components/requerimientos/RequerimientoStepBusquedaProducto";
 import RequerimientoStepDetalles from "../components/requerimientos/RequerimientoStepDetalles";
 import RequerimientoStepEntrega from "../components/requerimientos/RequerimientoStepEntrega";
@@ -238,7 +237,6 @@ export default function RequerimientosPage() {
   const { data: solicitudEnEdicion } = useSolicitudComercial(cotizacionEnEdicion?.solicitud_comercial || 0);
   const actualizarVersion = useUpdateCotizacionVersion();
   const crearVersionCotizacion = useCrearCotizacionVersion();
-  const [motivoVersion, setMotivoVersion] = useState<MotivoVersion | null>(null);
   const [step, setStep] = useState<RequirementStep>(1);
   const cotizador = usePrecioCotizador();
   const { calcular: calcularPrecio, margenes: margenesCotizador, materialesQuery: materialesCotizadorQuery } = cotizador;
@@ -722,7 +720,7 @@ export default function RequerimientosPage() {
     }
   };
 
-  const prepararNuevaVersion = async (datos?: DatosNuevaVersion) => {
+  const prepararNuevaVersion = async (motivo: MotivoVersion) => {
     const cotizacionId = versionEnEdicion?.cotizacion || ofertaPersistida?.cotizacion;
     if (!cotizacionId) {
       mostrarToast("Oferta no disponible", "No se puede crear otra versión antes de que la oferta exista en el backend.");
@@ -734,8 +732,7 @@ export default function RequerimientosPage() {
       return;
     }
     try {
-      const resultado = await crearVersionCotizacion.mutateAsync({ ...datos, cotizacionId, moneda: versionEnEdicion?.moneda || datosCotizacion?.moneda || "BOB" });
-      setMotivoVersion(null);
+      const resultado = await crearVersionCotizacion.mutateAsync({ motivo, cotizacionId, moneda: versionEnEdicion?.moneda || datosCotizacion?.moneda || "BOB" });
       setLineasCotizacion([]);
       setVersionActivaId(resultado.cotizacion_version);
       setOfertaPersistida((actual) => actual ? { ...actual, version: resultado.version, estado: resultado.estado, cotizacion: resultado.cotizacion } : actual);
@@ -1575,7 +1572,8 @@ export default function RequerimientosPage() {
           <button type="button" onClick={() => { if (idVersionConsultada) void descargarPdf(idVersionConsultada); }} disabled={!idVersionConsultada} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-700 disabled:opacity-50">↓ Descargar PDF V{versionEnEdicion?.version ?? ofertaPersistida?.version ?? "—"}</button>
           <fieldset disabled={ofertaAjena} className="contents">
           <button type="button" onClick={() => setAccionComercial("aceptar")} disabled={!idVersionConsultada || (versionEnEdicion?.estado ?? ofertaPersistida?.estado) !== "enviada"} className="w-full rounded-lg bg-emerald-700 px-3 py-2.5 text-xs font-semibold text-white disabled:opacity-50">✓ Registrar aceptación del cliente</button>
-          <button type="button" onClick={() => ((versionEnEdicion?.estado ?? ofertaPersistida?.estado) === "borrador" ? void prepararNuevaVersion() : setMotivoVersion("cambio_cliente"))} disabled={!idVersionConsultada || !ofertaPersistida?.cotizacion || crearVersionCotizacion.isPending || ["aceptada", "anulada"].includes(cotizacionEnEdicion?.estado || "")} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-700 disabled:opacity-50">＋ Cambio del cliente o corrección</button>
+          {([["cambio_cliente", "← El cliente pide un cambio"], ["correccion", "✎ Corregir un error nuestro"]] as const).map(([motivo, texto]) =>
+            <button key={motivo} type="button" onClick={() => void prepararNuevaVersion(motivo)} disabled={!idVersionConsultada || !ofertaPersistida?.cotizacion || crearVersionCotizacion.isPending || ["aceptada", "anulada"].includes(cotizacionEnEdicion?.estado || "")} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-700 disabled:opacity-50">{texto}</button>)}
           <button type="button" onClick={() => setAccionComercial("rechazar")} disabled={(versionEnEdicion?.estado ?? ofertaPersistida?.estado) !== "enviada"} className="w-full rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-semibold text-rose-700 disabled:opacity-50">Registrar rechazo del cliente</button>
           <button type="button" onClick={() => setAccionComercial("cerrar")} disabled={!ofertaPersistida?.cotizacion || cotizacionEnEdicion?.estado === "cerrada" || cotizacionEnEdicion?.estado === "anulada"} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-700 disabled:opacity-50">Cerrar oferta</button>
           </fieldset>
@@ -1679,13 +1677,6 @@ export default function RequerimientosPage() {
         solicitudInicial={solicitudEnEdicion!.solicitud.id}
         cotizacionVersionInicial={idVersionConsultada}
         accionInicial={accionComercial!}
-      />}
-      {motivoVersion && <NuevaVersionModal
-        motivoInicial={motivoVersion}
-        oferta={`${ofertaPersistida?.numero ?? "Oferta"} · V${versionEnEdicion?.version ?? ofertaPersistida?.version ?? ""}`}
-        guardando={crearVersionCotizacion.isPending}
-        onClose={() => setMotivoVersion(null)}
-        onConfirmar={(datos) => void prepararNuevaVersion(datos)}
       />}
       {mostrarActividadOferta && idVersionConsultada && solicitudEnEdicion && cuentaComercialId && <NuevaActividadModal
         open

@@ -12,6 +12,9 @@ import { api } from "@/api/api.config";
 import { useMaterialesCotizador } from "@/features/cotizador/cotizador.hooks";
 import type { MaterialCotizador } from "@/features/cotizador/cotizador.types";
 import ColorProductoField from "./ColorProductoField";
+import Seccion from "@/components/ui/Seccion";
+import RodilloSelect, { useRodillosSugeridos } from "./RodilloSelect";
+import UbicacionArte, { errorUbicacion, type DistanciasArte } from "./UbicacionArte";
 import { CampoArchivos, VistaArchivos } from "./VistaArchivo";
 import { CAPAS, TROQUELES, nombreMaterial, resolverMaterialCotizador } from "./productos.model";
 import MaterialCotizadorModal from "@/features/cotizador/components/MaterialCotizadorModal";
@@ -23,8 +26,8 @@ const steps = [
   "Cantidad y peso",
   "Observaciones"
 ];
-const inputClass = "w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100";
-const labelClass = "mb-1.5 block text-xs font-semibold text-slate-600";
+const inputClass = "w-full rounded-lg border border-slate-400 bg-white px-3 py-2 text-sm text-slate-900 outline-none placeholder:text-slate-500 hover:border-slate-500 focus:border-blue-600 focus:ring-2 focus:ring-blue-200";
+const labelClass = "mb-1 block text-xs font-semibold text-slate-700";
 
 type PesosProductoResponse = {
   exito: boolean;
@@ -58,6 +61,9 @@ type Wizard = {
   printRollerFaceB: string;
   printTypeFaceA: string;
   printTypeFaceB: string;
+  /** Solo en dimensionada; `{}` es centrado. */
+  printDistancesFaceA: DistanciasArte | null;
+  printDistancesFaceB: DistanciasArte | null;
   printArtNameFaceA: string;
   printArtNameFaceB: string;
   designReference: string;
@@ -107,6 +113,8 @@ const initialForm: Wizard = {
   printRollerFaceB: "",
   printTypeFaceA: "corrida",
   printTypeFaceB: "corrida",
+  printDistancesFaceA: null,
+  printDistancesFaceB: null,
   printArtNameFaceA: "",
   printArtNameFaceB: "",
   designReference: "",
@@ -466,8 +474,9 @@ function FuelleSVG({ sideSymmetry, lengthSideSymmetry, leftMeasure, rightMeasure
   const superiorInferiorActivos = lengthSideSymmetry !== "ninguno";
   return (
     <svg
-      viewBox="0 0 260 220"
-      className="h-auto w-full max-w-[190px]"
+      // Sin fuelles no hay medidas alrededor: se recorta ese margen.
+      viewBox={lateralesActivos || superiorInferiorActivos ? "0 0 260 220" : "64 32 132 156"}
+      className={`h-auto ${lateralesActivos || superiorInferiorActivos ? "w-40" : "w-16"}`}
       role="img"
       aria-label={`Fuelles laterales ${sideSymmetry}; superior e inferior ${lengthSideSymmetry}; izquierdo ${leftMeasure ?? "sin medida"} cm; derecho ${rightMeasure ?? "sin medida"} cm; superior ${topMeasure ?? "sin medida"} cm; inferior ${bottomMeasure ?? "sin medida"} cm`}
     >
@@ -574,6 +583,7 @@ function FilmConfigSVG({ type }: FilmConfigSVGProps) {
     </svg>
   );
 }
+const TRATAMIENTOS: Record<string, string> = { solido: "Sólido", degradado: "Degradado", trameado: "Trameado" };
 const SELLOS: Record<string, string> = { fondo: "Fondo", lateral: "Lateral" };
 const PESTANAS: Record<string, string> = { sin_pestana: "Sin pestaña", superior: "Superior", inferior: "Inferior", ambas: "Superior e inferior" };
 const finishOptions = ["aromatizada", "perforada", "antideslizante", "oxobiodegradable", "otro"];
@@ -968,6 +978,8 @@ export default function ProductoComercialWizardModal({
       printRollerFaceB: version?.numero_rodillo_cara_b ?? "",
       printTypeFaceA: version?.tipo_impresion_cara_a ?? "",
       printTypeFaceB: version?.tipo_impresion_cara_b ?? "",
+      printDistancesFaceA: version?.distancias_arte_cara_a ?? null,
+      printDistancesFaceB: version?.distancias_arte_cara_b ?? null,
       printArtNameFaceA: version?.denominacion_arte_cara_a ?? "",
       printArtNameFaceB: version?.denominacion_arte_cara_b ?? "",
       printColors: version?.color_impresion?.join(", ") ?? "",
@@ -1037,6 +1049,16 @@ export default function ProductoComercialWizardModal({
     if (!categoria) return;
     setForm((actual) => actual.categoria ? actual : { ...actual, categoria: String(categoria.id), productType: tipoInicial });
   }, [open, base, tipoInicial, categories]);
+
+  const { rodillos, error: errorRodillos } = useRodillosSugeridos({
+    ...(form.productType === "bolsa" ? {
+      ancho_doblado: bolsaDimensiones.anchoDoblado, ancho_desdoblado: form.widthFlat,
+      largo_doblado: bolsaDimensiones.largoDoblado, largo_desdoblado: form.foldLength, sello: form.sello,
+    } : { ancho_doblado: bobinaDimensiones.anchoDoblado, ancho_desdoblado: form.width }),
+    colores: Number(form.colorsFaceA) + (form.printFace === "dos_caras" ? Number(form.colorsFaceB) : 0),
+    dimensionada: form.printTypeFaceA === "dimensionada" || (form.printFace === "dos_caras" && form.printTypeFaceB === "dimensionada"),
+    tratamiento: form.printTreatment,
+  }, open && form.impression);
 
   // Vista previa: usa el endpoint y las reglas de viabilidad existentes.
   // La evaluación no guarda producto ni crea registros de evaluación.
@@ -1260,7 +1282,6 @@ export default function ProductoComercialWizardModal({
         <input className={inputClass} type={props.type ?? "text"} min={props.type === "number" ? "0" : undefined} step={props.type === "number" ? "any" : undefined} required={props.required} placeholder={props.placeholder} value={String(form[key] ?? "")} onChange={e => set(key, e.target.value as never)} />}
     </label>
   );
-  const sectionTitle = (title: string, subtitle?: string) => <div className="mb-4"><h3 className="font-semibold text-slate-800">{title}</h3>{subtitle && <p className="text-xs text-slate-500">{subtitle}</p>}</div>;
 
   const toggle = (label: string, checked: boolean, onChange: (value: boolean) => void) => <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} className="h-4 w-4 accent-blue-600" />{label}</label>;
 
@@ -1401,7 +1422,7 @@ export default function ProductoComercialWizardModal({
         ...(modo === "solicitud_comercial"
           ? { material_cotizador: Number(form.materialCotizadorId), referencia_diseno: comentarioDiseno }
           : {}),
-        color_bolsa: form.color, impresion: form.impression, tipo_impresion: form.printType,
+        color_bolsa: form.color, impresion: form.impression, tipo_impresion: form.printTypeFaceA || form.printType,
         cara_impresion: form.impression ? form.printFace : null, tratamiento_impresion: form.printTreatment,
         color_impresion: form.printColors.split(",").map(v => v.trim()).filter(Boolean), diseno: Number(form.designId) || null,
         colores_cara_a: form.impression ? Number(form.colorsFaceA) || null : null,
@@ -1410,6 +1431,8 @@ export default function ProductoComercialWizardModal({
         numero_rodillo_cara_b: form.impression && form.printFace === "dos_caras" ? form.printRollerFaceB.trim() : "",
         tipo_impresion_cara_a: form.impression ? form.printTypeFaceA as "corrida" | "dimensionada" | "" : "",
         tipo_impresion_cara_b: form.impression && form.printFace === "dos_caras" ? form.printTypeFaceB as "corrida" | "dimensionada" | "" : "",
+        distancias_arte_cara_a: form.impression && form.printTypeFaceA === "dimensionada" ? form.printDistancesFaceA : null,
+        distancias_arte_cara_b: form.impression && form.printFace === "dos_caras" && form.printTypeFaceB === "dimensionada" ? form.printDistancesFaceB : null,
         denominacion_arte_cara_a: form.impression ? form.printArtNameFaceA.trim() : "",
         denominacion_arte_cara_b: form.impression && form.printFace === "dos_caras" ? form.printArtNameFaceB.trim() : "",
         metros: form.productType === "bobina" ? form.meters || null : null, observaciones: versionObservations
@@ -1515,6 +1538,11 @@ export default function ProductoComercialWizardModal({
     }
   };
 
+  // Producto cerrado: donde se mide la ubicación del arte.
+  const medidaArte = esBolsa
+    ? { ancho: bolsaDimensiones.anchoDoblado ?? form.widthFlat, largo: bolsaDimensiones.largoDoblado ?? form.foldLength }
+    : { ancho: bobinaDimensiones.anchoDoblado ?? form.width, largo: null };
+
   // Validaciones de navegación entre pasos, antes de permitir avanzar.
 
   const validateStep = (stepToValidate: number): string | null => {
@@ -1592,6 +1620,10 @@ export default function ProductoComercialWizardModal({
           return "Indica una cantidad válida de colores para la cara B.";
         }
       }
+      for (const cara of carasImpresas) {
+        const noEntra = form[`printTypeFace${cara}`] === "dimensionada" && errorUbicacion(form[`printDistancesFace${cara}`], medidaArte.ancho, medidaArte.largo);
+        if (noEntra) return `Cara ${cara}: ${noEntra.mensaje}`;
+      }
     }
 
     return null;
@@ -1614,7 +1646,7 @@ export default function ProductoComercialWizardModal({
   // 0 Aplicación · 1 Características físicas · 2 Impresión · 3 Diseño
   // 4 Cantidad/presentación · 5 Observaciones y resumen.
   const stepBody = () => {
-    if (step === 0) return <div className="grid gap-4 sm:grid-cols-2">
+    if (step === 0) return <Seccion titulo="Aplicación"><div className="grid gap-4 sm:grid-cols-2">
       <label className="block">
         <span className={labelClass}>Categoría *</span>
 
@@ -1650,13 +1682,13 @@ export default function ProductoComercialWizardModal({
       {field("Uso específico", "use", { placeholder: "Ej. Empaque general" })}
       {field("¿Qué contendrá?", "content")}
 
-      {!plantilla && !tipoInicial && <div className="sm:col-span-2 rounded-lg border border-blue-100 bg-blue-50/70 p-3"><label className={labelClass}>Usar producto homologado como referencia (no lo homologa)</label><div className="flex flex-col gap-2 sm:flex-row"><select className={inputClass} value={referenceId} onChange={e => setReferenceId(e.target.value)}><option value="">Empezar desde cero</option>{commercialProducts.map(p => <option key={p.id} value={p.id}>{p.codigo} · {p.nombre}</option>)}</select><button type="button" onClick={loadReference} disabled={!referenceId} className="shrink-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium disabled:opacity-50">Cargar referencia</button></div></div>}
-    </div>;
+      {!plantilla && !tipoInicial && <div className="sm:col-span-2 rounded-lg border border-blue-100 bg-blue-50/70 p-3"><label className={labelClass}>Usar producto homologado como referencia (no lo homologa)</label><div className="flex flex-col gap-2 sm:flex-row"><select className={inputClass} value={referenceId} onChange={e => setReferenceId(e.target.value)}><option value="">Empezar desde cero</option>{commercialProducts.map(p => <option key={p.id} value={p.id}>{p.codigo} · {p.nombre}</option>)}</select><button type="button" onClick={loadReference} disabled={!referenceId} className="shrink-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium disabled:opacity-50">Cargar referencia</button></div></div>}
+    </div></Seccion>;
 
-    if (step === 1) return <div className="space-y-4">{sectionTitle("Material y medidas")}
+    if (step === 1) return <div className="space-y-3"><Seccion titulo="Material y medidas"><div className="space-y-3">
 
       {/* FILA 1: MATERIAL Y CAPAS */}
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-3">
         {modo === "solicitud_comercial" ? (
           <div className="relative block sm:col-span-2">
             <span className={labelClass}>Color o material *</span>
@@ -1718,7 +1750,7 @@ export default function ProductoComercialWizardModal({
                   <div
                     id="material-cotizador-options"
                     role="listbox"
-                    className="absolute z-30 mt-1 max-h-64 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-xl"
+                    className="absolute z-30 mt-1 max-h-64 w-full overflow-y-auto rounded-lg border border-slate-300 bg-white py-1 shadow-xl"
                   >
                     {materialesFiltrados.length > 0 ? (
                       materialesFiltrados.map((item: MaterialCotizador) => (
@@ -1869,17 +1901,19 @@ export default function ProductoComercialWizardModal({
         </div>
       )}
 
+      </div></Seccion>
+
       {
         form.productType === "bolsa" && (
-          <div className="border-t border-slate-200 pt-4">
-            <h4 className="mb-3 text-sm font-semibold text-slate-800">Fuelles</h4>
-            <div className="grid items-center gap-4 sm:grid-cols-[minmax(0,1fr)_190px]">
-              <div className="grid min-w-0 gap-4">
+          <>
+            <Seccion titulo="Fuelles">
+            <div className="flex flex-col gap-4 sm:flex-row">
+              <div className="grid min-w-0 flex-1 items-start gap-x-6 gap-y-4 xl:grid-cols-2">
                 {PARES_FUELLE.map(({ titulo, grupo, medida, simetria, comun, otroPar, lados: [primero, segundo] }) => (
                   <div key={simetria}>
                     <span className={labelClass}>{titulo}</span>
-                    <div className="flex flex-wrap items-center gap-3">
-                      <div className="flex gap-1.5" role="group" aria-label={grupo}>
+                    <div className="grid gap-3">
+                      <div className="grid grid-cols-3 gap-1.5" role="group" aria-label={grupo}>
                         {opcionesModalidadFuelle.map(option => {
                           const selected = form[simetria] === option.value;
                           return (
@@ -1903,7 +1937,7 @@ export default function ProductoComercialWizardModal({
                                   fuelle: option.value !== "ninguno" || f[otroPar] !== "ninguno",
                                 };
                               })}
-                              className={`rounded-lg border px-3 py-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 ${selected ? "border-blue-500 bg-blue-50 text-blue-700" : "border-slate-200 bg-white text-slate-700 hover:border-blue-300"}`}
+                              className={`rounded-lg border px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 ${selected ? "border-blue-600 bg-blue-50 text-blue-700 ring-1 ring-blue-600" : "border-slate-300 bg-white text-slate-700 hover:border-blue-500"}`}
                             >
                               {option.label}
                             </button>
@@ -1911,22 +1945,26 @@ export default function ProductoComercialWizardModal({
                         })}
                       </div>
                       {form[simetria] === "simetrico" && (
-                        <label className="flex items-center gap-2 text-xs text-slate-600">
-                          <input type="number" min="0" step="any" aria-label={medida} className={`${inputClass} !w-24`} value={form[comun]} onChange={e => setForm(f => ({ ...f, [comun]: e.target.value, fuelle: true }))} placeholder="Ej. 5" />
-                          cm cada uno
+                        <label className="block">
+                          <span className={labelClass}>Medida de cada uno (cm)</span>
+                          <input type="number" min="0" step="any" aria-label={medida} className={inputClass} value={form[comun]} onChange={e => setForm(f => ({ ...f, [comun]: e.target.value, fuelle: true }))} placeholder="Ej. 5" />
                         </label>
                       )}
-                      {form[simetria] === "asimetrico" && [primero, segundo].map(([lado, nombre]) => (
-                        <label key={lado} className="flex items-center gap-2 text-xs text-slate-600">
-                          {nombre}
-                          <input type="number" min="0" step="any" aria-label={`Fuelle ${nombre.toLowerCase()} (cm)`} className={`${inputClass} !w-20`} value={form.sideMeasures[lado]} onChange={e => setForm(f => ({ ...f, fuelle: true, sideMeasures: { ...f.sideMeasures, [lado]: e.target.value } }))} placeholder="cm" />
-                        </label>
-                      ))}
+                      {form[simetria] === "asimetrico" && (
+                        <div className="grid grid-cols-2 gap-3">
+                          {[primero, segundo].map(([lado, nombre]) => (
+                            <label key={lado} className="block">
+                              <span className={labelClass}>{nombre} (cm)</span>
+                              <input type="number" min="0" step="any" aria-label={`Fuelle ${nombre.toLowerCase()} (cm)`} className={inputClass} value={form.sideMeasures[lado]} onChange={e => setForm(f => ({ ...f, fuelle: true, sideMeasures: { ...f.sideMeasures, [lado]: e.target.value } }))} placeholder="Ej. 5" />
+                            </label>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}
               </div>
-              <div className="flex justify-center">
+              <div className="flex shrink-0 items-center justify-center">
                 <FuelleSVG
                   sideSymmetry={form.sideSymmetry}
                   lengthSideSymmetry={form.lengthSideSymmetry}
@@ -1938,10 +1976,9 @@ export default function ProductoComercialWizardModal({
               </div>
             </div>
 
-            {/* TROQUEL */}
-            <div className="mt-4 border-t border-slate-200 pt-4">
-              <h4 className="mb-3 text-sm font-semibold text-slate-800">Troquel</h4>
+            </Seccion>
 
+            <Seccion titulo="Troquel, sello y pestaña">
               <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
                 {troquelesVisibles.map(t => (
                   <button
@@ -1950,8 +1987,8 @@ export default function ProductoComercialWizardModal({
                     onClick={() => set("troquel", t.value)}
                     aria-pressed={form.troquel === t.value}
                     className={`flex flex-col items-center justify-start gap-1 rounded-lg border px-1 py-2 text-center text-[11px] font-semibold leading-tight transition-colors ${form.troquel === t.value
-                      ? "border-blue-500 bg-blue-50 text-blue-700"
-                      : "border-slate-200 bg-white text-slate-700 hover:border-blue-300"
+                      ? "border-blue-600 bg-blue-50 text-blue-700 ring-1 ring-blue-600"
+                      : "border-slate-300 bg-white text-slate-700 hover:border-blue-500"
                       }`}
                   >
                     <TroquelSVG type={t.value} />
@@ -1970,10 +2007,9 @@ export default function ProductoComercialWizardModal({
                   </button>
                 )}
               </div>
-            </div>
 
             {/* SELLO Y PESTAÑA */}
-            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
               {field("Tipo de sello", "sello", {
                 options: ["fondo", "lateral"], etiquetas: SELLOS,
               })}
@@ -1981,24 +2017,21 @@ export default function ProductoComercialWizardModal({
                 options: ["sin_pestana", "superior", "inferior", "ambas"], etiquetas: PESTANAS,
               })}
             </div>
-          </div>
+            </Seccion>
+          </>
 
         )
       }
 
-      {form.productType === "bolsa" && <div className="border-t border-slate-200 pt-4"><div><h4 className="mb-2 text-sm font-semibold text-slate-800">Acabados opcionales <span className="font-normal text-slate-500">(puedes marcar varios)</span></h4><div className="flex flex-wrap gap-x-5 gap-y-2">{finishOptions.map(option => <label key={option} className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" className="h-4 w-4 accent-blue-600" checked={form.finishes.includes(option)} onChange={e => set("finishes", finishOptions.filter(v => v === option ? e.target.checked : form.finishes.includes(v)))} />{finishLabels[option]}</label>)}</div>{form.finishes.includes("otro") && <input className={`${inputClass} mt-3 max-w-md`} value={form.otherFinish} onChange={e => set("otherFinish", e.target.value)} placeholder="Especifica otro acabado" aria-label="Otro acabado" maxLength={40} aria-invalid={Boolean(error) && !form.otherFinish.trim()} />}</div></div>}
+      {form.productType === "bolsa" && <Seccion titulo="Acabados opcionales" ayuda="Puedes marcar varios"><div><div className="flex flex-wrap gap-x-5 gap-y-2">{finishOptions.map(option => <label key={option} className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" className="h-4 w-4 accent-blue-600" checked={form.finishes.includes(option)} onChange={e => set("finishes", finishOptions.filter(v => v === option ? e.target.checked : form.finishes.includes(v)))} />{finishLabels[option]}</label>)}</div>{form.finishes.includes("otro") && <input className={`${inputClass} mt-3 max-w-md`} value={form.otherFinish} onChange={e => set("otherFinish", e.target.value)} placeholder="Especifica otro acabado" aria-label="Otro acabado" maxLength={40} aria-invalid={Boolean(error) && !form.otherFinish.trim()} />}</div></Seccion>}
       {/* Configuración exclusiva para bobinas */}
       {
         form.productType === "bobina" && (
-          <div className="space-y-5 border-t border-slate-200 pt-5">
+          <div className="space-y-3">
             {/* Fuelles para bobinas */}
 
             {/* Fuelles exclusivos de bobina */}
-            <section className="border-b border-slate-200 pb-5">
-              <h4 className="mb-3 text-sm font-semibold text-slate-800">
-                Fuelle de bobina · Izquierdo y derecho
-              </h4>
-
+            <Seccion titulo="Fuelle de bobina · Izquierdo y derecho">
               <div className="flex flex-wrap gap-x-5 gap-y-3">
                 {(["Izquierda", "Derecha"] as const).map((side) => (
                   <label
@@ -2104,16 +2137,12 @@ export default function ProductoComercialWizardModal({
                   Sin fuelles seleccionados.
                 </p>
               )}
-            </section>
+            </Seccion>
 
 
 
             {/* Configuración de película */}
-            <section>
-              <h4 className="mb-3 text-sm font-semibold text-slate-800">
-                Configuración de película / acabado
-              </h4>
-
+            <Seccion titulo="Configuración de película / acabado">
               <div className="grid gap-3 sm:grid-cols-3">
                 {[
                   { value: "tubular", label: "Tubular" },
@@ -2126,8 +2155,8 @@ export default function ProductoComercialWizardModal({
                     onClick={() => set("filmConfig", option.value as Wizard["filmConfig"])}
                     aria-pressed={form.filmConfig === option.value}
                     className={`rounded-xl border p-5 text-sm font-semibold transition ${form.filmConfig === option.value
-                      ? "border-blue-500 bg-blue-50 text-blue-700 ring-1 ring-blue-200"
-                      : "border-slate-200 bg-white text-slate-700 hover:border-blue-300"
+                      ? "border-blue-600 bg-blue-50 text-blue-700 ring-1 ring-blue-600"
+                      : "border-slate-300 bg-white text-slate-700 hover:border-blue-500"
                       }`}
                   >
                     <span className="mb-3 block text-2xl">
@@ -2139,14 +2168,10 @@ export default function ProductoComercialWizardModal({
                   </button>
                 ))}
               </div>
-            </section>
+            </Seccion>
 
             {/* Aditivos y acabados adicionales */}
-            <section className="border-t border-slate-200 pt-4">
-              <h4 className="mb-3 text-sm font-semibold text-slate-800">
-                Aditivos y acabados adicionales
-              </h4>
-
+            <Seccion titulo="Aditivos y acabados adicionales">
               <div className="flex flex-wrap gap-x-5 gap-y-3">
                 {[
                   { value: "film_aromatizado", label: "Aromatizante" },
@@ -2177,19 +2202,15 @@ export default function ProductoComercialWizardModal({
                   </label>
                 ))}
               </div>
-            </section>
+            </Seccion>
           </div>
         )
       }
     </div >;
 
     if (step === 2) return (
-      <div className="space-y-4">
-        {sectionTitle(
-          "Impresión",
-          "Define los datos de impresión guardados en la versión técnica"
-        )}
-
+      <div className="space-y-3">
+        <Seccion titulo="Impresión">
         <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
           {toggle(
             "Producto con impresión",
@@ -2225,19 +2246,38 @@ export default function ProductoComercialWizardModal({
               ))}
             </div>
           )}
+          {form.impression && (
+            <label className="flex items-center gap-3 sm:ml-auto">
+              <span className="text-sm text-slate-700">Color de la impresión</span>
+              <select className={`${inputClass} !w-40`} value={form.printTreatment} onChange={(event) => set("printTreatment", event.target.value)}>
+                {Object.entries(TRATAMIENTOS).map(([valor, nombre]) => <option key={valor} value={valor}>{nombre}</option>)}
+              </select>
+            </label>
+          )}
         </div>
+        </Seccion>
 
         {form.impression && (
           <>
+            {errorRodillos && <p role="alert" className="text-xs text-amber-700">No se pudo cargar la lista de rodillos. Puedes continuar: lo define Producción.</p>}
             {carasImpresas.map((cara) => (
-              <fieldset key={cara} className="rounded-xl border border-slate-200 px-4 pb-4 pt-2">
-                <legend className="px-1.5 text-sm font-semibold text-slate-800">Cara {cara}</legend>
-                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[7rem_1fr_1fr_1.4fr]">
+              <Seccion key={cara} titulo={`Cara ${cara}`}>
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[6rem_1.6fr_1fr_1.2fr]">
                   {field("Colores", `colorsFace${cara}`, { type: "number", required: true, placeholder: "Cantidad" })}
-                  {field("N.º de rodillo", `printRollerFace${cara}`, { placeholder: "Número o código" })}
+                  <RodilloSelect
+                    etiqueta="Rodillo (opcional)" maquina={cara === "B" ? rodillos.find((rodillo) => rodillo.codigo === form.printRollerFaceA)?.maquina : undefined}
+                    por="codigo" rodillos={rodillos} valor={form[`printRollerFace${cara}`]}
+                    ayuda="Busca por número" claseEtiqueta={labelClass} claseCampo={inputClass}
+                    onCambio={(rodillo) => set(`printRollerFace${cara}`, rodillo?.codigo ?? "")}
+                  />
                   <label className="block">
                     <span className={labelClass}>Tipo de impresión</span>
-                    <select className={inputClass} value={form[`printTypeFace${cara}`]} onChange={e => set(`printTypeFace${cara}`, e.target.value)}>
+                    <select className={inputClass} value={form[`printTypeFace${cara}`]} onChange={e => setForm((current) => ({
+                      ...current,
+                      [`printTypeFace${cara}`]: e.target.value,
+                      // Lo habitual es centrado: la ejecutiva solo toca algo si no lo es.
+                      [`printDistancesFace${cara}`]: e.target.value === "dimensionada" ? current[`printDistancesFace${cara}`] ?? {} : null,
+                    }))}>
                       <option value="">Selecciona...</option>
                       <option value="corrida">Corrida</option>
                       <option value="dimensionada">Dimensionada</option>
@@ -2245,9 +2285,19 @@ export default function ProductoComercialWizardModal({
                   </label>
                   {field("Denominación del arte", `printArtNameFace${cara}`, { placeholder: "Nombre del arte" })}
                 </div>
-              </fieldset>
+                {form[`printTypeFace${cara}`] === "dimensionada" && (
+                  <div className="mt-3 border-t border-slate-200 pt-2.5">
+                    <UbicacionArte
+                      etiqueta="¿Dónde va el arte?" claseEtiqueta={labelClass} valor={form[`printDistancesFace${cara}`]}
+                      {...medidaArte}
+                      onCambio={(distancias) => set(`printDistancesFace${cara}`, distancias)}
+                    />
+                  </div>
+                )}
+              </Seccion>
             ))}
 
+            <Seccion titulo="Arte y diseño">
             <div className={`grid gap-4 ${modo === "solicitud_comercial" ? "md:grid-cols-2" : ""}`}>
               {modo === "solicitud_comercial" && (
                 <CampoArchivos etiqueta="Logos o diseños de referencia" archivos={form.referenceFiles} onCambio={(archivos) => set("referenceFiles", archivos)} />
@@ -2262,9 +2312,10 @@ export default function ProductoComercialWizardModal({
                 />
               </label>
             </div>
-            <p className="text-xs text-slate-500">
+            <p className="mt-3 text-xs text-slate-500">
               En homologación será obligatorio el arte definitivo, con las medidas del proveedor de clichés.
             </p>
+            </Seccion>
           </>
         )}
         {/* Arte y diseño integrado */}
@@ -2272,9 +2323,9 @@ export default function ProductoComercialWizardModal({
     );
 
     if (step === 3) return (
-      <div className="space-y-5">
-        {sectionTitle("Cantidad y peso", "Escribe cuánto pide el cliente y el peso se calcula solo. Luego puedes cambiarlo en la oferta.")}
-        <div className="grid gap-4 sm:grid-cols-2">
+      <div className="space-y-3">
+        <Seccion titulo="Cantidad y peso" ayuda="El peso se calcula solo. Luego puedes cambiarlo en la oferta."><div className="space-y-3">
+        <div className="grid gap-3 sm:grid-cols-2">
           <label className="block">
             <span className={labelClass}>Cantidad *</span>
 
@@ -2303,7 +2354,7 @@ export default function ProductoComercialWizardModal({
         </div>
 
         {calculatingWeight && (
-          <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600" role="status">
+          <div className="flex items-center gap-2 rounded-lg border border-slate-300 bg-slate-50 p-3 text-sm text-slate-600" role="status">
             <LoaderCircle className="h-4 w-4 animate-spin" /> Calculando peso…
           </div>
         )}
@@ -2344,29 +2395,22 @@ export default function ProductoComercialWizardModal({
           <p className="text-xs text-slate-500">Introduce una cantidad para calcular el peso. El cálculo requiere categoría, material, espesor y dimensiones válidas.</p>
         )}
 
+        </div></Seccion>
+
         {form.productType === "bolsa" && (
-          <div className="space-y-4 border-t border-slate-200 pt-4">
-            <h4 className="text-sm font-semibold text-slate-800">Presentación y empaquetado</h4>
+          <Seccion titulo="Presentación y empaquetado">
             <div className="grid gap-3 sm:grid-cols-5">
               <label className="block"><span className={labelClass}>Unidad base</span><input className={`${inputClass} bg-slate-50`} value="Bolsa" readOnly /></label>
               {field("Bolsas por paquete/fajo", "unitsPerPack", { type: "number" })}
               {field("Fajos por bulto", "fajosPerBundle", { type: "number" })}
               {field("Paquetes por jaba", "packagesPerJaba", { type: "number" })}
               {field("Jabas por bulto", "jabasPerBundle", { type: "number" })}</div>
-          </div>
+          </Seccion>
         )}
       </div>
     );
-    return <div className="space-y-5">
-      <div>
-        <h3 className="mb-2 text-sm font-bold text-slate-800">
-          Observaciones adicionales
-        </h3>
-
-        <p className="mb-3 text-xs text-slate-500">
-          Añade detalles técnicos, acabados u otras indicaciones del producto.
-        </p>
-
+    return <div className="space-y-3">
+      <Seccion titulo="Observaciones adicionales" ayuda="Detalles técnicos, acabados u otras indicaciones del producto.">
         <textarea
           className={`${inputClass} min-h-28 resize-y`}
           rows={4}
@@ -2374,11 +2418,10 @@ export default function ProductoComercialWizardModal({
           onChange={e => set("notes", e.target.value)}
           placeholder="Escribe aquí las observaciones adicionales..."
         />
-      </div>
+      </Seccion>
       {/* Solo lo que no está en la cabecera. */}
-      <div>
-        <h3 className="mb-2 text-sm font-bold text-slate-800">Antes de guardar, revisa</h3>
-        <dl className="divide-y divide-slate-100 rounded-lg border border-slate-200 text-sm">
+      <Seccion titulo="Antes de guardar, revisa">
+        <dl className="divide-y divide-slate-100 rounded-lg border border-slate-300 text-sm">
           {porRevisar.map(([nombre, valor]) => (
             <div key={nombre} className="grid grid-cols-[8rem_minmax(0,1fr)] gap-3 px-3 py-2">
               <dt className="text-slate-500">{nombre}</dt>
@@ -2387,14 +2430,14 @@ export default function ProductoComercialWizardModal({
           ))}
         </dl>
         {modo === "solicitud_comercial" && form.impression && form.referenceFiles.length > 0 && <div className="mt-3"><VistaArchivos archivos={form.referenceFiles} /></div>}
-      </div>
+      </Seccion>
     </div>
   };
 
   // Estructura compartida del modal: encabezado, navegación, panel de viabilidad y acciones.
   return <div className="tema-productos fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/55 p-2 sm:p-4">
     <div className="flex max-h-[96vh] w-full max-w-7xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
-      <header className="border-b border-slate-200 px-5 py-3">
+      <header className="border-b border-slate-300 px-5 py-3">
         <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-base font-bold text-slate-800 sm:text-lg">{producto ? `Editar ${producto.nombre}` : plantilla ? `Producto a partir de ${plantilla.nombre}` : rasgos.length > 1 ? `Producto nuevo: ${nombreGenerado}` : "Producto nuevo"}</h2>
@@ -2409,7 +2452,7 @@ export default function ProductoComercialWizardModal({
               {rasgos.map(({ nombre, valor }) => {
                 const antes = cambiados.find((rasgo) => rasgo.nombre === nombre)?.valor;
                 return (
-                  <div key={nombre} className={`rounded-lg border px-3 py-1.5 ${nombre === "Acabados" ? "flex basis-full flex-wrap items-baseline gap-x-3" : "min-w-[6.25rem] flex-1"} ${antes ? "border-amber-400 bg-amber-50" : "border-slate-200 bg-slate-50"}`}>
+                  <div key={nombre} className={`rounded-lg border px-3 py-1.5 ${nombre === "Acabados" ? "flex basis-full flex-wrap items-baseline gap-x-3" : "min-w-[6.25rem] flex-1"} ${antes ? "border-amber-400 bg-amber-50" : "border-slate-300 bg-slate-50"}`}>
                     <dt className={`text-[11px] ${antes ? "text-amber-800" : "text-slate-500"}`}>{nombre}</dt>
                     <dd className={`text-sm font-semibold leading-5 ${antes ? "text-amber-950" : "text-slate-800"}`}>{valor}</dd>
                     {antes && <dd className="text-[11px] leading-4 text-amber-800">Antes: {antes}</dd>}
@@ -2426,7 +2469,7 @@ export default function ProductoComercialWizardModal({
           <span>{error}</span>
         </div>
       )}
-      <div ref={contenido} className="flex-1 overflow-y-auto p-4 sm:p-5">
+      <div ref={contenido} className="flex-1 overflow-y-auto bg-slate-100 p-3 sm:p-4">
         {base && cargandoDetalle && <div className="mb-4 rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm text-blue-800" role="status">Cargando datos y relaciones actuales del producto…</div>}
         <nav className="mb-5 flex gap-2 overflow-x-auto pb-1">{steps.map((name, i) => <button type="button" key={name}
           onClick={() => {
@@ -2450,13 +2493,13 @@ export default function ProductoComercialWizardModal({
 
             setStep(i);
           }}
-          className={`shrink-0 rounded-full border px-3 py-2 text-[11px] font-bold ${i === step ? "border-blue-600 bg-blue-50 text-blue-700" : i < step ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-slate-200 bg-slate-100 text-slate-500"}`}>{i < step && <Check className="mr-1 inline h-3 w-3" />}{i + 1}. {name}</button>)}</nav>
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_285px] xl:grid-cols-[minmax(0,1fr)_360px]"><div className="min-h-[330px] rounded-xl border border-slate-200 bg-white p-4 sm:p-5">{stepBody()}</div>{/* En pantalla ancha queda fijo mientras se baja por el formulario. */}
+          className={`shrink-0 rounded-full border px-3 py-2 text-[11px] font-bold ${i === step ? "border-blue-600 bg-blue-600 text-white" : i < step ? "border-emerald-600 bg-emerald-50 text-emerald-700" : "border-slate-300 bg-white text-slate-600"}`}>{i < step && <Check className="mr-1 inline h-3 w-3" />}{i + 1}. {name}</button>)}</nav>
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_285px] xl:grid-cols-[minmax(0,1fr)_360px]"><div className="min-h-[330px]">{stepBody()}</div>{/* En pantalla ancha queda fijo mientras se baja por el formulario. */}
         <aside><div className="lg:sticky lg:top-0 lg:max-h-[calc(96vh-14rem)] lg:overflow-y-auto"><ViabilidadPreviaPanel resultado={evaluatedKey === payloadKey ? feasibility : null} cargando={checking || (isReadyForFeasibility && evaluatedKey !== payloadKey)} error={evaluatedKey === payloadKey ? feasibilityError : null} /></div></aside></div>
       </div>
-      <footer className="flex flex-col-reverse gap-2 border-t border-slate-200 px-4 py-3 sm:flex-row sm:justify-end">
-        <button type="button" onClick={onClose} disabled={create.isPending || update.isPending} className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700">Cancelar</button>
-        {step > 0 && <button type="button" onClick={() => { setStep(v => v - 1); setError(""); }} className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold"><ChevronLeft className="h-4 w-4" />Atrás</button>}
+      <footer className="flex flex-col-reverse gap-2 border-t border-slate-300 px-4 py-3 sm:flex-row sm:justify-end">
+        <button type="button" onClick={onClose} disabled={create.isPending || update.isPending} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700">Cancelar</button>
+        {step > 0 && <button type="button" onClick={() => { setStep(v => v - 1); setError(""); }} className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold"><ChevronLeft className="h-4 w-4" />Atrás</button>}
         {producto ? (
           <button type="button" disabled={create.isPending || update.isPending || cargandoDetalle} onClick={save} className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-60">
             {update.isPending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : null}

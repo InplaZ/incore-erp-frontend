@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { Fragment, lazy, Suspense, useState } from "react";
 import { ChevronLeft, X } from "lucide-react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 
@@ -24,7 +24,11 @@ export function AppLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const { user, roles, logout } = useAuthStore();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
+  // Lo elegido en el buscador abre la pantalla de cero: de una oferta se puede pasar a otra.
+  const busqueda = (state as { busqueda?: number } | null)?.busqueda;
+  const [pantalla, setPantalla] = useState(busqueda);
+  if (busqueda && busqueda !== pantalla) setPantalla(busqueda);
   const { data: notificationData = [] } = useNotificaciones();
   const { data: unreadData } = useNotificacionesNoLeidasCount();
   const markRead = useMarcarNotificacionLeida();
@@ -76,6 +80,10 @@ export function AppLayout() {
     disabled: item.disabled,
   }));
 
+  const paginasBusqueda = visibleNavigationItems.flatMap(({ id, label, href, icon, disabled }) =>
+    typeof label === "string" && !disabled ? [{ id, label, href, icon }] : [],
+  );
+
   return (
     <div className="flex min-h-screen bg-background text-foreground">
       <Sidebar
@@ -111,8 +119,14 @@ export function AppLayout() {
         <Header
           title="INPLAZ"
           search
-          searchPlaceholder="Buscar..."
-          renderSearchResults={(texto, cerrar) => <Buscador texto={texto} pantallas={visibleNavigationItems} onCerrar={cerrar} />}
+          searchPlaceholder="Buscar cliente, oferta, pedido…"
+          renderSearch={(texto, cerrar) => (
+            <Buscador
+              texto={texto}
+              paginas={paginasBusqueda}
+              onElegir={cerrar}
+            />
+          )}
           showMenuButton
           onMenuClick={() => setMobileOpen(true)}
           user={headerUser}
@@ -126,7 +140,9 @@ export function AppLayout() {
         <main className="min-w-0 flex-1 overflow-x-hidden bg-background p-4 md:p-6">
           <LimiteError ruta={pathname}>
             <Suspense fallback={<LoadingState message="Cargando…" />}>
-              <Outlet />
+              <Fragment key={pantalla}>
+                <Outlet />
+              </Fragment>
             </Suspense>
           </LimiteError>
         </main>

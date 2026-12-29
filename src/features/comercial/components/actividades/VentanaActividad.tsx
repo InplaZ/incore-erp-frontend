@@ -6,19 +6,20 @@ import { X } from "lucide-react";
 export default function VentanaActividad({ titulo, descripcion, guardar, guardando, bloqueado, error, ancha, onClose, onSubmit, children }: {
   titulo: string;
   descripcion?: string;
-  guardar: string;
+  /** Sin texto no hay botón: la acción está en el contenido. */
+  guardar?: string;
   guardando: boolean;
   bloqueado?: boolean;
   error?: string;
   /** Para formularios con muchos campos. */
   ancha?: boolean;
   onClose: () => void;
-  onSubmit: () => void;
+  onSubmit?: () => void;
   children: ReactNode;
 }) {
   const enviar = (event: FormEvent) => {
     event.preventDefault();
-    onSubmit();
+    onSubmit?.();
   };
   // Fuera de la página: así ningún contenedor la recorta.
   return createPortal(
@@ -38,7 +39,7 @@ export default function VentanaActividad({ titulo, descripcion, guardar, guardan
           </div>
           <footer className="flex shrink-0 justify-end gap-2 border-t border-border px-5 py-3">
             <button type="button" onClick={onClose} disabled={guardando} className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground hover:bg-secondary disabled:opacity-50">Cancelar</button>
-            <button type="submit" disabled={guardando || bloqueado} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50">{guardando ? "Guardando…" : guardar}</button>
+            {guardar && <button type="submit" disabled={guardando || bloqueado} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50">{guardando ? "Guardando…" : guardar}</button>}
           </footer>
         </form>
       </section>

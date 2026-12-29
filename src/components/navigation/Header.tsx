@@ -48,8 +48,8 @@ export interface HeaderProps {
   search?: boolean;
   searchPlaceholder?: string;
   onSearch?: (value: string) => void;
-  /** Resultados de lo escrito. Enter pulsa el primer elemento marcado con `data-resultado`. */
-  renderSearchResults?: (value: string, close: () => void) => ReactNode;
+  /** Resultados de lo escrito; `close` cierra la búsqueda y la deja vacía. */
+  renderSearch?: (value: string, close: () => void) => ReactNode;
 
   user?: HeaderUser;
   userActions?: HeaderUserAction[];
@@ -75,7 +75,7 @@ export function Header({
   search = false,
   searchPlaceholder = "Buscar...",
   onSearch,
-  renderSearchResults,
+  renderSearch,
 
   user,
   userActions = [],
@@ -99,7 +99,6 @@ export function Header({
   const [userOpen, setUserOpen] = useState(false);
 
   const searchRef = useRef<HTMLInputElement>(null);
-  const resultsRef = useRef<HTMLDivElement>(null);
 
   const unreadCount = unreadNotificationsCount ?? notifications.filter(
     (notification) => !notification.read,
@@ -165,7 +164,6 @@ export function Header({
 
   const handleSearchSubmit = () => {
     onSearch?.(searchValue);
-    resultsRef.current?.querySelector<HTMLElement>("[data-resultado]")?.click();
   };
 
   const closeSearch = () => {
@@ -507,7 +505,7 @@ export function Header({
                   }
                 }}
                 placeholder={searchPlaceholder}
-                className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+                className="min-w-0 flex-1 bg-transparent text-sm [&::-webkit-search-cancel-button]:hidden text-foreground outline-none placeholder:text-muted-foreground"
               />
 
               <button
@@ -520,13 +518,7 @@ export function Header({
               </button>
             </div>
 
-            <div ref={resultsRef} className="max-h-[60vh] overflow-y-auto p-4">
-              {renderSearchResults?.(searchValue, closeSearch) ?? (
-                <p className="text-sm text-muted-foreground">
-                  Escribe lo que deseas encontrar en el sistema.
-                </p>
-              )}
-            </div>
+            {renderSearch?.(searchValue, closeSearch)}
           </div>
         </div>
       )}

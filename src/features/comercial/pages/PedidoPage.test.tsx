@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -8,6 +8,8 @@ const listar = vi.fn();
 let extraPedido: Record<string, unknown> = {};
 let ordenes: unknown[] = [];
 let ejecutivo: string | null = null;
+let linea: Record<string, unknown> = {};
+let historial: unknown[] = [];
 
 const pedido = {
   id: 7, numero: "PED-7", cliente_nombre: "Cliente", cliente_alias: "", cotizacion_numero: "COT-1", version_numero: 1,
@@ -28,8 +30,8 @@ vi.mock("../comercial.hooks", () => ({
         cotizacion_version: { id: 1, version: 1, cotizacion_numero: "COT-1", moneda: "BOB", precio_total: "10" },
         version_cotizacion_vigente: null,
       },
-      detalles: [{ id: 1, cantidad: 1, unidad_comercial: "unidad", peso_kg: 1, precio_unitario: 10, precio_total: 10, observaciones: "", ordenes_revision: ordenes, tipo_aprobacion: "homologado", especificacion_snapshot: null, producto_version: null, especificacion_producto_solicitado_version: null }],
-      cantidad_detalles: 1, historial_versiones: [],
+      detalles: [{ id: 1, cantidad: 1, unidad_comercial: "unidad", peso_kg: 1, precio_unitario: 10, precio_total: 10, observaciones: "", ordenes_revision: ordenes, tipo_aprobacion: "homologado", especificacion_snapshot: null, producto_version: null, especificacion_producto_solicitado_version: null, ...linea }],
+      cantidad_detalles: 1, historial_versiones: historial,
     },
     isLoading: false, isError: false,
   }),
@@ -100,6 +102,45 @@ it("desde el detalle se registra un reclamo con el cliente y el pedido ya elegid
   fireEvent.click(screen.getByRole("button", { name: "Registrar reclamo" }));
   expect(screen.getByText("Reclamo del cliente 1, pedido PED-7")).toBeTruthy();
   cleanup();
+});
+
+describe("Detalle del pedido", () => {
+  const condiciones = {
+    forma_pago: "Contado", plazo_entrega_dias: 15, tipo_dias: "calendario", inicio_plazo: "confirmacion",
+    fecha_entrega_comprometida: "2027-01-12", tipo_lugar_entrega: "casa_matriz", departamento_destino: "LP", venta_por: "bolsa",
+  };
+  const version = { id: 1, numero: 1, moneda: "BOB", precio_total: "10", condiciones_comerciales: condiciones, vigente: true, fecha_aceptacion: null, revision_tecnica: null, detalles: [] };
+  beforeEach(() => {
+    extraPedido = { estado: "confirmado", fecha_entrega_comprometida: "2027-01-12" };
+    historial = [version];
+    linea = {
+      cantidad: 5000, peso_kg: 124.2, fecha_entrega_comprometida: "2027-01-12",
+      especificacion_snapshot: {
+        tipo: "catalogo", codigo: "123471", nombre: "BLS PEBD BLANCO 40X50", estado_homologacion: "homologado",
+        version: { numero_version: 1, material: "PEBD", capas: "monocapa", impresion: false, medio: "" },
+        especificacion_bolsa: { ancho_doblado: "40.00", ancho_desdoblado: "40.00", largo_doblado: "50.00", largo_desdoblado: "50.00", fuelle: false, tipo_sello: "fondo" },
+      },
+    };
+  });
+  afterEach(() => { cleanup(); extraPedido = {}; historial = []; linea = {}; });
+  const detalle = () => {
+    render(<MemoryRouter initialEntries={["/pedido?pedido=7"]}><PedidoPage /></MemoryRouter>);
+    return within(screen.getByRole("dialog"));
+  };
+
+  it("no repite datos", () => {
+    const pantalla = detalle();
+    for (const unico of ["Cliente", "12 ene 2027", "PEBD", "40 × 50 cm", "15 días calendario", "La confirmación", "INPLAZ · Casa Matriz", "Contado", "Monocapa"]) {
+      expect(pantalla.getAllByText(unico), unico).toHaveLength(1);
+    }
+    expect(pantalla.getByText("5.000 unidades")).toBeTruthy();
+    expect(pantalla.queryByText(/Versiones aceptadas|Más datos técnicos/)).toBeNull();
+  });
+
+  it("muestra las versiones anteriores solo si hubo más de una", () => {
+    historial = [{ ...version, id: 2, numero: 2 }, { ...version, vigente: false, precio_total: "8" }];
+    expect(detalle().getByText("Versiones aceptadas (2)")).toBeTruthy();
+  });
 });
 
 describe("Aprobar las órdenes de trabajo", () => {

@@ -1267,8 +1267,8 @@ export function useReabrirCotizacion() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ id, motivo }: { id: number; motivo?: string }) =>
-      cotizacionesApi.reabrir(id, motivo),
+    mutationFn: ({ id, motivo, conCambios }: { id: number; motivo?: string; conCambios?: boolean }) =>
+      cotizacionesApi.reabrir(id, motivo, conCambios),
 
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: comercialQueryKeys.solicitudes() });

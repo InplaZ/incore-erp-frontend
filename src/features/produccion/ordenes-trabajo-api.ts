@@ -1,4 +1,5 @@
 
+import type { DistanciasArte } from "@/features/productos/UbicacionArte";
 import { api } from "@/api/api.config";
 import type {
   PaginatedResponse,
@@ -99,6 +100,8 @@ export interface ParametrosFlexografiaOT {
   observaciones: string;
   rodillo_cara_a: number | null;
   rodillo_cara_b: number | null;
+  distancias_arte_cara_a: DistanciasArte | null;
+  distancias_arte_cara_b: DistanciasArte | null;
   tesa: string;
   tesa_catalogo: number | null;
   espesor_tesa: string | null;
@@ -187,7 +190,6 @@ export interface ActualizarParametrosOTResponse {
   cambios: number;
 }
 
-export interface CatalogoRodilloFlexografia { id: number; codigo: string; identificacion: string; medida: string | null; unidad: string; estado: string; }
 export interface CatalogoDiseno { id: number; nombre: string; version: number; estado: string; }
 export interface CatalogoPintura { id: number; codigo: string; nombre: string; }
 export interface CatalogoRodilloExtrusion { id: number; codigo: string; identificacion: string; medida: string; unidad: string; estado: string; }
@@ -195,8 +197,6 @@ export interface CatalogoTesa { id: number; codigo: string; nombre: string; espe
 export interface CatalogoDisolvente { id: number; codigo: string; nombre: string; tipo: "alcohol" | "solvente" | "acetato"; unidad_medida: string; activo: boolean; }
 
 export const ordenesTrabajoApi = {
-  obtenerRodillosFlexografia: (): Promise<CatalogoRodilloFlexografia[]> =>
-    api.get<CatalogoRodilloFlexografia[]>("/recursos/rodillos/", { params: { page_size: 200 } }).then((r: any) => Array.isArray(r) ? r : r.results ?? []),
   obtenerDisenos: (): Promise<CatalogoDiseno[]> =>
     api.get<CatalogoDiseno[]>("/recursos/disenos/", { params: { page_size: 200 } }).then((r: any) => Array.isArray(r) ? r : r.results ?? []),
   obtenerPinturas: (): Promise<CatalogoPintura[]> =>

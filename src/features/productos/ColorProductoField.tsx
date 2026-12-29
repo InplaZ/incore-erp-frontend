@@ -23,9 +23,9 @@ export default function ColorProductoField({ material, color, onChange }: ColorP
   return (
     <div>
       <label className="block">
-        <span className="mb-1.5 block text-xs font-semibold text-slate-600">Color<b className="text-red-500"> *</b></span>
+        <span className="mb-1 block text-xs font-semibold text-slate-700">Color<b className="text-red-500"> *</b></span>
         <select
-          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+          className="w-full rounded-lg border border-slate-400 bg-white px-3 py-2 text-sm text-slate-900 outline-none hover:border-slate-500 focus:border-blue-600 focus:ring-2 focus:ring-blue-200"
           value={valor}
           required
           disabled={isLoading}

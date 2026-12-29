@@ -668,10 +668,10 @@ export const cotizacionesApi = {
     await api.delete(`/comercial/cotizaciones/${id}/`);
   },
 
-  reabrir: async (id: number, motivo?: string): Promise<{ exito: boolean; mensaje: string }> => {
+  reabrir: async (id: number, motivo?: string, conCambios?: boolean): Promise<{ exito: boolean; mensaje: string }> => {
     return api.post<{ exito: boolean; mensaje: string }>(
       `/comercial/cotizaciones/${id}/reabrir/`,
-      { motivo: motivo ?? "" },
+      { motivo: motivo ?? "", con_cambios: conCambios },
     );
   },
 
