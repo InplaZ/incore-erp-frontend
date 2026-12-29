@@ -1,6 +1,7 @@
 //ARCHIVO DONDE SE MUESTRA LAS PESTAÑAS DE OPCIONES : PRODUCTOS, CONDICIONES, SEGUIMIENTO, VERSIONES.
 import type { ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
+import { numero as formatoNumero } from "../../utils/peso";
 
 export default function OfertaComercialDetalle({
   cliente,
@@ -9,6 +10,7 @@ export default function OfertaComercialDetalle({
   version,
   estado,
   cantidad,
+  kilosTotales,
   total,
   precioPromedioPorKg,
   moneda = "Bs",
@@ -40,6 +42,8 @@ export default function OfertaComercialDetalle({
   version: string | null;
   estado: string;
   cantidad: number;
+  /** Suma de los kilos; sin dato mientras falte el peso de algún producto. */
+  kilosTotales?: number;
   total: string;
   precioPromedioPorKg?: string | null;
   moneda?: string;
@@ -78,7 +82,7 @@ export default function OfertaComercialDetalle({
     <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(280px,330px)]">
       <section className="min-w-0 space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         {pestañaActiva === "condiciones" ? condiciones : pestañaActiva === "seguimiento" ? seguimiento : pestañaActiva === "versiones" ? versiones : <>
-          <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-lg font-bold text-slate-900">Carrito de productos</h2><p className="mt-2 text-xs text-slate-500">Homologados y comerciales con bases independientes</p></div><button type="button" onClick={onAddProduct} disabled={!allowAddProduct} className="rounded-lg bg-blue-700 px-4 py-2.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">＋ Agregar producto</button></div>
+          <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-lg font-bold text-slate-900">Carrito de productos</h2><p className="mt-2 text-xs text-slate-500">{cantidad ? `${cantidad} ${cantidad === 1 ? "producto" : "productos"}${kilosTotales ? ` · ${formatoNumero(kilosTotales)} kg en total` : ""}` : "Agrega los productos que pide el cliente"}</p></div><button type="button" onClick={onAddProduct} disabled={!allowAddProduct} className="rounded-lg bg-blue-700 px-4 py-2.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">＋ Agregar producto</button></div>
           {children}
         </>}
       </section>

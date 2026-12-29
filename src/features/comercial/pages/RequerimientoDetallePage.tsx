@@ -24,7 +24,7 @@ import { usePrecioCotizador } from "../utils/precioCotizador";
 import { PesoProductoCatalogo, PesoProductoNuevo, type PesosProductoResponse } from "../components/ofertas/PesoProducto";
 import { resolverMaterialCotizador } from "@/features/productos/productos.model";
 import CamposPedido, { precioDelPedido, type DatosPedido } from "../components/ofertas/CamposPedido";
-import FilaProducto, { ACCION, ETIQUETA, ListaProductos, QUITAR } from "../components/ofertas/FilaProducto";
+import FilaProducto, { ACCION, ETIQUETA, ListaProductos, PesosLinea, PrecioUnidad, QUITAR } from "../components/ofertas/FilaProducto";
 import VentanaActividad from "../components/actividades/VentanaActividad";
 import CatalogoOfertaModal from "../components/ofertas/CatalogoOfertaModal";
 import NuevaVersionModal from "../components/negociacion/NuevaVersionModal";
@@ -45,7 +45,7 @@ import Toast from "@/components/ui/Toast";
 import { useRevisionTecnicaCotizacion } from "@/features/produccion/revision-tecnica.hooks";
 import { respuestaError } from "../utils/respuestaError";
 import { textoDocumento } from "../utils/datosContacto";
-import { cantidadConUnidad, dinero, esPorKg, nombreUnidades, numero, opcionesPedido, unidadDelPedido, unidadesASalir, ventaPorSegunUnidad } from "../utils/peso";
+import { cantidadConUnidad, dinero, esPorKg, nombreUnidades, numero, opcionesPedido, sumaKilos, unidadDelPedido, unidadesASalir, ventaPorSegunUnidad } from "../utils/peso";
 import { lineaProductoSolicitado, type LineaProductoSolicitado } from "../utils/productoSolicitado";
 
 function obtenerNumeroOfertaVisible(numero: string) {
@@ -926,10 +926,6 @@ export default function RequerimientoDetallePage() {
                 const editing = lineaEditandoId === detalle.id && formLinea;
                 const esBobinaLinea = esBobina(linea);
                 const salen = unidadesASalir(detalle.peso_kg, detalle.peso_unitario_kg);
-
-                const equivale = esPorKg(detalle.unidad_comercial)
-                    ? salen !== null && `≈ ${numero(salen, 0)} ${nombreUnidades(esBobinaLinea ? "bobina" : "bolsa")}`
-                    : Number(detalle.peso_kg) > 0 && `= ${numero(detalle.peso_kg)} kg`;
                 const pendiente = !esBorrador ? "" : !(Number(detalle.peso_kg) > 0) ? "Falta el peso" : !(Number(detalle.precio_lista) > 0) ? "Falta el precio" : "";
                 const importe = Number(detalle.peso_kg || 0) * Number(detalle.precio_lista || 0) * (1 - Number(detalle.descuento_porcentaje || 0) / 100);
 
@@ -956,10 +952,11 @@ export default function RequerimientoDetallePage() {
                     </div>}
                         </>}
                     >
-                        <div><span className={ETIQUETA}>Cantidad</span><p className="text-sm font-semibold text-slate-900">{cantidadConUnidad(detalle.cantidad, detalle.unidad_comercial)}</p>{equivale && <p className="text-xs text-slate-500">{equivale}</p>}</div>
+                        <div><span className={ETIQUETA}>Cantidad</span><p className="text-sm font-semibold text-slate-900">{cantidadConUnidad(detalle.cantidad, detalle.unidad_comercial)}</p></div>
                         <div><span className={ETIQUETA}>Precio por kg</span><p className="text-sm text-slate-900">{monedaVisible} {dinero(Number(detalle.precio_lista))}</p></div>
                         <div><span className={ETIQUETA}>Descuento</span><p className="text-sm text-slate-900">{numero(detalle.descuento_porcentaje, 2)}%</p></div>
-                        <div className="@xl:text-right"><span className={ETIQUETA}>Importe</span><p className="text-sm font-bold text-slate-900">{monedaVisible} {dinero(importe)}</p></div>
+                        <div className="@xl:row-span-2 @xl:text-right"><span className={ETIQUETA}>Importe</span><p className="text-sm font-bold text-slate-900">{monedaVisible} {dinero(importe)}</p><PrecioUnidad tipo={esBobinaLinea ? "bobina" : "bolsa"} moneda={monedaVisible} linea={detalle} /></div>
+                        <PesosLinea tipo={esBobinaLinea ? "bobina" : "bolsa"} unidad={detalle.unidad_comercial} kilos={Number(detalle.peso_kg) || 0} pesoUnitario={detalle.peso_unitario_kg} />
                     </FilaProducto>
                     {editing && <VentanaActividad
                         ancha titulo="Actualizar producto" descripcion={nombreProducto} guardar="Guardar cambios"
@@ -1021,6 +1018,7 @@ export default function RequerimientoDetallePage() {
                 version={String(versionSeleccionada.version).padStart(2, "0")}
                 estado={estadoEtiqueta[versionSeleccionada.estado] || versionSeleccionada.estado}
                 cantidad={lineasVersionSeleccionada.length}
+                kilosTotales={sumaKilos(lineasVersionSeleccionada.map((linea) => Number(linea.cotizacionDetalle.peso_kg) || 0))}
                 total={totalProductos}
                 precioPromedioPorKg={versionSeleccionada.precio_promedio_por_kg}
                 moneda={versionSeleccionada.moneda === "BOB" ? "Bs" : versionSeleccionada.moneda}
@@ -1241,7 +1239,7 @@ export default function RequerimientoDetallePage() {
                                                 <form onSubmit={(event) => { event.preventDefault(); void guardarEdicionLinea(linea); }} className="mb-4 space-y-4 rounded-lg border border-primary/30 bg-background p-4">
                                                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                                                         <label className="text-xs text-muted-foreground">Cantidad<input required type="number" min="0.01" step="0.01" value={formLinea.cantidad} onChange={(event) => setFormLinea({ ...formLinea, cantidad: event.target.value })} className="mt-1 w-full rounded border border-border bg-background px-2 py-2 text-sm text-foreground" /></label>
-                                                        <label className="text-xs text-muted-foreground">Precio por kg<input required type="number" min="0" step="0.01" value={formLinea.precio_lista} onChange={(event) => setFormLinea({ ...formLinea, precio_lista: event.target.value })} className="mt-1 w-full rounded border border-border bg-background px-2 py-2 text-sm text-foreground" /></label>
+                                                        <label className="text-xs text-muted-foreground">Precio por kg<input required type="number" min="0" step="any" value={formLinea.precio_lista} onChange={(event) => setFormLinea({ ...formLinea, precio_lista: event.target.value })} className="mt-1 w-full rounded border border-border bg-background px-2 py-2 text-sm text-foreground" /></label>
                                                         <label className="text-xs text-muted-foreground">Descuento %<input required type="number" min="0" max="100" step="0.01" value={formLinea.descuento_porcentaje} onChange={(event) => setFormLinea({ ...formLinea, descuento_porcentaje: event.target.value })} className="mt-1 w-full rounded border border-border bg-background px-2 py-2 text-sm text-foreground" /></label>
                                                         <label className="text-xs text-muted-foreground">El cliente pide en<select required value={formLinea.unidad_comercial} onChange={(event) => setFormLinea({ ...formLinea, unidad_comercial: event.target.value })} className="mt-1 w-full rounded border border-border bg-background px-2 py-2 text-sm text-foreground">{opcionesPedido(esBobina(linea) ? "bobina" : "bolsa", linea.cotizacionDetalle.unidad_comercial).map(([valor, etiqueta]) => <option key={valor} value={valor}>{etiqueta}</option>)}</select></label>
                                                         <label className="text-xs text-muted-foreground">Peso total calculado (kg)<input type="number" step="0.001" value={formLinea.peso_kg} readOnly aria-readonly="true" placeholder={calculandoPeso ? "Calculando…" : "Sin datos para calcular"} className="mt-1 w-full rounded border border-border bg-muted px-2 py-2 text-sm text-foreground" /><span className="mt-1 block text-[11px]">{calculandoPeso ? "Actualizando cálculo…" : "Cálculo automático según material, medidas y cantidad."}</span></label>

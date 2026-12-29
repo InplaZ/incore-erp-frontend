@@ -52,7 +52,7 @@ export default function CamposPedido({ tipo, valor, calculado, cotizador, pesoKg
       <summary className="cursor-pointer select-none px-3 py-2 text-xs font-semibold text-slate-700">Costos y factura<span className="ml-2 font-normal text-slate-500">{valor.cotizador_factura ? "Con factura" : "Sin factura"}</span></summary>
       <div className="space-y-3 border-t border-slate-200 p-3">
         {!valor.cotizador_margen_id && <p className="text-xs text-slate-600">Elige un margen para que estos valores entren al precio.</p>}
-        <CostosCotizador valor={valor} manoObra={cotizador.manoObra} costosIndirectos={cotizador.costosIndirectos} onCambio={onCambio} />
+        <CostosCotizador valor={valor} manoObra={cotizador.manoObra} costosIndirectos={cotizador.costosIndirectos} desglose={calculado.desglose} descuento={valor.descuento_porcentaje} onCambio={onCambio} />
       </div>
     </details>
   </div>;

@@ -25,7 +25,18 @@ describe("LineaCarrito", () => {
   it("no pide margen si ya hay un precio guardado", () => {
     mostrar({ cantidad: "5", precio_lista: "40", peso_kg: "2" });
     expect(screen.queryByText(/^Falta/)).toBeNull();
-    expect(screen.getByText("= 2 kg")).toBeTruthy();
+    expect(screen.getByText("2 kg")).toBeTruthy();
+  });
+  it("por unidades muestra el peso de cada bolsa, el total y el precio por bolsa con descuento", () => {
+    mostrar({ cantidad: "6000", precio_lista: "40", descuento_porcentaje: "10", peso_kg: "150", peso_unitario_kg: "0.025" });
+    expect(screen.getByText("Peso por bolsa:").textContent).toBe("Peso por bolsa: 0,025 kg");
+    expect(screen.getByText("Peso total:").textContent).toBe("Peso total: 150 kg");
+    expect(screen.getByText(/por bolsa con descuento/).textContent).toBe("≈ Bs 0,9 por bolsa con descuento");
+  });
+  it("por kilos muestra las bolsas que salen, no el total otra vez", () => {
+    mostrar({ cantidad: "100", unidad_comercial: "kg", peso_unitario_kg: "0.025" });
+    expect(screen.getByText("Salen:").textContent).toMatch(/^Salen: ≈ 4\.?000 bolsas$/);
+    expect(screen.queryByText("Peso total:")).toBeNull();
   });
   it("al pedir por kilos cambia también la venta", () => {
     const onCambio = mostrar();
