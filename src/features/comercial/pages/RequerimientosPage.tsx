@@ -53,7 +53,7 @@ import CostosCotizador from "../components/ofertas/CostosCotizador";
 import { PesoProductoCatalogo, PesoProductoNuevo, type PesosProductoResponse } from "../components/ofertas/PesoProducto";
 import { respuestaError } from "../utils/respuestaError";
 import { lineaProductoSolicitado } from "@/features/comercial/utils/productoSolicitado";
-import { dinero, kilosDeLinea, numero, sumaKilos, unidadDelPedido, ventaPorSegunUnidad } from "@/features/comercial/utils/peso";
+import { dinero, kilosDeLinea, sumaKilos, unidadDelPedido, ventaPorSegunUnidad } from "@/features/comercial/utils/peso";
 import NuevaVersionModal from "../components/negociacion/NuevaVersionModal";
 import RequerimientoStepBusquedaProducto from "../components/requerimientos/RequerimientoStepBusquedaProducto";
 import RequerimientoStepDetalles from "../components/requerimientos/RequerimientoStepDetalles";
