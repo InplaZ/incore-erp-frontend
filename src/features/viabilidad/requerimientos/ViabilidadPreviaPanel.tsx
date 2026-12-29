@@ -1,16 +1,18 @@
 
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
   Clock3,
   LoaderCircle,
+  Settings2,
+  Wrench,
+  X,
 } from "lucide-react";
 
-import type {
-  CriterioViabilidad,
-  EvaluarViabilidadResponse,
-  ResultadoMaquinaViabilidad,
-} from "@/features/viabilidad/viabilidad.types";
+import type { EvaluarViabilidadResponse } from "@/features/viabilidad/viabilidad.types";
+
+import { resumirProceso, type EstadoMaquina } from "./viabilidadPrevia.model";
 
 interface ViabilidadPreviaPanelProps {
   resultado: EvaluarViabilidadResponse | null;
@@ -24,58 +26,15 @@ const nombresProceso: Record<string, string> = {
   confeccion: "Confección",
 };
 
+const iconosMaquina: Record<EstadoMaquina, React.ReactNode> = {
+  apta: <Check className="h-3.5 w-3.5 text-emerald-600" aria-label="Puede" />,
+  candidata: <Clock3 className="h-3.5 w-3.5 text-amber-600" aria-label="En evaluación" />,
+  descartada: <X className="h-3.5 w-3.5 text-red-600" aria-label="Descartada" />,
+  detenida: <Wrench className="h-3.5 w-3.5 text-slate-500" aria-label="No operativa" />,
+};
+
 function nombreProceso(proceso: string) {
   return nombresProceso[proceso.toLowerCase()] ?? proceso;
-}
-
-function criterioPendiente(criterio: CriterioViabilidad) {
-  return criterio.estado === "pendiente" || criterio.cumple === null;
-}
-
-function obtenerMaquinas(
-  detalle: EvaluarViabilidadResponse["resultados_por_proceso"][string] | undefined,
-): ResultadoMaquinaViabilidad[] {
-  if (!detalle) return [];
-
-  const maquinas = [
-    ...(detalle.resultados_evaluacion ?? detalle.resultados ?? []),
-    ...(detalle.pendientes ?? []),
-    ...(detalle.no_viables ?? []),
-  ];
-
-  // Agrupar por máquina física, no por capacidad de material.
-  const agrupadas = new Map<string, ResultadoMaquinaViabilidad[]>();
-
-  for (const maquina of maquinas) {
-    const clave = String(maquina.maquinaria_id ?? maquina.equipo_id ?? maquina.equipo);
-
-    if (!agrupadas.has(clave)) {
-      agrupadas.set(clave, []);
-    }
-
-    agrupadas.get(clave)!.push(maquina);
-  }
-
-  // Una máquina es apta si alguna de sus capacidades cumple
-  // todos los criterios y está operativa.
-  return Array.from(agrupadas.values()).map((capacidades) => {
-    const viable = capacidades.find(
-      (m) =>
-        m.resultado === "viable" &&
-        m.cumple === true &&
-        m.disponibilidad === "operativo",
-    );
-
-    if (viable) return viable;
-
-    // Preferir la capacidad con el material correspondiente si
-    // alguna está pendiente, antes de mostrar una incompatible.
-    const pendiente = capacidades.find(
-      (m) => m.resultado === "pendiente" || m.cumple === null,
-    );
-
-    return pendiente ?? capacidades[0];
-  });
 }
 
 export default function ViabilidadPreviaPanel({
@@ -95,6 +54,8 @@ export default function ViabilidadPreviaPanel({
         <div className="mt-0.5">
           {cargando ? (
             <LoaderCircle className="h-5 w-5 animate-spin text-primary" />
+          ) : !resultado && !error ? (
+            <Settings2 className="h-5 w-5 text-muted-foreground" />
           ) : estado === "viable" ? (
             <CheckCircle2 className="h-5 w-5 text-emerald-600" />
           ) : estado === "no_viable" ? (
@@ -107,7 +68,7 @@ export default function ViabilidadPreviaPanel({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h4 className="font-semibold text-foreground">
-              Previsualización de viabilidad
+              Viabilidad
             </h4>
 
             {!cargando && resultado && (
@@ -137,10 +98,10 @@ export default function ViabilidadPreviaPanel({
                 : !resultado
                   ? "Completa los datos para consultar las capacidades de fabricación."
                   : estado === "viable"
-                    ? "Existe al menos una alternativa viable para cada proceso requerido."
+                    ? "Hay máquinas para cada área."
                     : estado === "no_viable"
-                      ? "Hay incompatibilidades técnicas confirmadas en la ruta."
-                      : "Faltan datos técnicos para completar la evaluación."}
+                      ? "Ninguna máquina puede hacerlo en al menos un área."
+                      : "Máquinas que pueden con lo ingresado hasta ahora."}
           </p>
 
           {error && (
@@ -157,15 +118,6 @@ export default function ViabilidadPreviaPanel({
             <div className="mt-3 space-y-2">
               {resultado.ruta.map((proceso) => {
                 const detalle = resultado.resultados_por_proceso?.[proceso];
-                const maquinas = obtenerMaquinas(detalle);
-
-                const maquinasViables = maquinas.filter(
-                  (m) =>
-                    m.resultado === "viable" &&
-                    m.cumple === true &&
-                    m.disponibilidad === "operativo",
-                );
-
                 const procesoEstado =
                   detalle?.estado ??
                   (resultado.procesos_no_viables.includes(proceso)
@@ -176,32 +128,14 @@ export default function ViabilidadPreviaPanel({
                         ? "viable"
                         : "pendiente");
 
+                const resumen = resumirProceso(detalle);
+
                 const color =
-                  maquinasViables.length > 0
+                  resumen.aptas > 0
                     ? "text-emerald-700 bg-emerald-50"
                     : procesoEstado === "no_viable"
                       ? "text-red-700 bg-red-50"
                       : "text-amber-800 bg-amber-50";
-
-                const codigos = maquinasViables.map((m) => m.equipo);
-
-                const incompatibilidades = maquinas.flatMap((maquina) => {
-                  const criterios =
-                    maquina.criterios ?? maquina.criterios_evaluados ?? [];
-
-                  return criterios
-                    .filter((criterio) => criterio.cumple === false)
-                    .map((criterio) => ({ maquina, criterio }));
-                });
-
-                const pendientes = maquinas.flatMap((maquina) => {
-                  const criterios =
-                    maquina.criterios ?? maquina.criterios_evaluados ?? [];
-
-                  return criterios
-                    .filter(criterioPendiente)
-                    .map((criterio) => ({ maquina, criterio }));
-                });
 
                 return (
                   <div
@@ -216,7 +150,7 @@ export default function ViabilidadPreviaPanel({
                       <span
                         className={`rounded-full px-2.5 py-1 text-xs font-medium ${color}`}
                       >
-                        {maquinasViables.length > 0
+                        {resumen.aptas > 0
                           ? "Compatible"
                           : procesoEstado === "no_viable"
                             ? "No viable"
@@ -224,77 +158,26 @@ export default function ViabilidadPreviaPanel({
                       </span>
                     </div>
 
-                    <p className="mt-1 text-sm text-foreground">
-                      {maquinasViables.length}{" "}
-                      {maquinasViables.length === 1
-                        ? "máquina compatible"
-                        : "máquinas compatibles"}
-                    </p>
+                    <p className="mt-1 text-sm text-foreground">{resumen.titulo}</p>
 
-                    {codigos.length > 0 && (
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        Aptas: {codigos.join(", ")}
+                    {resumen.falta.length > 0 && (
+                      <p className="mt-1 text-xs text-amber-800">
+                        Falta: {resumen.falta.join(", ")}.
                       </p>
                     )}
 
-                    {maquinasViables.length === 0 &&
-                      procesoEstado === "pendiente" && (
-                        <p className="mt-2 text-sm text-amber-800">
-                          Completa los datos pendientes para determinar las
-                          máquinas compatibles.
-                        </p>
-                      )}
-
-                    {maquinasViables.length === 0 &&
-                      procesoEstado === "no_viable" && (
-                        <p className="mt-2 text-sm text-red-700">
-                          No se ha confirmado una alternativa compatible para
-                          este proceso.
-                        </p>
-                      )}
-
-                    {incompatibilidades.length > 0 && (
-                      <details className="mt-3">
-                        <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
-                          Ver incompatibilidades técnicas
-                        </summary>
-
-                        <ul className="mt-2 space-y-2 text-sm text-red-700">
-                          {incompatibilidades.map(
-                            ({ maquina, criterio }, index) => (
-                              <li key={`fail-${index}`}>
-                                <span className="font-medium">
-                                  {maquina.equipo} ·{" "}
-                                  {criterio.criterio.replaceAll("_", " ")}:
-                                </span>{" "}
-                                {criterio.mensaje ??
-                                  "No cumple la capacidad registrada."}
-                              </li>
-                            ),
-                          )}
-                        </ul>
-                      </details>
-                    )}
-
-                    {pendientes.length > 0 && (
-                      <details className="mt-2">
-                        <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
-                          Ver criterios pendientes
-                        </summary>
-
-                        <ul className="mt-2 space-y-2 text-sm text-amber-800">
-                          {pendientes.map(({ maquina, criterio }, index) => (
-                            <li key={`pending-${index}`}>
-                              <span className="font-medium">
-                                {maquina.equipo} ·{" "}
-                                {criterio.criterio.replaceAll("_", " ")}:
-                              </span>{" "}
-                              {criterio.mensaje ??
-                                "Falta información para evaluar este criterio."}
-                            </li>
-                          ))}
-                        </ul>
-                      </details>
+                    {resumen.maquinas.length > 0 && (
+                      <ul className="mt-2 space-y-1 text-xs">
+                        {resumen.maquinas.map((maquina) => (
+                          <li key={maquina.nombre} className="flex gap-1.5">
+                            <span className="mt-0.5 shrink-0">{iconosMaquina[maquina.estado]}</span>
+                            <span className="min-w-0 text-muted-foreground">
+                              <span className="font-medium text-foreground">{maquina.nombre}</span>
+                              {maquina.nota && `: ${maquina.nota}`}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
                     )}
                   </div>
                 );

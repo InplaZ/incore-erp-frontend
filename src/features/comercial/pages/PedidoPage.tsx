@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { BadgeCheck, ChevronLeft, ChevronRight, CircleDollarSign, Eye, LoaderCircle, PackageCheck, RotateCcw, Search, Wallet, type LucideIcon } from "lucide-react";
 
 import { Card } from "@/components/ui";
+import Toast from "@/components/ui/Toast";
 import type { ApiQueryParams } from "@/api/api.types";
 import { useConfirmarPedido, usePedidoConDetalles, usePedidos, useResumenPedidos } from "../comercial.hooks";
 import type { EstadoPedido, OrdenesPedido, Pedido, PedidoConDetalles, PedidoResumen, SnapshotValor } from "../comercial.types";
@@ -15,6 +16,11 @@ import RegistrarReclamoBoton from "@/features/reclamos/components/RegistrarRecla
 import { useAuthStore } from "@/app/store/auth.store";
 
 const PAGE_SIZE = 10;
+const TITULO_CONFIRMACION = {
+  success: "Pedido confirmado",
+  warning: "Pedido confirmado, pero sin aviso a Producción",
+  error: "No se pudo confirmar el pedido",
+};
 const EMPTY_FILTERS = { search: "", estado: "activos", desde: "", hasta: "" };
 type PedidoFilters = typeof EMPTY_FILTERS;
 type EstadoFiltro = "" | "activos" | "confirmados" | EstadoPedido;
@@ -146,7 +152,7 @@ export default function PedidoPage() {
     </section>
 
     {isSummaryError && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">No se pudo cargar el resumen financiero.</p>}
-    {confirmationFeedback && <div role={confirmationFeedback.kind === "error" ? "alert" : "status"} className={`fixed right-5 top-5 z-[70] flex max-w-md items-start gap-3 rounded-xl border p-4 text-sm shadow-xl ${confirmationFeedback.kind === "error" ? "border-destructive/30 bg-background text-destructive" : confirmationFeedback.kind === "warning" ? "border-amber-300 bg-amber-50 text-amber-950" : "border-emerald-200 bg-background text-emerald-800"}`}><BadgeCheck className="mt-0.5 h-5 w-5 shrink-0" /><span>{confirmationFeedback.message}</span><button type="button" aria-label="Cerrar notificación" onClick={() => setConfirmationFeedback(null)} className="ml-2 text-muted-foreground hover:text-foreground">×</button></div>}
+    {confirmationFeedback && <Toast open type={confirmationFeedback.kind} title={TITULO_CONFIRMACION[confirmationFeedback.kind]} description={confirmationFeedback.message} onClose={() => setConfirmationFeedback(null)} />}
 
     <Card className="overflow-hidden">
       <div role="search" aria-label="Filtrar pedidos" className="grid gap-3 border-b border-border p-4 sm:grid-cols-2 xl:grid-cols-[minmax(220px,1.5fr)_minmax(190px,1fr)_minmax(145px,1fr)_minmax(145px,1fr)_auto] xl:items-end">
