@@ -1210,6 +1210,8 @@ export type TipoEvidenciaAceptacion = "deposito" | "contrato" | "licitacion" | "
 export interface OfertaSeguimientoEvent {
   id: string;
   categoria: "version" | "actividad" | "comunicacion" | "envio" | "seguimiento" | "aceptacion" | "rechazo";
+  /** Solo en comunicaciones: qué pasó con la oferta. */
+  evento?: string;
   titulo: string;
   fecha: string;
   usuario: string;

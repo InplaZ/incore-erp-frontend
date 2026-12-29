@@ -24,7 +24,7 @@ export default function OfertaComercialDetalle({
   pestañaActiva,
   onPestaña,
   evidenciaRegistrada,
-  aviso,
+  aviso, accionPrincipal,
   onBack,
   onAddProduct,
   onSend,
@@ -58,6 +58,8 @@ export default function OfertaComercialDetalle({
   onPestaña?: (pestaña: "productos" | "condiciones" | "seguimiento" | "versiones") => void;
   evidenciaRegistrada?: { medio: string; detalle: string; archivo?: string | null } | null;
   aviso?: string;
+  /** Lo primero que se puede hacer con la oferta: va junto al estado. */
+  accionPrincipal?: ReactNode;
   onBack: () => void;
   onAddProduct: () => void;
   onSend: () => void;
@@ -88,7 +90,7 @@ export default function OfertaComercialDetalle({
       </section>
       <aside className="min-w-0 xl:sticky xl:top-20 space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         <div><h2 className="font-bold text-slate-900">Acciones y estado</h2><p className="mt-3 border-b border-slate-200 pb-4 text-xs text-slate-500">{cliente} · {cantidad} {cantidad === 1 ? "producto" : "productos"}{version ? ` · V${version}` : ""}</p></div>
-        <div className="min-w-0 border-b border-slate-200 pb-4"><p className="text-xs text-slate-500">Valor actual</p><p className="mt-1 break-words text-2xl font-bold text-slate-900 sm:text-3xl">{moneda} {total}</p><span className="mt-3 inline-flex max-w-full rounded-full bg-amber-100 px-3 py-1.5 text-[10px] font-semibold text-amber-800">{estado}</span></div>
+        <div className="min-w-0 border-b border-slate-200 pb-4"><p className="text-xs text-slate-500">Valor actual</p><p className="mt-1 break-words text-2xl font-bold text-slate-900 sm:text-3xl">{moneda} {total}</p><span className="mt-3 inline-flex max-w-full rounded-full bg-amber-100 px-3 py-1.5 text-[10px] font-semibold text-amber-800">{estado}</span>{accionPrincipal && <div className="mt-4">{accionPrincipal}</div>}</div>
         {precioPromedioPorKg != null && (
           <div className="border-b border-slate-200 pb-4">
             <p className="text-xs text-slate-500">

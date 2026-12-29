@@ -1,3 +1,4 @@
+import type { DistanciasArte } from "./UbicacionArte";
 import type { 
     EspecificacionBolsaCatalogo, 
     EspecificacionBobinaCatalogo } from "../comercial/comercial.types";
@@ -49,6 +50,8 @@ export interface ProductoComercialCreate {
     numero_rodillo_cara_b?: string;
     tipo_impresion_cara_a?: "corrida" | "dimensionada" | "";
     tipo_impresion_cara_b?: "corrida" | "dimensionada" | "";
+    distancias_arte_cara_a?: DistanciasArte | null;
+    distancias_arte_cara_b?: DistanciasArte | null;
     denominacion_arte_cara_a?: string;
     denominacion_arte_cara_b?: string;
     /** Comentarios del diseño; solo en lo que se pide desde una oferta. */
@@ -120,6 +123,8 @@ export interface ProductoComercialDetalle extends Producto {
     numero_rodillo_cara_b: string;
     tipo_impresion_cara_a: "corrida" | "dimensionada" | "";
     tipo_impresion_cara_b: "corrida" | "dimensionada" | "";
+    distancias_arte_cara_a?: DistanciasArte | null;
+    distancias_arte_cara_b?: DistanciasArte | null;
     denominacion_arte_cara_a: string;
     denominacion_arte_cara_b: string;
     metros: string | number | null;

@@ -31,19 +31,19 @@ export default function OrdenTrabajoStepPanel({
   const AreaIcon = getAreaIcon(title);
 
   return (
-    <section className="overflow-hidden rounded-xl border border-border bg-card">
-      <div className="flex items-center gap-3 border-b border-border bg-blue-100/70 px-4 py-2.5 dark:bg-sidebar/40 sm:px-5">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sidebar text-sidebar-foreground">
+    <section className="overflow-hidden rounded-xl border border-slate-300 bg-card shadow-sm dark:border-border">
+      <div className="flex items-center gap-2.5 border-b border-blue-200 bg-blue-100 px-3 py-1.5 dark:border-border dark:bg-sidebar/40">
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-sidebar text-sidebar-foreground">
           <AreaIcon className="h-4 w-4" strokeWidth={1.9} />
         </span>
-        <div className="min-w-0">
-          <h3 className="font-semibold text-sidebar dark:text-foreground">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
+          <h3 className="text-sm font-bold text-blue-800 dark:text-foreground">
             {title} <span className="ml-1 text-xs font-medium text-muted-foreground">Paso {stepNumber}</span>
           </h3>
           <p className="text-xs text-muted-foreground">{description}</p>
         </div>
       </div>
-      <div className="space-y-4 p-4 sm:p-5">{children}</div>
+      <div className="space-y-3 p-3 sm:p-4">{children}</div>
     </section>
   );
 }

@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
 import { TROQUELES } from "@/features/productos/productos.model";
+import RodilloSelect, { useRodillosSugeridos, type ConsultaRodillos } from "@/features/productos/RodilloSelect";
+import UbicacionArte, { type DistanciasArte } from "@/features/productos/UbicacionArte";
+import Seccion from "@/components/ui/Seccion";
 import FiguraFinalSelector from "../components/FiguraFinalSelector";
 import { useEffect, useState } from "react";
 import {
   ordenesTrabajoApi,
   type CatalogoDisolvente,
-  type CatalogoRodilloFlexografia,
   type CatalogoDiseno,
   type CatalogoPintura,
   type ParametrosExtrusionOT,
@@ -16,7 +18,7 @@ import {
 
 type Change<T> = (
   field: keyof T,
-  value: string | number | boolean | string[] | ColorParametroFlexografiaOT[] | null
+  value: string | number | boolean | string[] | ColorParametroFlexografiaOT[] | DistanciasArte | null
 ) => void;
 
 function Field({
@@ -42,7 +44,7 @@ function Field({
     <label className="block min-w-0 space-y-1.5 text-sm">
       <span className="font-medium">{label}</span>
       {children ?? (
-        <span className="flex h-10 items-center rounded-md border border-border bg-background focus-within:border-primary">
+        <span className="flex h-9 items-center rounded-md border border-slate-400 dark:border-border bg-background focus-within:border-primary">
           <input
             type={type}
             step={type === "number" ? step ?? "any" : undefined}
@@ -81,7 +83,7 @@ function SelectField({
         value={value ?? ""}
         disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
-        className="h-10 w-full rounded-md border border-border bg-background px-3 disabled:cursor-not-allowed disabled:opacity-70"
+        className="h-9 w-full rounded-md border border-slate-400 dark:border-border bg-background px-3 disabled:cursor-not-allowed disabled:opacity-70"
       >
         <option value="">{placeholder}</option>
         {options.map((option) => (
@@ -115,7 +117,7 @@ function ObservacionesArea({ value, onChange }: { value?: string; onChange: (v: 
         rows={2}
         maxLength={200}
         placeholder="Sale en la hoja de la OT"
-        className="w-full rounded-md border border-border bg-background p-3 outline-none focus:border-primary"
+        className="w-full rounded-md border border-slate-400 dark:border-border bg-background p-3 outline-none focus:border-primary"
       />
     </label>
   );
@@ -430,24 +432,37 @@ function CampoAnilox({ numero, lpi, bcm, readOnly, className, onChange }: {
   );
 }
 
+const SIN_MEDIDAS: ConsultaRodillos = {};
+
 export function FlexografiaOTFields({
   value,
   onChange,
   carasImpresion,
   tipoImpresionProducto = "",
+  tipoImpresionCaraB = "",
+  medidas = SIN_MEDIDAS,
+  rodilloOferta,
   readOnly = false,
 }: {
   value: ParametrosFlexografiaOT;
   onChange: Change<ParametrosFlexografiaOT>;
   carasImpresion: "una_cara" | "dos_caras" | "";
   tipoImpresionProducto?: string;
+  tipoImpresionCaraB?: string;
+  /** Datos del producto para sugerir el rodillo. */
+  medidas?: ConsultaRodillos;
+  /** El que eligió la ejecutiva: se mantiene si el jefe no elige otro. */
+  rodilloOferta?: { a: string; b: string };
   readOnly?: boolean;
 }) {
   const [solventes, setSolventes] = useState<CatalogoDisolvente[]>([]);
-  const [rodillos, setRodillos] = useState<CatalogoRodilloFlexografia[]>([]);
+  const { rodillos, error: errorRodillos } = useRodillosSugeridos({ ...medidas, tratamiento: value.tratamiento });
+  const elegidoEnOferta = (codigo = "") => rodillos.find((rodillo) => rodillo.codigo === codigo);
+  const rodilloCaraA = value.rodillo_cara_a ?? elegidoEnOferta(rodilloOferta?.a)?.id;
+  const [catalogosSinCargar, setSinCargar] = useState<string[]>([]);
+  const sinCargar = errorRodillos ? [...catalogosSinCargar, "Rodillo"] : catalogosSinCargar;
   const [disenos, setDisenos] = useState<CatalogoDiseno[]>([]);
   const [pinturas, setPinturas] = useState<CatalogoPintura[]>([]);
-  const [sinCargar, setSinCargar] = useState<string[]>([]);
 
   useEffect(() => {
     let active = true;
@@ -455,7 +470,6 @@ export function FlexografiaOTFields({
     // Cada lista por su cuenta: si falla una, las demás se pueden usar.
     const listas = [
       ["Solvente", ordenesTrabajoApi.obtenerDisolventes("solvente").then((datos) => active && setSolventes(datos))],
-      ["Rodillo", ordenesTrabajoApi.obtenerRodillosFlexografia().then((datos) => active && setRodillos(datos))],
       ["Diseño", ordenesTrabajoApi.obtenerDisenos().then((datos) => active && setDisenos(datos))],
       ["Tipo de tinta", ordenesTrabajoApi.obtenerPinturas().then((datos) => active && setPinturas(datos))],
     ] as const;
@@ -588,10 +602,9 @@ export function FlexografiaOTFields({
           No se pudieron cargar estas listas: {sinCargar.join(", ")}. Si al recargar sigue igual, pide al administrador permiso para ver esos catálogos.
         </p>
       )}
-      <section className="space-y-4 rounded-lg border border-border p-4">
+      <Seccion suave titulo="Diseño, rodillo y tinta">
         <div className="grid gap-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)]">
           <div className="space-y-3">
-            <h4 className="text-sm font-semibold">Diseño y colores de impresión</h4>
             <SelectField
               label="Diseño cara A"
               value={value.arte_a}
@@ -608,18 +621,18 @@ export function FlexografiaOTFields({
             )}
           </div>
           <div className="space-y-3">
-            <SelectField
-              label="Rodillo cara A"
-              value={value.rodillo_cara_a}
-              options={rodillos.map((rodillo) => ({ value: rodillo.id, label: `${rodillo.codigo} · ${rodillo.identificacion}` }))}
-              onChange={(v) => onChange("rodillo_cara_a", v ? Number(v) : null)}
+            <RodilloSelect
+              etiqueta="Rodillo cara A" por="id" rodillos={rodillos} valor={rodilloCaraA}
+              ayuda={rodilloOferta?.a ? `En la oferta: ${rodilloOferta.a}` : "Busca por número"}
+              claseEtiqueta="mb-1.5 block text-sm font-medium" claseCampo="h-9 w-full rounded-md border border-slate-400 dark:border-border bg-background px-3 text-sm"
+              quitable={Boolean(value.rodillo_cara_a)} onCambio={(rodillo) => onChange("rodillo_cara_a", rodillo?.id ?? null)}
             />
             {carasImpresion === "dos_caras" && (
-              <SelectField
-                label="Rodillo cara B"
-                value={value.rodillo_cara_b}
-                options={rodillos.map((rodillo) => ({ value: rodillo.id, label: `${rodillo.codigo} · ${rodillo.identificacion}` }))}
-                onChange={(v) => onChange("rodillo_cara_b", v ? Number(v) : null)}
+              <RodilloSelect
+                etiqueta="Rodillo cara B" por="id" rodillos={rodillos} valor={value.rodillo_cara_b ?? elegidoEnOferta(rodilloOferta?.b)?.id}
+                ayuda={rodilloOferta?.b ? `En la oferta: ${rodilloOferta.b}` : "Busca por número"} maquina={rodillos.find((rodillo) => rodillo.id === rodilloCaraA)?.maquina}
+                claseEtiqueta="mb-1.5 block text-sm font-medium" claseCampo="h-9 w-full rounded-md border border-slate-400 dark:border-border bg-background px-3 text-sm"
+                quitable={Boolean(value.rodillo_cara_b)} onCambio={(rodillo) => onChange("rodillo_cara_b", rodillo?.id ?? null)}
               />
             )}
             <SelectField
@@ -635,7 +648,7 @@ export function FlexografiaOTFields({
             {tipoImpresionProducto && <p className="text-xs text-muted-foreground">Tipo comercial: {tipoImpresionProducto === "corrida" ? "Corrida" : tipoImpresionProducto === "dimensionada" ? "Dimensionada" : tipoImpresionProducto}</p>}
           </div>
         </div>
-        <div className="grid gap-4 border-t border-border pt-4 md:grid-cols-3">
+        <div className="mt-3 grid gap-3 border-t border-border pt-3 md:grid-cols-3">
           {choiceGroup("Tratado", "tipo_tratado", [
             { value: "interno", label: "Interno" }, { value: "externo", label: "Externo" }, { value: "ambas", label: "Ambas" },
           ])}
@@ -646,9 +659,19 @@ export function FlexografiaOTFields({
             { value: "superficie", label: "Superficie" }, { value: "laminacion", label: "Laminación" },
           ])}
         </div>
-      </section>
+      </Seccion>
+        {([["a", tipoImpresionProducto], ["b", carasImpresion === "dos_caras" ? tipoImpresionCaraB : ""]] as const).map(([cara, tipo]) => tipo === "dimensionada" && (
+          <Seccion key={cara} suave titulo={`Ubicación del arte · cara ${cara.toUpperCase()}`}>
+            <UbicacionArte
+              etiqueta="¿Dónde va el arte?" claseEtiqueta="mb-1.5 block text-sm font-medium"
+              valor={value[`distancias_arte_cara_${cara}`]} ancho={medidas.ancho_doblado || medidas.ancho_desdoblado}
+              largo={medidas.largo_doblado || medidas.largo_desdoblado}
+              onCambio={(distancias) => onChange(`distancias_arte_cara_${cara}`, distancias)}
+            />
+          </Seccion>
+        ))}
 
-      <section className="overflow-x-auto rounded-lg border border-border">
+      <section className="overflow-x-auto rounded-xl border border-slate-300 shadow-sm dark:border-border">
         {carasImpresion === "dos_caras" && (
           <div className="flex gap-2 border-b border-border p-3">
             {(["cara_a", "cara_b"] as const).map((cara) => (
@@ -676,7 +699,7 @@ export function FlexografiaOTFields({
             {Array.from({ length: 6 }, (_, index) => {
               const numero = index + 1;
               const row = rowForColor(numero);
-              const inputClass = "h-9 w-full min-w-0 rounded-md border border-border bg-background px-2 read-only:bg-muted/50";
+              const inputClass = "h-9 w-full min-w-0 rounded-md border border-slate-400 dark:border-border bg-background px-2 read-only:bg-muted/50";
               const numberInput = (field: "peso_inicial" | "peso_final" | "viscosidad", label: string) => (
                 <input aria-label={`${label} color ${numero}`} type="number" step="any" min={0} readOnly={readOnly} value={row[field] ?? ""} onChange={(e) => updateColorRow(numero, { [field]: e.target.value })} className={inputClass} />
               );

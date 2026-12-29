@@ -63,10 +63,10 @@ export default function FilaProducto({ posicion, nombre, codigo, pendiente = "",
   }, [reciente]);
 
   return <article ref={fila} aria-label={`Producto ${posicion}: ${nombre}`} className={cn("scroll-mt-24 border-t border-slate-200", reciente && "bg-blue-50/50")}>
-    <div className="flex flex-wrap items-start gap-x-3 gap-y-1 px-3 pt-2.5">
-      <span title={pendiente || (completo ? "Completo" : undefined)} className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold", pendiente ? "bg-amber-100 text-amber-800" : completo ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-600")}>{posicion}</span>
-      <p className="flex min-w-[11rem] flex-1 flex-wrap items-baseline gap-x-2 break-words pt-0.5 text-xs text-slate-500">
-        <b className="text-sm font-semibold text-slate-900">{nombre}</b><span>{codigo}</span>
+    <div className="flex flex-wrap items-start gap-x-3 gap-y-1 bg-blue-100/70 px-3 py-2">
+      <span title={pendiente || (completo ? "Completo" : undefined)} className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold", pendiente ? "bg-amber-100 text-amber-800" : completo ? "bg-emerald-100 text-emerald-700" : "bg-blue-700 text-white")}>{posicion}</span>
+      <p className="flex min-w-[11rem] flex-1 flex-wrap items-baseline gap-x-2 break-words pt-0.5 text-xs text-slate-600">
+        <b className="text-[15px] font-bold text-blue-900">{nombre}</b><span>{codigo}</span>
         {completo && !pendiente && <Check aria-label="Completo" className="h-4 w-4 self-center text-emerald-600" />}
         {pendiente && <span className="font-medium text-amber-700">{pendiente}</span>}
       </p>
@@ -76,7 +76,7 @@ export default function FilaProducto({ posicion, nombre, codigo, pendiente = "",
         {acciones}
       </div>
     </div>
-    <div className={cn("grid min-w-0 grid-cols-2 items-start gap-3 px-3 pb-3 pt-1.5", COLUMNAS)}>{children}</div>
+    <div className={cn("grid min-w-0 grid-cols-2 items-start gap-3 px-3 pb-3 pt-2.5", COLUMNAS)}>{children}</div>
     <div className={cn("space-y-3 border-t border-dashed border-slate-200 bg-slate-50/70 px-3 py-3 @xl:pl-12", !abierta && "hidden")}>{detalles}</div>
   </article>;
 }
