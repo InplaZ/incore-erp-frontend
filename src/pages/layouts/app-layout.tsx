@@ -1,6 +1,6 @@
-import { lazy, Suspense, useState } from "react";
+import { Fragment, lazy, Suspense, useState } from "react";
 import { ChevronLeft, X } from "lucide-react";
-import { Outlet, useNavigate } from "react-router-dom";
+import { Outlet, useLocation, useNavigate } from "react-router-dom";
 
 import { Header } from "../../components/navigation/Header";
 
@@ -12,6 +12,7 @@ import { navigationItems } from "../../app/config/navigation";
 
 import { useAuthStore } from "@/app/store/auth.store";
 import { useMarcarNotificacionLeida, useMarcarTodasNotificacionesLeidas, useNotificaciones, useNotificacionesNoLeidasCount } from "@/features/notificaciones/notificaciones.hooks";
+import ResultadosBusqueda from "@/features/busqueda/ResultadosBusqueda";
 import { rutaNotificacion } from "@/features/notificaciones/notificaciones.rutas";
 import type { HeaderNotification } from "../../components/navigation/Header";
 
@@ -21,6 +22,10 @@ export function AppLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const { user, roles, logout } = useAuthStore();
   const navigate = useNavigate();
+  // Lo elegido en el buscador abre la pantalla de cero: de una oferta se puede pasar a otra.
+  const busqueda = (useLocation().state as { busqueda?: number } | null)?.busqueda;
+  const [pantalla, setPantalla] = useState(busqueda);
+  if (busqueda && busqueda !== pantalla) setPantalla(busqueda);
   const { data: notificationData = [] } = useNotificaciones();
   const { data: unreadData } = useNotificacionesNoLeidasCount();
   const markRead = useMarcarNotificacionLeida();
@@ -72,6 +77,10 @@ export function AppLayout() {
     disabled: item.disabled,
   }));
 
+  const paginasBusqueda = visibleNavigationItems.flatMap(({ id, label, href, icon, disabled }) =>
+    typeof label === "string" && !disabled ? [{ id, label, href, icon }] : [],
+  );
+
   return (
     <div className="flex min-h-screen bg-background text-foreground">
       <Sidebar
@@ -107,7 +116,14 @@ export function AppLayout() {
         <Header
           title="INPLAZ"
           search
-          searchPlaceholder="Buscar..."
+          searchPlaceholder="Buscar cliente, oferta, pedido…"
+          renderSearch={(texto, cerrar) => (
+            <ResultadosBusqueda
+              texto={texto}
+              paginas={paginasBusqueda}
+              onElegir={cerrar}
+            />
+          )}
           showMenuButton
           onMenuClick={() => setMobileOpen(true)}
           user={headerUser}
@@ -119,7 +135,9 @@ export function AppLayout() {
         />
 
         <main className="min-w-0 flex-1 overflow-x-hidden bg-background p-4 md:p-6">
-          <Outlet />
+          <Fragment key={pantalla}>
+            <Outlet />
+          </Fragment>
         </main>
       </div>
     </div>

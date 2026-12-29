@@ -48,6 +48,8 @@ export interface HeaderProps {
   search?: boolean;
   searchPlaceholder?: string;
   onSearch?: (value: string) => void;
+  /** Resultados de lo escrito; `close` cierra la búsqueda y la deja vacía. */
+  renderSearch?: (value: string, close: () => void) => ReactNode;
 
   user?: HeaderUser;
   userActions?: HeaderUserAction[];
@@ -73,6 +75,7 @@ export function Header({
   search = false,
   searchPlaceholder = "Buscar...",
   onSearch,
+  renderSearch,
 
   user,
   userActions = [],
@@ -161,6 +164,11 @@ export function Header({
 
   const handleSearchSubmit = () => {
     onSearch?.(searchValue);
+  };
+
+  const closeSearch = () => {
+    setSearchOpen(false);
+    setSearchValue("");
   };
 
   /**
@@ -497,7 +505,7 @@ export function Header({
                   }
                 }}
                 placeholder={searchPlaceholder}
-                className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+                className="min-w-0 flex-1 bg-transparent text-sm [&::-webkit-search-cancel-button]:hidden text-foreground outline-none placeholder:text-muted-foreground"
               />
 
               <button
@@ -510,15 +518,7 @@ export function Header({
               </button>
             </div>
 
-            <div className="p-4">
-              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                Buscar
-              </p>
-
-              <p className="mt-2 text-sm text-muted-foreground">
-                Escribe lo que deseas encontrar en el sistema.
-              </p>
-            </div>
+            {renderSearch?.(searchValue, closeSearch)}
           </div>
         </div>
       )}

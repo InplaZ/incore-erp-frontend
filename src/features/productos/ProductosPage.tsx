@@ -1,5 +1,6 @@
 
 import { useCallback, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   CheckCircle2,
   Copy,
@@ -55,7 +56,9 @@ export default function ProductosPage() {
   const [mensajeGuardado, setMensajeGuardado] = useState("");
   const [productoEditando, setProductoEditando] = useState<Producto | null>(null);
   const [plantilla, setPlantilla] = useState<Producto | null>(null);
-  const [consultadoId, setConsultadoId] = useState<number | null>(null);
+  // El buscador de la barra superior trae el producto en la dirección.
+  const [searchParams] = useSearchParams();
+  const [consultadoId, setConsultadoId] = useState<number | null>(Number(searchParams.get("producto")) || null);
 
   //Estado del pdf
   const [productoPDF, setProductoPDF] = useState<Producto | null>(null);
