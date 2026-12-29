@@ -1,15 +1,22 @@
-import { CheckCircle, X, AlertCircle } from "lucide-react";
+import { AlertCircle, AlertTriangle, CheckCircle, X } from "lucide-react";
+
+const ESTILOS = {
+  success: { Icono: CheckCircle, borde: "border-green-600", fondo: "bg-green-600" },
+  warning: { Icono: AlertTriangle, borde: "border-amber-600", fondo: "bg-amber-600" },
+  error: { Icono: AlertCircle, borde: "border-red-600", fondo: "bg-red-600" },
+};
 
 interface ToastProps {
   open: boolean;
   title: string;
   description?: string;
-  type?: "success" | "error";
+  type?: keyof typeof ESTILOS;
   /** Un botón dentro del aviso, por ejemplo «Deshacer». */
   accion?: { texto: string; onClick: () => void };
   onClose: () => void;
 }
 
+/** Aviso centrado en la parte superior de la pantalla. */
 export default function Toast({
   open,
   title,
@@ -20,35 +27,30 @@ export default function Toast({
 }: ToastProps) {
   if (!open) return null;
 
-  const esError = type === "error";
+  const { Icono, borde, fondo } = ESTILOS[type];
 
   return (
-    <div className="fixed right-6 top-6 z-[100] w-full max-w-sm rounded-xl border border-border bg-card p-4 shadow-xl">
-      <div className="flex items-start gap-3">
-        <div
-          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
-            esError ? "bg-red-500/10" : "bg-green-500/10"
-          }`}
-        >
-          {esError ? (
-            <AlertCircle className="h-5 w-5 text-red-600" />
-          ) : (
-            <CheckCircle className="h-5 w-5 text-green-600" />
-          )}
+    <div
+      role={type === "error" ? "alert" : "status"}
+      className={`fixed inset-x-4 top-6 z-[100] mx-auto max-w-lg rounded-xl border-2 bg-card p-5 shadow-2xl ${borde}`}
+    >
+      <div className="flex items-start gap-4">
+        <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full ${fondo}`}>
+          <Icono className="h-7 w-7 text-white" />
         </div>
 
-        <div className="flex-1">
-          <h3 className="text-sm font-semibold text-foreground">
+        <div className="min-w-0 flex-1 break-words">
+          <h3 className="text-lg font-semibold text-foreground">
             {title}
           </h3>
 
           {description && (
-            <p className="mt-1 text-sm text-muted-foreground">
+            <p className="mt-1 text-base text-foreground">
               {description}
             </p>
           )}
           {accion && (
-            <button type="button" onClick={accion.onClick} className="mt-2 text-sm font-semibold text-primary hover:underline">
+            <button type="button" onClick={accion.onClick} className="mt-2 text-base font-semibold text-primary hover:underline">
               {accion.texto}
             </button>
           )}
@@ -56,10 +58,11 @@ export default function Toast({
 
         <button
           type="button"
+          aria-label="Cerrar notificación"
           onClick={onClose}
           className="rounded-md p-1 text-muted-foreground hover:bg-secondary hover:text-foreground"
         >
-          <X className="h-4 w-4" />
+          <X className="h-5 w-5" />
         </button>
       </div>
     </div>
