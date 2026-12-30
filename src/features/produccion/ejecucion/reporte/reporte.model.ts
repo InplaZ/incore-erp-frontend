@@ -74,7 +74,7 @@ export function saldoArea(area: AreaReporte, sobrante: number): string {
 
 export const sobranteDe = (r: ReporteId) => num(r.cuadre?.partes.find(p => p.clave === "sobrante")?.kg);
 
-const nombreTipo = (t: TipoDesperdicio) => (t.tipo === "color_malo" ? "Color malo, a reciclaje" : t.nombre);
+const nombreTipo = (t: TipoDesperdicio) => (t.tipo === "color_malo" || t.tipo === "error_producto" ? `${t.nombre}, a reciclaje` : t.nombre);
 
 /** «Color malo, a reciclaje: 5,00 kg · Recorte: 4,00 kg». Vacío si no hubo. */
 export const textoTipos = (tipos: TipoDesperdicio[]) =>

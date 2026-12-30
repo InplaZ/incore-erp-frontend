@@ -77,7 +77,7 @@ export function Etapa({ id: d, operacion: o, ocupado, ejecutar, onHecho }: Props
     />
   );
   const recibir = <RecibirEnEtapa orden={d.orden_produccion.id} destino={o.etapa} onHecho={hecho} />;
-  const revisar = <FormCalidad ocupado={ocupado} onEnviar={datos => void enviar(() => ejecucionApi.calidadFinal(o.id, datos))} />;
+  const revisar = <FormCalidad key={o.id} operacion={o} ocupado={ocupado} onEnviar={datos => void enviar(() => ejecucionApi.calidadFinal(o.id, datos))} />;
 
   // Lo principal cuando la etapa ya no tiene un paso propio: entregar o, si todo está en camino, que Almacenes confirme.
   const entrega = o.paso === null && o.wip.puede_entregar && (o.wip.falta_entregar || !enAlmacenes);

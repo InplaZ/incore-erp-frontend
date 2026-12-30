@@ -28,7 +28,7 @@ export interface Parada {
 
 /** Kg de un tipo; «con_defecto» son las bobinas y paquetes no conformes. */
 export interface TipoDesperdicio {
-  tipo: "color_malo" | "recorte" | "otro" | "con_defecto" | "fuera_de_ruta";
+  tipo: "color_malo" | "recorte" | "otro" | "con_defecto" | "error_producto" | "fuera_de_ruta";
   nombre: string;
   /** null si hay registros en unidades sin peso. */
   kg: string | null;

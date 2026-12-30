@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/api/api.config";
 import type { Respuesta } from "../ejecucion/ejecucion.types";
 import type {
-  Comprobante, DatosEntrega, DatosMermaDePaso, DatosNota, Entregas, FiltroKardexArea, FiltroMovimientos, KardexArea, KardexId, Movimientos, NepaPendientes, NotaNepa, Notas,
+  Comprobante, DatosEntrega, DatosMermaDePaso, DatosNota, DatosSaltar, Entregas, FiltroKardexArea, FiltroMovimientos, KardexArea, KardexId, Movimientos, NepaPendientes, NotaNepa, Notas,
 } from "./wip.types";
 
 const BASE = "/produccion/wip/";
@@ -20,6 +20,8 @@ export const wipApi = {
   kardexArea: (filtro: FiltroKardexArea) => api.get<KardexArea>(`${BASE}kardex-area/`, { params: { ...filtro } }),
 
   entregar: (datos: DatosEntrega) => api.post<Respuesta>(`${BASE}entregar/`, datos),
+  /** El producto terminado va a NEPA sin el refilado o rebobinado que falta. */
+  saltarProceso: (datos: DatosSaltar) => api.post<Respuesta>(`${BASE}saltar-proceso/`, datos),
   mermaDePaso: (datos: DatosMermaDePaso) => api.post<Respuesta>(`${BASE}merma-de-paso/`, datos),
   /** `bobinas`: las que llegaron, si faltó alguna. */
   recibir: (id: number, kg: string, motivo: string, bobinas?: number[]) => api.post<Respuesta>(`${BASE}${id}/recibir/`, { kg, motivo, ...(bobinas && { bobinas }) }),

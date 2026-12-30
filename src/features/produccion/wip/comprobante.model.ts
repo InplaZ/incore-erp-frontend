@@ -19,7 +19,8 @@ export function datosComprobante(e: Comprobante) {
   ];
   if (!merma) personas.push({ papel: `${recibe}, ${e.destino}`, nombre: e.cerrada_por || (e.es_apertura ? "Saldo de apertura" : "Falta que lo reciban"), fecha: cerrada });
 
-  const sigue = e.motivo_desvio ? `${merma ? "Motivo" : "Fuera de la ruta"}: ${minuscula(e.motivo_desvio)}`
+  const sigue = e.proceso_agregado ? `Va a ${e.destino.toLowerCase()} por: ${minuscula(e.motivo_desvio)}${e.sigue && `. Después va a ${e.sigue}`}`
+    : e.motivo_desvio ? `${merma ? "Motivo" : "Fuera de la ruta"}: ${minuscula(e.motivo_desvio)}`
     : e.sigue === "Almacenes" ? "Es la última área, después sale por NEPA"
       : e.sigue && `Después va a ${e.sigue}`;
 
@@ -34,7 +35,7 @@ export function datosComprobante(e: Comprobante) {
       ["ID", e.orden_produccion.numero],
       ["Producto", e.producto || "Sin nombre"],
       [unidadBultos(e.origen) === "rollos" ? "Rollos" : "Paquetes", textoBultos(e) || "Sin anotar"],
-      ["Visto bueno de Calidad", e.calidad_por || (e.motivo_desvio ? "No hace falta, va fuera de la ruta" : e.es_proceso ? "No hace falta, va a un proceso" : "Sin anotar")],
+      ["Visto bueno de Calidad", e.calidad_por || (e.proceso_agregado ? "No hace falta, va a un proceso" : e.motivo_desvio ? "No hace falta, va fuera de la ruta" : e.es_proceso ? "No hace falta, va a un proceso" : "Sin anotar")],
     ] as Array<[string, string]>,
     pesos: (merma ? [["Desperdicio", conKg(e.kg)]] : [
       ["Entregado", conKg(e.kg)],

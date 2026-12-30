@@ -192,6 +192,27 @@ describe("WipPage", () => {
       await entregado({ operacion: 1, kg: "310.38", bultos: 3, bobinas: [11, 12, 13], calidad_por: "Ana", observaciones: "", saltar_proceso: true, motivo: "Ya salió bien" });
     });
 
+    it("en la última área, el Jefe se salta lo que falta y queda listo para NEPA", async () => {
+      const user = abrir(entregas({ listos: [{ ...conBobinas, destino: "Refilado", es_proceso: true, salta: "Almacenes", sin_hacer: ["Refilado", "Rebobinado"], destinos: [] }] }));
+      await user.click(await desdeExtrusion());
+      await user.click(screen.getByRole("button", { name: "Almacenes, sin refilado ni rebobinado" }));
+      expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+      expect(screen.queryByLabelText(/Calidad/)).not.toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "No hace falta" }));
+      await user.click(screen.getByRole("button", { name: "Seguir sin refilado ni rebobinado" }));
+      await waitFor(() => expect(api.post).toHaveBeenCalledWith("/produccion/wip/saltar-proceso/", { operacion: 1, motivo: "No hace falta" }));
+      expect(await screen.findByRole("status")).toHaveTextContent("Ya se puede entregar en NEPA.");
+    });
+
+    it("lo que mandó el Jefe a rebobinar dice por qué", async () => {
+      abrir(entregas({ listos: [], en_transito: [{ ...entrega, destino: "Rebobinado", motivo_desvio: "Está suelta", proceso_agregado: true }],
+        de_paso: [{ ...enProceso, origen: "Rebobinado", orden_produccion: { id: 6, numero: "OT-00006" }, motivo: "Borde con defecto" }] }));
+      expect(await screen.findByText("Extrusión → Rebobinado")).toBeInTheDocument();
+      expect(screen.getByText(/Motivo: Está suelta/)).toBeInTheDocument();
+      expect(screen.getByText("Pasó por Rebobinado: Borde con defecto")).toBeInTheDocument();
+      expect(screen.queryByText(/Fuera de la ruta/)).not.toBeInTheDocument();
+    });
+
     it("de refilado salen más rollos y se anota lo que se perdió", async () => {
       const user = abrir(entregas({ listos: [], de_paso: [enProceso] }));
       expect(await screen.findByText("En proceso")).toBeInTheDocument();

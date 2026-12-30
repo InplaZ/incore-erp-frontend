@@ -5,7 +5,10 @@ import { DESPERDICIO, editable, TIPO_DE_AREA } from "../../registro/registro.mod
 import type { AreaRegistro, Hoja } from "../../registro/registro.types";
 import { fmt, num } from "../../programacion/programacion.model";
 import { CLASIFICACIONES_MERMA, leerCantidad } from "../ejecucion.model";
-import type { RegistroMerma, ResultadoCalidad } from "../ejecucion.types";
+import type { OperacionDetalle, RegistroMerma, RevisionCalidad } from "../ejecucion.types";
+import { ElegirBobinas } from "../../wip/Bobinas";
+import { useEleccion } from "../../wip/eleccion";
+import { ElegirMotivo } from "../../wip/partes";
 
 function Campo({ label, children }: { label: string; children: ReactNode }) {
   return <label className="eje-campo"><span>{label}</span>{children}</label>;
@@ -51,36 +54,83 @@ export function FormMerma({ area, hoja, sobrante, ocupado, onEnviar }: { area: A
   );
 }
 
-const RESULTADOS: Array<[ResultadoCalidad, string]> = [["aprobado", "Aprobada"], ["observado", "Observada"], ["rechazado", "Rechazada"]];
+type Arreglo = "Rebobinado" | "Refilado" | "Otro";
+/** Qué se hace con lo que no salió bien y los motivos más comunes. */
+const ARREGLOS: Array<[Arreglo, texto: string, motivos: string[]]> = [
+  ["Rebobinado", "Rebobinar", ["Está suelta", "Está mal enrollada"]],
+  ["Refilado", "Refilar", ["Borde con defecto", "Ancho equivocado"]],
+  ["Otro", "Otro", ["El material no era el correcto", "La medida no es la correcta"]],
+];
 
-export function FormCalidad({ ocupado, onEnviar }: {
+/** «¿Salió bien?». Si no, se rebobina o se refila lo defectuoso y sigue su camino, o la etapa queda detenida. */
+export function FormCalidad({ operacion: o, ocupado, onEnviar }: {
+  operacion: OperacionDetalle;
   ocupado: boolean;
-  onEnviar: (datos: { resultado: ResultadoCalidad; observaciones: string }) => void;
+  onEnviar: (datos: RevisionCalidad) => void;
 }) {
-  const [resultado, setResultado] = useState<ResultadoCalidad | null>(null);
-  const [observaciones, setObservaciones] = useState("");
+  const quedan = num(o.wip.por_entregar);
+  const arreglos = ARREGLOS.filter(([area]) => area === "Otro" || (quedan > 0 && o.wip.puede_agregar?.includes(area)));
+  const [bien, setBien] = useState<boolean | null>(null);
+  const [elegido, setElegido] = useState<Arreglo | null>(null);
+  const [motivo, setMotivo] = useState("");
+  const [nota, setNota] = useState("");
+  const [cantidad, setCantidad] = useState(editable(o.wip.por_entregar ?? "0"));
   const [error, setError] = useState("");
+  const bobinas = o.bobinas ?? [];
+  const eleccion = useEleccion(bobinas, bobinas.length === 1);
+  // Si solo queda «Otro», no hay nada que elegir.
+  const arreglo = bien === false ? elegido ?? (arreglos.length === 1 ? "Otro" : null) : null;
+  const proceso = arreglo && arreglo !== "Otro" ? arreglo : null;
+  const kg = leerCantidad(cantidad);
 
+  const elegir = (cambio: () => void) => { cambio(); setMotivo(""); setError(""); };
   const enviar = (e: FormEvent) => {
     e.preventDefault();
-    if (!resultado) return setError("Elige cómo salió.");
-    if (resultado !== "aprobado" && !observaciones.trim()) return setError("Escribe qué encontraste.");
-    setError("");
-    onEnviar({ resultado, observaciones: observaciones.trim() });
+    const falta = bien === null ? "Elige si salió bien."
+      : bien ? ""
+        : !arreglo ? "Elige qué hay que hacer."
+          : proceso && bobinas.length > 0 && !eleccion.elegidas.length ? `Marca las que van a ${proceso}.`
+            : proceso && !bobinas.length && (kg === null || kg > quedan) ? `Escribe cuántos kg van, hasta ${fmt(quedan, 2)}.`
+              : !motivo ? "Elige o escribe el motivo." : "";
+    setError(falta);
+    if (falta) return;
+    if (bien) return onEnviar({ resultado: "aprobado", observaciones: nota.trim() });
+    if (!proceso) return onEnviar({ resultado: "rechazado", observaciones: motivo });
+    onEnviar({
+      resultado: "aprobado", observaciones: motivo, proceso: proceso === "Refilado" ? "refilado" : "rebobinado",
+      ...(bobinas.length ? { bobinas: eleccion.elegidas.map(b => b.id) } : { kg: kg!.toFixed(2) }),
+    });
   };
+  const opcion = (texto: string, sel: boolean, onClick: () => void) => (
+    <button key={texto} type="button" className={`reg-opcion${sel ? " sel" : ""}`} aria-pressed={sel} onClick={onClick}>{texto}</button>
+  );
+  const resto = eleccion.resto.length > 0 && eleccion.elegidas.length > 0;
 
   return (
     <form className="mat-form" aria-label="Calidad final" onSubmit={enviar}>
-      <div className="eje-opciones" role="group" aria-label="¿Cómo salió?">
-        {RESULTADOS.map(([valor, label]) => (
-          <button key={valor} type="button" className={`reg-opcion${resultado === valor ? " sel" : ""}`} aria-pressed={resultado === valor} onClick={() => { setResultado(valor); setError(""); }}>{label}</button>
-        ))}
+      <h3>¿Salió bien?</h3>
+      <div className="eje-opciones" role="group" aria-label="¿Salió bien?">
+        {opcion("Sí", bien === true, () => elegir(() => { setBien(true); setElegido(null); }))}
+        {opcion("No", bien === false, () => elegir(() => setBien(false)))}
       </div>
-      <Campo label={resultado && resultado !== "aprobado" ? "¿Qué encontraste?" : "Nota (opcional)"}>
-        <input className="pid-input" value={observaciones} onChange={e => setObservaciones(e.target.value)} />
-      </Campo>
+      {bien && <Campo label="Nota (opcional)"><input className="pid-input" value={nota} onChange={e => setNota(e.target.value)} /></Campo>}
+      {bien === false && arreglos.length > 1 && (
+        <>
+          <h3>¿Qué hay que hacer?</h3>
+          <div className="eje-opciones" role="group" aria-label="¿Qué hay que hacer?">
+            {arreglos.map(([area, texto]) => opcion(texto, elegido === area, () => elegir(() => setElegido(area))))}
+          </div>
+        </>
+      )}
+      {bien === false && o.wip.es_proceso && <p className="reg-nota">Lo que queda en {o.etapa} ya va a {o.wip.destino}, como pide la orden de trabajo.</p>}
+      {proceso && (bobinas.length > 0
+        ? <ElegirBobinas eleccion={eleccion} pregunta={`¿Cuáles van a ${proceso}?`} origen={o.etapa} />
+        : <Campo label={`Kg que van a ${proceso}`}><input className="pid-input" inputMode="decimal" value={cantidad} onChange={e => setCantidad(e.target.value)} /></Campo>)}
+      {arreglo && <ElegirMotivo key={arreglo} pregunta="¿Por qué?" opciones={ARREGLOS.find(([area]) => area === arreglo)![2]} onElegir={setMotivo} />}
+      {proceso && <p className="reg-nota">Al guardar salen hacia {proceso} y después siguen su camino.{resto && ` Las demás van directo a ${o.wip.destino}.`}</p>}
+      {arreglo === "Otro" && <p className="reg-nota">Nada pasa a {o.wip.destino} hasta que {o.etapa} lo corrija o lo anote como {DESPERDICIO}.</p>}
       {error && <p className="eje-error" role="alert">{error}</p>}
-      <button type="submit" className="pid-btn blue" disabled={ocupado}>Guardar revisión</button>
+      <button type="submit" className="pid-btn blue" disabled={ocupado}>{proceso ? `Mandar a ${proceso}` : "Guardar revisión"}</button>
     </form>
   );
 }
