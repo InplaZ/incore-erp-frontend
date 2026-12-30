@@ -70,25 +70,5 @@ export function aCampo(fecha: Date): string {
   return new Date(fecha.getTime() - fecha.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
 
-/** Horas de un toque; cualquier otra se escribe. */
-export const HORAS_RAPIDAS = ["09:00", "10:00", "11:00", "15:00", "16:00", "17:00"];
-
-/** Atajos para no escribir el día a mano; salvo hoy, evitan sábados y domingos. La hora la elige quien agenda. */
-export function diasRapidos(ahora: Date): { nombre: string; fecha: Date }[] {
-  const a = (dias: number) => {
-    const fecha = inicioDelDia(ahora);
-    fecha.setDate(fecha.getDate() + dias);
-    while (fecha.getDay() === 0 || fecha.getDay() === 6) fecha.setDate(fecha.getDate() + 1);
-    return fecha;
-  };
-  const siguiente = a(1);
-  return [
-    { nombre: "Hoy", fecha: inicioDelDia(ahora) },
-    { nombre: diasEntre(ahora, siguiente) === 1 ? "Mañana" : "Lunes", fecha: siguiente },
-    { nombre: "En 3 días", fecha: a(3) },
-    { nombre: "En 1 semana", fecha: a(7) },
-  ];
-}
-
 /** También si se le agregó texto: «Rechaza propuesta por el precio». */
 export const esRechazo = (resultado: string) => resultado.trim().toLowerCase().startsWith("rechaza propuesta");

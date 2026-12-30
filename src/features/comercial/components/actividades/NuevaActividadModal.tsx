@@ -12,7 +12,7 @@ import type { ActividadComercial, TipoActividad } from "../../comercial.types";
 import { resumenDe } from "../../negociacion.model";
 import { getActividadIcon } from "../../utils/comercial.formatters";
 import BuscadorCliente from "../BuscadorCliente";
-import CampoFechaRapida from "./CampoFechaRapida";
+import CampoFechaHora from "./CampoFechaHora";
 import { rechazoIncompleto, SIN_RECHAZO, useOfertaPorRechazar } from "./CampoRechazo";
 import CamposResultado from "./CamposResultado";
 import VentanaActividad from "./VentanaActividad";
@@ -183,7 +183,7 @@ function Formulario({
       </div>
 
       {!realizada ? (
-        <CampoFechaRapida id="actividad-fecha" etiqueta="¿Cuándo?" valor={fecha} onCambio={setFecha} disabled={guardando} />
+        <CampoFechaHora id="actividad-fecha" etiqueta="¿Cuándo?" valor={fecha} onCambio={setFecha} disabled={guardando} />
       ) : actividad ? (
         <div>
           <label className={etiqueta} htmlFor="actividad-resultado-editado">Resultado</label>

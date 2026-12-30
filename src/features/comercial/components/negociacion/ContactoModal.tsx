@@ -3,7 +3,7 @@ import { CalendarClock, Check, MessageCircle, PhoneMissed, StickyNote, X } from 
 
 import { useRegistrarContacto } from "../../comercial.hooks";
 import type { ResultadoContacto } from "../../comercial.types";
-import CampoFechaRapida from "../actividades/CampoFechaRapida";
+import CampoFechaHora from "../actividades/CampoFechaHora";
 
 const MEDIOS = [
   { valor: "telefono", nombre: "Llamada" }, { valor: "whatsapp", nombre: "WhatsApp" },
@@ -92,7 +92,7 @@ export default function ContactoModal({ titulo, solicitud, actividad, onClose, o
           </div>
           {eligiendoFecha && (
             <div className="space-y-3 rounded-lg border border-border p-3">
-              <CampoFechaRapida id="contacto-fecha" etiqueta="¿Cuándo?" valor={fecha} onCambio={setFecha} disabled={registrar.isPending} />
+              <CampoFechaHora id="contacto-fecha" etiqueta="¿Cuándo?" valor={fecha} onCambio={setFecha} disabled={registrar.isPending} />
               <button type="button" onClick={() => void guardar("otro_dia")} disabled={registrar.isPending || !fecha} className="w-full rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50">Guardar fecha</button>
             </div>
           )}

@@ -30,10 +30,10 @@ const boton = (name: string | RegExp) => screen.getByRole("button", { name });
 const buscador = () => screen.getByLabelText("Cliente") as HTMLInputElement;
 const completar = () => {
   fireEvent.change(screen.getByLabelText("¿Qué hay que hacer?"), { target: { value: "Presentar la empresa" } });
-  fireEvent.click(boton("En 1 semana"));
+  fireEvent.change(screen.getByLabelText("¿Qué día?"), { target: { value: "2099-01-05" } });
   // Sin elegir la hora todavía no se puede agendar.
   expect((boton("Agendar") as HTMLButtonElement).disabled).toBe(true);
-  fireEvent.click(boton("15:00"));
+  fireEvent.change(screen.getByLabelText("¿A qué hora?"), { target: { value: "15:00" } });
 };
 
 describe("Agendar seguimiento", () => {

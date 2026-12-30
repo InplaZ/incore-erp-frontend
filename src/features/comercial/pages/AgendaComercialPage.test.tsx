@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { aCampo, diasRapidos, nombreDelDia } from "../agenda.model";
+import { aCampo, nombreDelDia } from "../agenda.model";
 import type { ActividadComercial, MovimientoNegociacion, OfertaNegociacion } from "../comercial.types";
 
 const contactar = vi.fn();
@@ -109,8 +109,8 @@ describe("Mi agenda", () => {
     expect((ventana.getByRole("button", { name: /^Solo guardar/ }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(ventana.getByRole("button", { name: /^Hablar otro día/ }));
     expect(contactar).not.toHaveBeenCalled();
-    fireEvent.click(ventana.getByRole("button", { name: "En 1 semana" }));
-    // El atajo pone solo el día: sin hora no se guarda.
+    fireEvent.change(ventana.getByLabelText("¿Qué día?"), { target: { value: en(7).slice(0, 10) } });
+    // Sin hora no se guarda.
     expect((ventana.getByRole("button", { name: "Guardar fecha" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(ventana.getByLabelText(/^¿A qué hora/), { target: { value: "15:45" } });
     fireEvent.click(ventana.getByRole("button", { name: "Guardar fecha" }));
@@ -169,7 +169,7 @@ describe("Mi agenda", () => {
     const ventana = within(screen.getByRole("dialog", { name: "Editar actividad" }));
     const hora = ventana.getByLabelText(/^¿A qué hora/) as HTMLInputElement;
     const antes = hora.value;
-    fireEvent.click(ventana.getByRole("button", { name: "En 1 semana" }));
+    fireEvent.change(ventana.getByLabelText("¿Qué día?"), { target: { value: en(7).slice(0, 10) } });
     expect(hora.value).toBe(antes);
     fireEvent.change(hora, { target: { value: "16:20" } });
     fireEvent.click(ventana.getByRole("button", { name: "Guardar cambios" }));
@@ -268,13 +268,5 @@ describe("Mi agenda", () => {
 describe("Fechas de la agenda", () => {
   it("nombra los días", () => {
     expect(nombreDelDia(new Date(2026, 11, 25), new Date(2026, 11, 24, 23))).toMatch(/^Mañana, viernes/);
-  });
-
-  it("los atajos evitan el fin de semana", () => {
-    const viernes = new Date(2026, 11, 25, 17, 40);
-    const atajos = diasRapidos(viernes);
-    expect(atajos.map(({ nombre }) => nombre)).toEqual(["Hoy", "Lunes", "En 3 días", "En 1 semana"]);
-    expect(atajos.slice(1).every(({ fecha }) => fecha.getDay() !== 0 && fecha.getDay() !== 6)).toBe(true);
-    expect(diasRapidos(new Date(2026, 11, 24, 9, 10))[1].nombre).toBe("Mañana");
   });
 });

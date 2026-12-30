@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 
 import { esRechazo, RESULTADOS } from "../../agenda.model";
 import { useEstadoRegreso } from "../../regreso";
-import CampoFechaRapida from "./CampoFechaRapida";
+import CampoFechaHora from "./CampoFechaHora";
 import CampoRechazo, { ACEPTA, useOfertaPorRechazar, type Rechazo } from "./CampoRechazo";
 
 /** Cómo terminó una actividad y si hace falta volver a contactar al cliente. */
@@ -70,7 +70,7 @@ export default function CamposResultado({ resultado, onResultado, proxima, onPro
         </label>
         {proxima !== null && (
           <div className="mt-3">
-            <CampoFechaRapida id="actividad-proxima" etiqueta="¿Cuándo?" valor={proxima} onCambio={onProxima} disabled={disabled} />
+            <CampoFechaHora id="actividad-proxima" etiqueta="¿Cuándo?" valor={proxima} onCambio={onProxima} disabled={disabled} />
           </div>
         )}
       </div>
