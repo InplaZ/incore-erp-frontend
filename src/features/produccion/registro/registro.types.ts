@@ -1,8 +1,21 @@
 /** Tipos de la API /produccion/registro/{etapa}/. Pesos en kg como texto decimal. */
 import type { OperacionDetalle } from "../ejecucion/ejecucion.types";
-import type { FaseKg, IdBasico } from "../programacion/programacion.types";
+import type { FaseKg, IdBasico, Maquina } from "../programacion/programacion.types";
 
 export type AreaRegistro = "extrusion" | "flexografia" | "refilado" | "confeccion";
+
+/** Máquina del área con lo que se terminó en ella en este turno. */
+export type MaquinaTurno = Maquina & { kg: string; piezas: number };
+
+/** /produccion/registro/: la entrada, con todas las máquinas aunque no tengan trabajo. */
+export interface Turno {
+  turno: "diurno" | "nocturno";
+  inicio: string;
+  fin: string;
+  areas: Record<AreaRegistro, MaquinaTurno[]>;
+  /** Paradas abiertas; `etapa` es el id de la operación. */
+  paradas: Array<{ etapa: number; motivo: string; inicio: string }>;
+}
 
 /** «Otro» se guarda como merma normal. */
 export type TipoDesperdicio = "color_malo" | "recorte" | "merma_normal";

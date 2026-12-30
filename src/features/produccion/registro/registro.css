@@ -7,9 +7,14 @@
   --reg-verde: var(--cat-fondo);
   --reg-verde-hover: var(--cat-fondo-hover);
   --reg-sel: var(--cat-fondo);
+  --reg-id: #1f3a80;
 
   font-size: 16px;
   line-height: 1.4;
+}
+
+.dark .reg {
+  --reg-id: #9db8f5;
 }
 
 .reg h2 {
@@ -23,75 +28,186 @@
   margin: 0;
 }
 
+.reg-top {
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.reg-turno {
+  margin-left: auto;
+  font-size: 15px;
+  color: var(--pid-muted-2);
+}
+
+.reg-turno b {
+  color: var(--pid-text);
+}
+
 .reg-cuerpo {
   display: grid;
-  grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
-  align-items: start;
-  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
   padding: 16px;
   border: 1px solid var(--pid-border);
   border-radius: 0 0 8px 8px;
   background: var(--prg-info-bg);
 }
 
-.reg-vacio {
-  grid-column: 1 / -1;
-}
-
-/* ------------------------------------------------------------------ Trabajos */
-
-.reg-trabajos,
-.reg-filas {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
-}
-
-.reg-lado {
-  min-width: 0;
-}
-
-.reg .reg-buscar {
-  flex: none;
-  width: 100%;
-  min-height: 48px;
-  padding: 0 12px;
-  font-size: 16px;
-}
-
-/* Aire para que el borde de lo elegido no se corte. */
-.reg-filas {
-  align-content: start;
-  gap: 8px;
-  margin: 0 -4px;
-  padding: 4px;
-}
-
-.reg-filas h3 {
-  margin: 4px 0 0;
+.reg-anotar .pid-badge {
+  padding: 4px 10px;
+  border-radius: 7px;
   font-size: 14px;
-  font-weight: 700;
+}
+
+.reg-anotar .pid-badge.parada {
+  background: var(--pid-date-red-bg);
+  color: var(--pid-date-red);
+}
+
+/* ------------------------------------------------------------------ Máquinas */
+
+.reg-cifras {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.reg-cifra {
+  display: grid;
+  padding: 10px 16px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: var(--pid-card);
+  color: var(--pid-text);
+  font: inherit;
+  text-align: left;
+}
+
+.reg-cifra span {
+  font-size: 15px;
   color: var(--pid-muted-2);
 }
 
+.reg-cifra b {
+  font-size: 26px;
+  line-height: 1.25;
+}
+
+button.reg-cifra {
+  border-color: var(--pid-border);
+  cursor: pointer;
+}
+
+button.reg-cifra.sel {
+  border-color: var(--reg-sel);
+}
+
+.reg-cifra.parada b:not(.cero) {
+  color: var(--pid-date-red);
+}
+
+.reg-busca {
+  display: flex;
+  gap: 10px;
+}
+
+.reg-busca .reg-boton {
+  flex: none;
+  width: auto;
+}
+
+.reg .reg-buscar {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 14px;
+  font-size: 16px;
+}
+
+.reg-tarjetas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 14px;
+}
+
 .reg-maquina {
-  border: 1px solid var(--pid-border);
-  border-radius: 10px;
-  background: var(--pid-card);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 12px;
 }
 
-.reg-maquina.sel {
-  border-color: var(--pid-blue);
-  box-shadow: 0 0 0 1px var(--pid-blue);
+.reg-maquina.parada {
+  border-color: var(--pid-date-red);
 }
 
-.reg-renglon,
-.reg-suyo,
-.reg-espera {
+.reg-maquina h2 {
+  font-size: 21px;
+}
+
+.reg-maquina .reg-boton {
+  margin-top: auto;
+}
+
+.reg-id {
+  color: var(--reg-id);
+}
+
+.reg-maquina .reg-id {
+  font-size: 18px;
+}
+
+.reg-maquina .reg-hecho {
+  font-size: 25px;
+}
+
+.reg .reg-libre {
+  flex: 1;
+  display: grid;
+  place-content: center;
+  min-height: 96px;
+}
+
+.reg-cambiar {
+  display: flex;
+  gap: 8px;
+  margin: 0 -4px 12px;
+  padding: 4px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.reg-cambiar .reg-opcion {
+  flex: 1 0 auto;
+  width: auto;
+  gap: 8px;
+}
+
+.reg-punto {
+  width: 11px;
+  height: 11px;
+  border: 1px solid #fff;
+  border-radius: 50%;
+  background: var(--pid-gray);
+}
+
+.reg-punto.finalizado { background: var(--pid-green); }
+.reg-punto.parada { background: var(--pid-red); }
+.reg-punto.pendiente { background: var(--pid-yellow); }
+.reg-punto.en_curso { background: #2563eb; }
+
+.reg-suyo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   width: 100%;
   min-height: 48px;
+  padding: 8px 0;
   border: 0;
-  border-radius: 10px;
+  border-top: 1px solid var(--pid-divider);
   background: none;
   color: var(--pid-text);
   font: inherit;
@@ -99,75 +215,17 @@
   cursor: pointer;
 }
 
-.reg-renglon {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 20px;
-  align-items: center;
-  gap: 8px;
-  padding: 9px 12px;
+.reg-suyo > b {
+  white-space: nowrap;
 }
 
-.reg-renglon svg {
-  width: 20px;
-  height: 20px;
-  color: var(--pid-muted-2);
-}
-
-.reg-renglon strong {
-  font-size: 18px;
-}
-
-.reg-renglon .pid-badge {
-  font-size: 13px;
-}
-
-.reg-renglon small,
 .reg-suyo small {
   display: block;
   font-size: 14px;
   color: var(--pid-muted-2);
 }
 
-/* Un renglón por máquina: lo que no cabe se lee al abrirla. */
-.reg-renglon small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.reg-suyo {
-  display: block;
-  padding: 9px 12px;
-  border-top: 1px solid var(--pid-divider);
-  border-radius: 0;
-  font-size: 15px;
-}
-
-.reg-suyo:last-child {
-  border-radius: 0 0 10px 10px;
-}
-
-.reg-suyo.sel {
-  background: var(--prg-info-bg);
-  box-shadow: inset 4px 0 0 var(--pid-blue);
-}
-
-.reg-espera {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 0 4px;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.reg-espera > span:last-child {
-  color: var(--pid-blue);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
+/* Renglón de la lista de Ejecución. */
 .reg-trabajo {
   display: grid;
   gap: 8px;
@@ -223,23 +281,61 @@
 
 /* ---------------------------------------------------------------------- Hoja */
 
-/* La última fila absorbe lo que sobra: así un formulario alto no separa las tarjetas del costado. */
+/* Orden de lectura en el celular: el trabajo, lo que se anota y lo demás. En la computadora, dos columnas. */
 .reg-hoja {
   display: grid;
-  grid-template-columns: minmax(320px, 5fr) minmax(300px, 6fr);
-  grid-template-rows: repeat(3, auto) 1fr;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  grid-template-areas: "datos derecha" "izquierda derecha";
+  grid-template-rows: auto 1fr;
   align-items: start;
   gap: 16px;
 }
 
-.reg-hoja > * {
-  grid-column: 2;
-  min-width: 0;
+.reg-hoja > .reg-cabecera { grid-area: datos; }
+.reg-hoja > .reg-derecha { grid-area: derecha; }
+.reg-hoja > .reg-izquierda { grid-area: izquierda; }
+
+.reg-derecha,
+.reg-izquierda {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
 }
 
-.reg-hoja > .reg-ahora {
-  grid-column: 1;
-  grid-row: 1 / span 4;
+.reg-cabecera h2.reg-id {
+  font-size: 26px;
+}
+
+.reg-cuatro {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+.reg-cuatro > div {
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: var(--prg-info-bg);
+}
+
+.reg-cuatro .falta {
+  background: var(--pid-badge-pend-bg);
+}
+
+.reg-cuatro dt {
+  font-size: 15px;
+  color: var(--pid-muted-2);
+}
+
+.reg-cuatro .falta dt {
+  color: var(--pid-badge-pend);
+}
+
+.reg-cuatro dd {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 700;
 }
 
 .reg-ahora,
@@ -258,6 +354,11 @@
 
 .reg-volver {
   display: none;
+}
+
+.reg-top .reg-boton {
+  display: inline-flex;
+  width: auto;
 }
 
 .reg-hecho {
@@ -471,7 +572,8 @@
 }
 
 .reg-boton.verde,
-.reg-boton.azul {
+.reg-boton.azul,
+.reg-boton.rojo {
   min-height: 56px;
   border: 0;
   background: var(--reg-verde);
@@ -482,6 +584,20 @@
 
 .reg-boton.azul {
   background: var(--pid-btn-blue);
+}
+
+.reg-boton.rojo {
+  background: #b42318;
+}
+
+.reg-boton.rojo:hover {
+  background: #97180c;
+}
+
+.reg-maquina .reg-boton {
+  min-height: 50px;
+  font-size: 16px;
+  font-weight: 700;
 }
 
 .reg-boton.verde:hover:not(:disabled) {
@@ -517,7 +633,7 @@
   min-height: 32px;
 }
 
-.reg :is(.reg-trabajo, .reg-renglon, .reg-suyo, .reg-espera, .reg-boton, .reg-opcion, .reg-chip, .reg-enlace, summary):focus-visible {
+.reg :is(.reg-trabajo, .reg-cifra, .reg-suyo, .reg-boton, .reg-opcion, .reg-chip, .reg-enlace, summary):focus-visible {
   outline: 3px solid var(--pid-blue);
   outline-offset: 2px;
 }
@@ -709,40 +825,25 @@
 
 /* ----------------------------------------------------------------- Pantallas */
 
-@media (max-width: 1280px) {
-  .reg-hoja {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: none;
-  }
-
-  .reg-hoja > *,
-  .reg-hoja > .reg-ahora {
-    grid-column: 1;
-    grid-row: auto;
-  }
-}
-
-/* Celular y tableta: primero la lista y, al elegir, solo la hoja. */
 @media (max-width: 900px) {
-  .reg-cuerpo {
-    grid-template-columns: minmax(0, 1fr);
-    padding: 12px;
-  }
-
-  .reg:not(.reg-elegida) .reg-lado,
-  .reg.reg-elegida :is(.pid-top, .prg-tabs, .reg-trabajos) {
-    display: none;
-  }
-
-  .reg.reg-elegida .reg-cuerpo {
-    padding: 0;
-    border: 0;
-    background: none;
-  }
-
   .reg-volver {
     display: inline-block;
     text-decoration: none;
+  }
+
+  .reg-hoja {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "datos" "derecha" "izquierda";
+    grid-template-rows: none;
+  }
+
+  .reg-cuerpo {
+    padding: 12px;
+  }
+
+  .reg-cifras {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
   }
 }
 
