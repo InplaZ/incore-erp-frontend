@@ -115,7 +115,7 @@ export default function RequerimientoDetallePage() {
     const [agregandoProducto, setAgregandoProducto] = useState(false);
     const [errorAgregarProducto, setErrorAgregarProducto] = useState("");
     const [errorAccionOferta, setErrorAccionOferta] = useState("");
-    const [toast, setToast] = useState<{ title: string; description: string } | null>(() =>
+    const [toast, setToast] = useState<{ title: string; description: string; type?: "warning" } | null>(() =>
         // Aviso que deja la creación de la oferta al traer aquí al usuario.
         (location.state as { clienteAsignado?: boolean } | null)?.clienteAsignado
             ? { title: "Este cliente quedó asignado a ti", description: "No tenía ejecutiva responsable. Puedes cambiarlo en su ficha de cliente." }
@@ -604,7 +604,7 @@ export default function RequerimientoDetallePage() {
             // El producto ya quedó guardado: repetirlo lo duplicaría.
             const aviso = `El producto se agregó, pero no se pudo subir: ${sinSubir.join(", ")}. Quítalo y agrégalo otra vez para adjuntarlo.`;
             setErrorAccionOferta(aviso);
-            setToast({ title: "Falta el diseño", description: aviso });
+            setToast({ title: "Falta el diseño", description: aviso, type: "warning" });
         }
         return resultado.detalles[0];
     };
@@ -1039,7 +1039,7 @@ export default function RequerimientoDetallePage() {
             />}
             {ventanaReapertura}
             <NuevaActividadModal open={mostrarActividadOferta} onClose={() => setMostrarActividadOferta(false)} cuentaComercialInicial={solicitud.cuenta_comercial} solicitudInicial={solicitudId} cotizacionVersionInicial={versionSeleccionada.id} />
-            {toast && <Toast open title={toast.title} description={toast.description} onClose={cerrarToast} />}
+            {toast && <Toast open title={toast.title} description={toast.description} type={toast.type} onClose={cerrarToast} />}
             <CatalogoOfertaModal open={mostrarCatalogo} product={tipoProductoCatalogo} onProductType={setTipoProductoCatalogo} onClose={() => setMostrarCatalogo(false)} versionsInCart={lineasVersionSeleccionada.map((linea) => linea.productoVersion?.id ?? 0).filter(Boolean)} onCreate={() => { setProductoBase(null); setMostrarCatalogo(false); setMostrarProductoWizard(true); }} onUsarBase={(base) => { setProductoBase(base); setMostrarCatalogo(false); setMostrarProductoWizard(true); }} onAdd={(producto: ProductoBusquedaResultado) => {
                 if (lineasVersionSeleccionada.some((linea) => linea.productoVersion?.id === producto.version_id)) {
                     setErrorAgregarProducto(`${producto.producto_codigo} ya forma parte de esta versión.`);
