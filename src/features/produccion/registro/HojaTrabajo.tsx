@@ -18,7 +18,7 @@ import { KilosDeMas } from "./KilosDeMas";
 import { Motivos } from "./Motivos";
 import { ParaIniciar } from "./ParaIniciar";
 import { registroApi, useHoja, type TipoRenglon } from "./registro.api";
-import { DESPERDICIO, fecha, hora, mayuscula, MOTIVOS_ANULAR, MOTIVOS_PARADA, MOTIVOS_TERMINAR, nombrePieza } from "./registro.model";
+import { corto, DESPERDICIO, estadoDe, fecha, hora, mayuscula, MOTIVOS_ANULAR, MOTIVOS_PARADA, MOTIVOS_TERMINAR, nombrePieza, type Trabajo } from "./registro.model";
 import type { AreaRegistro, Hoja } from "./registro.types";
 import { SeccionTintas } from "./SeccionTintas";
 
@@ -44,8 +44,10 @@ function textoDe(m: Mensaje, area: AreaRegistro, h: Hoja): string {
 }
 
 /** Datos del trabajo: cuánto va y cuánto falta; el resto, a pedido. */
-function Datos({ hoja: h, onVolver }: { hoja: Hoja; onVolver: () => void }) {
+function Datos({ hoja: h, area }: { hoja: Hoja; area: AreaRegistro }) {
   const o = h.operacion;
+  const terminada = o.estado === "completada";
+  const estado = terminada ? { label: "Terminado", tono: "neutral" } : estadoDe({ etapa: o });
   const unidad = h.producto?.unidad || "unid.";
   const pendiente = num(h.fase?.pendiente_kg);
   const datos: Array<[string, string]> = [
@@ -54,28 +56,31 @@ function Datos({ hoja: h, onVolver }: { hoja: Hoja; onVolver: () => void }) {
     ["Kilos a producir", h.kilos_a_producir && o.clave === "extrusion" ? `${numero(h.kilos_a_producir, 2)} kg` : ""],
     ["Material", h.instrucciones.some(i => i.label === "Material") ? "" : h.producto?.material?.toUpperCase() ?? ""],
     ["Material recibido", o.wip.recibido === null ? "" : `${fmt(o.wip.recibido, 2)} kg`],
-    ["Mezcla sin usar", o.mezcla?.disponible ? `${fmt(o.mezcla.disponible, 2)} kg` : ""],
     ...h.instrucciones.map(i => [i.label, i.valor] as [string, string]),
   ];
+  // null: la mezcla no se controla en esta etapa, o falta un peso para saberlo.
+  const queda = o.mezcla ? o.mezcla.disponible ?? "0" : o.wip.por_procesar;
+  const disponible = queda === null ? null : Math.max(0, num(queda));
+  const noAlcanza = !terminada && disponible !== null && disponible < pendiente;
+  const cifras: Array<[titulo: string, kg: string | number | null, falta?: boolean]> = [
+    ["Asignado", h.fase?.objetivo_kg ?? null], ["Producido", h.fase?.hecho_kg ?? null], ["Falta", h.fase?.objetivo_kg ? Math.max(0, pendiente) : null],
+    [o.mezcla ? "Mezcla disponible" : "Material disponible", disponible, noAlcanza],
+  ];
   return (
-    <section className="pid-card reg-tarjeta reg-cabecera" aria-label="Datos del trabajo">
-      <div className="reg-linea">
-        <button type="button" className="reg-enlace reg-volver" onClick={onVolver}>‹ Mis trabajos</button>
-        <b>{o.equipo.codigo}</b>
-      </div>
+    <section className={`pid-card reg-tarjeta reg-cabecera ${estado.tono}`} aria-label="Datos del trabajo">
       <div>
-        <h2>{[h.orden_produccion.numero, h.producto ? nombreProducto(h.producto) : "Producto"].join(" · ")}</h2>
+        <div className="reg-linea">
+          <h2 className="reg-id">{h.orden_produccion.numero}</h2>
+          <span className={`pid-badge ${estado.tono}`}>{estado.label}</span>
+        </div>
+        <p><b>{h.producto ? nombreProducto(h.producto) : "Producto"}</b></p>
         {h.pedido?.cliente && <p className="reg-nota">{h.pedido.cliente}</p>}
       </div>
-      {h.fase?.objetivo_kg && (
-        <>
-          <div className="reg-linea">
-            <span><b className="reg-hecho">{fmt(h.fase.hecho_kg, 2)}</b> de {numero(h.fase.objetivo_kg, 2)} kg</span>
-            <b>{pendiente > 0 ? `Faltan ${fmt(pendiente, 2)} kg` : "Completo"}</b>
-          </div>
-          <Barra avance={h.fase.avance} />
-        </>
-      )}
+      <dl className="reg-cuatro">
+        {cifras.filter(([, kg]) => kg !== null).map(([titulo, kg, falta]) => <div key={titulo} className={falta ? "falta" : undefined}><dt>{titulo}</dt><dd>{corto(kg)} kg</dd></div>)}
+      </dl>
+      {h.fase?.objetivo_kg && <Barra avance={h.fase.avance} />}
+      {noAlcanza && disponible > 0 && <p className="reg-nota">{o.mezcla ? "La mezcla" : "El material"} disponible no alcanza para terminar{area === "extrusion" ? "" : `: ${num(o.wip.por_recibir) > 0 ? `vienen ${fmt(o.wip.por_recibir, 2)} kg en camino` : "falta que entregue el área anterior"}`}.</p>}
       {o.maquina_programada && o.estado !== "completada" && (
         <p className="reg-nota">En el Plan semanal está en {o.maquina_programada.codigo}. Puedes trabajarlo en {o.equipo.codigo}: también cuenta en Trabajos del día.</p>
       )}
@@ -89,7 +94,14 @@ function Datos({ hoja: h, onVolver }: { hoja: Hoja; onVolver: () => void }) {
 }
 
 /** Hoja de una etapa: qué toca hacer ahora, lo ya anotado y lo que se usa de vez en cuando. */
-export function HojaTrabajo({ etapa, area, onVolver }: { etapa: number; area: AreaRegistro; onVolver: () => void }) {
+export function HojaTrabajo({ etapa, area, siguientes, onVolver, onElegir }: {
+  etapa: number;
+  area: AreaRegistro;
+  /** Lo demás que tiene por hacer la misma máquina. */
+  siguientes: Trabajo[];
+  onVolver: () => void;
+  onElegir: (trabajo: Trabajo) => void;
+}) {
   const q = useHoja(etapa);
   const accion = useAccionEjecucion();
   const [mensaje, setMensaje] = useState<Mensaje | null>(null);
@@ -142,129 +154,141 @@ export function HojaTrabajo({ etapa, area, onVolver }: { etapa: number; area: Ar
 
   return (
     <div className="reg-hoja">
-      <Datos hoja={h} onVolver={onVolver} />
+      <Datos hoja={h} area={area} />
 
-      <div className="reg-ahora">
-        {mensaje && <div ref={aviso} className={`pid-banner reg-aviso ${mensaje.tipo}`} role={mensaje.tipo === "error" ? "alert" : "status"}>{textoDe(mensaje, area, h)}</div>}
-        <KilosDeMas hoja={h} />
+      <div className="reg-derecha">
+        <div className="reg-ahora">
+          {mensaje && <div ref={aviso} className={`pid-banner reg-aviso ${mensaje.tipo}`} role={mensaje.tipo === "error" ? "alert" : "status"}>{textoDe(mensaje, area, h)}</div>}
+          <KilosDeMas hoja={h} />
 
-        {o.estado === "pendiente" && (
-          <ParaIniciar hoja={h} ocupado={ocupado} onIniciar={() => void ejecutar(() => ejecucionApi.iniciar(etapa))} onMaquina={equipo => void ejecutar(() => ejecucionApi.cambiarMaquina(etapa, equipo))} />
-        )}
-        {!h.puede_ejecutar && <p className="reg-nota">Solo un Operador de Producción puede registrar.</p>}
+          {o.estado === "pendiente" && (
+            <ParaIniciar hoja={h} ocupado={ocupado} onIniciar={() => void ejecutar(() => ejecucionApi.iniciar(etapa))} onMaquina={equipo => void ejecutar(() => ejecucionApi.cambiarMaquina(etapa, equipo))} />
+          )}
+          {!h.puede_ejecutar && <p className="reg-nota">Solo un Operador de Producción puede registrar.</p>}
 
-        {o.estado === "en_proceso" && o.detenida && (
-          <section className="pid-card reg-tarjeta reg-parada" aria-label="Máquina parada">
-            <h2>Máquina parada</h2>
-            <p>{parada?.motivo}, desde las {hora(parada?.inicio ?? null)}. Mientras está parada no se anota producción.</p>
-            {activa && <button type="button" className="reg-boton verde" disabled={ocupado} onClick={() => void ejecutar(() => registroApi.reanudar(etapa))}>Volver a arrancar</button>}
-          </section>
-        )}
-
-        {activa && !o.detenida && (
-          <>
-            {confeccion && (
-              <div className="reg-pregunta" role="group" aria-label="¿Qué vas a anotar?">
-                <span>¿Qué vas a anotar?</span>
-                <div className="reg-dos">
-                  <button type="button" className={`reg-opcion${usada ? "" : " sel"}`} aria-pressed={!usada} onClick={() => setUsada(false)}>Un paquete listo</button>
-                  <button type="button" className={`reg-opcion${usada ? " sel" : ""}`} aria-pressed={usada} onClick={() => setUsada(true)}>Una bobina usada</button>
-                </div>
-              </div>
-            )}
-            <section className="pid-card reg-tarjeta" aria-label="Anotar">
-              {area === "refilado"
-                ? <FormCorte key={version} hoja={h} ocupado={ocupado} onEnviar={d => void guardar("cortes", () => registroApi.corte(etapa, d))} />
-                : confeccion && usada
-                  ? <FormBobina key={version} hoja={h} ocupado={ocupado} onEnviar={d => void guardar("bobinas", () => registroApi.bobina(etapa, { ...d, visto: ultimo(h.bobinas) }))} />
-                  : <FormPieza key={version} area={area} hoja={h} ocupado={ocupado} onEnviar={d => void guardar("piezas", () => registroApi.pieza(etapa, { ...d, visto: ultimo(h.piezas) }))} />}
+          {o.estado === "en_proceso" && o.detenida && (
+            <section className="pid-card reg-tarjeta reg-parada" aria-label="Máquina parada">
+              <h2>Máquina parada</h2>
+              <p>{parada?.motivo}, desde las {hora(parada?.inicio ?? null)}. Mientras está parada no se anota producción.</p>
+              {activa && <button type="button" className="reg-boton verde" disabled={ocupado} onClick={() => void ejecutar(() => registroApi.reanudar(etapa))}>Volver a arrancar</button>}
             </section>
-          </>
-        )}
+          )}
 
-        {o.estado === "completada" && (
-          <section className="pid-card reg-tarjeta" aria-label="Trabajo terminado">
-            <h2>Trabajo terminado</h2>
-            <p>Lo que sigue es la revisión de Calidad y la entrega.</p>
-            {h.puede_ejecutar && num(o.wip.por_procesar) > 0 && (panel === "sobrante" ? (
-              <>
-                <FormMerma area={area} hoja={h} sobrante={o.wip.por_procesar!} ocupado={ocupado} onEnviar={d => void enPanel(() => ejecucionApi.registrarMerma(etapa, d))} />
-                <button type="button" className="reg-enlace" onClick={() => setPanel(null)}>Cancelar</button>
-              </>
-            ) : (
-              <>
-                <p><b>Sobraron {fmt(o.wip.por_procesar, 2)} kg</b> que recibió {o.etapa} y nadie usó. Si ya no sirven, anótalos; si sirven, pásalos a otra área en <Link className="pid-link" to="/produccion/wip">WIP</Link>.</p>
-                <button type="button" className="reg-boton" onClick={() => setPanel("sobrante")}>Anotar lo que sobró como {DESPERDICIO}</button>
-              </>
-            ))}
-            <button type="button" className="reg-boton azul" onClick={onVolver}>Ver mis otros trabajos</button>
-            <Link className="reg-boton" to={`/produccion/ejecucion?id=${h.orden_produccion.id}`}>Ir a Calidad y entregas</Link>
+          {activa && !o.detenida && (
+            <>
+              {confeccion && (
+                <div className="reg-pregunta" role="group" aria-label="¿Qué vas a anotar?">
+                  <span>¿Qué vas a anotar?</span>
+                  <div className="reg-dos">
+                    <button type="button" className={`reg-opcion${usada ? "" : " sel"}`} aria-pressed={!usada} onClick={() => setUsada(false)}>Un paquete listo</button>
+                    <button type="button" className={`reg-opcion${usada ? " sel" : ""}`} aria-pressed={usada} onClick={() => setUsada(true)}>Una bobina usada</button>
+                  </div>
+                </div>
+              )}
+              <section className="pid-card reg-tarjeta" aria-label="Anotar">
+                {area === "refilado"
+                  ? <FormCorte key={version} hoja={h} ocupado={ocupado} onEnviar={d => void guardar("cortes", () => registroApi.corte(etapa, d))} />
+                  : confeccion && usada
+                    ? <FormBobina key={version} hoja={h} ocupado={ocupado} onEnviar={d => void guardar("bobinas", () => registroApi.bobina(etapa, { ...d, visto: ultimo(h.bobinas) }))} />
+                    : <FormPieza key={version} area={area} hoja={h} ocupado={ocupado} onEnviar={d => void guardar("piezas", () => registroApi.pieza(etapa, { ...d, visto: ultimo(h.piezas) }))} />}
+              </section>
+            </>
+          )}
+
+          {o.estado === "completada" && (
+            <section className="pid-card reg-tarjeta" aria-label="Trabajo terminado">
+              <h2>Trabajo terminado</h2>
+              <p>Lo que sigue es la revisión de Calidad y la entrega.</p>
+              {h.puede_ejecutar && num(o.wip.por_procesar) > 0 && (panel === "sobrante" ? (
+                <>
+                  <FormMerma area={area} hoja={h} sobrante={o.wip.por_procesar!} ocupado={ocupado} onEnviar={d => void enPanel(() => ejecucionApi.registrarMerma(etapa, d))} />
+                  <button type="button" className="reg-enlace" onClick={() => setPanel(null)}>Cancelar</button>
+                </>
+              ) : (
+                <>
+                  <p><b>Sobraron {fmt(o.wip.por_procesar, 2)} kg</b> que recibió {o.etapa} y nadie usó. Si ya no sirven, anótalos; si sirven, pásalos a otra área en <Link className="pid-link" to="/produccion/wip">WIP</Link>.</p>
+                  <button type="button" className="reg-boton" onClick={() => setPanel("sobrante")}>Anotar lo que sobró como {DESPERDICIO}</button>
+                </>
+              ))}
+              <button type="button" className="reg-boton azul" onClick={onVolver}>Ver las máquinas</button>
+              <Link className="reg-boton" to={`/produccion/ejecucion?id=${h.orden_produccion.id}`}>Ir a Calidad y entregas</Link>
+            </section>
+          )}
+        </div>
+
+        {area === "flexografia" && <SeccionTintas hoja={h} etapa={etapa} editable={activa} ocupado={ocupado} onGuardar={d => ejecutar(() => registroApi.insumo(etapa, d))} />}
+
+        {o.estado !== "pendiente" && (
+          <section className="pid-card reg-tarjeta" aria-label="Lo anotado">
+            {area === "refilado" && <CortesAnotados hoja={h} onAnular={anulable("cortes", c => `Corte de la bobina ${c.bobina} · ${fmt(c.peso, 2)} kg`)} />}
+            {area !== "refilado" && !(confeccion && usada) && <PiezasAnotadas area={area} hoja={h} onAnular={anulable("piezas", p => `${nombrePieza(area, p)} · ${fmt(p.peso_neto, 2)} kg`)} />}
+            {confeccion && usada && <BobinasUsadas hoja={h} onAnular={anulable("bobinas", b => `Bobina ${b.bobina}`)} />}
+            <DesperdiciosAparte filas={h.desperdicios} onAnular={h.puede_ejecutar ? d => setAnular({ tipo: "desperdicios", id: d.id, nombre: `${d.clasificacion} · ${fmt(d.cantidad, 2)} ${d.unidad}` }) : null} />
+            <Totales area={area} totales={h.totales} />
+            {desdeEjecucion > 0 && (
+              <p className="reg-nota">Además hay {fmt(desdeEjecucion, 2)} kg registrados desde <Link className="pid-link" to={`/produccion/ejecucion?id=${h.orden_produccion.id}`}>Ejecución</Link>.</p>
+            )}
+            {h.paradas.length > 0 && (
+              <details className="reg-mas">
+                <summary>Paradas ({h.paradas.length})</summary>
+                <ul className="reg-paradas">{h.paradas.map(p => <li key={p.id}>{fecha(p.inicio)} {hora(p.inicio)}{p.fin ? ` a ${hora(p.fin)} (${p.minutos} min)` : " · sigue parada"}: {p.motivo}</li>)}</ul>
+              </details>
+            )}
           </section>
         )}
       </div>
 
-      {area === "flexografia" && <SeccionTintas hoja={h} etapa={etapa} editable={activa} ocupado={ocupado} onGuardar={d => ejecutar(() => registroApi.insumo(etapa, d))} />}
-
-      {o.estado !== "pendiente" && (
-        <section className="pid-card reg-tarjeta" aria-label="Lo anotado">
-          {area === "refilado" && <CortesAnotados hoja={h} onAnular={anulable("cortes", c => `Corte de la bobina ${c.bobina} · ${fmt(c.peso, 2)} kg`)} />}
-          {area !== "refilado" && !(confeccion && usada) && <PiezasAnotadas area={area} hoja={h} onAnular={anulable("piezas", p => `${nombrePieza(area, p)} · ${fmt(p.peso_neto, 2)} kg`)} />}
-          {confeccion && usada && <BobinasUsadas hoja={h} onAnular={anulable("bobinas", b => `Bobina ${b.bobina}`)} />}
-          <DesperdiciosAparte filas={h.desperdicios} onAnular={h.puede_ejecutar ? d => setAnular({ tipo: "desperdicios", id: d.id, nombre: `${d.clasificacion} · ${fmt(d.cantidad, 2)} ${d.unidad}` }) : null} />
-          <Totales area={area} totales={h.totales} />
-          {desdeEjecucion > 0 && (
-            <p className="reg-nota">Además hay {fmt(desdeEjecucion, 2)} kg registrados desde <Link className="pid-link" to={`/produccion/ejecucion?id=${h.orden_produccion.id}`}>Ejecución</Link>.</p>
-          )}
-          {h.paradas.length > 0 && (
-            <details className="reg-mas">
-              <summary>Paradas ({h.paradas.length})</summary>
-              <ul className="reg-paradas">{h.paradas.map(p => <li key={p.id}>{fecha(p.inicio)} {hora(p.inicio)}{p.fin ? ` a ${hora(p.fin)} (${p.minutos} min)` : " · sigue parada"}: {p.motivo}</li>)}</ul>
-            </details>
-          )}
-        </section>
-      )}
-
-      {activa && (
-        <div className="reg-acciones">
-          {!panel && (
-            <>
-              <div className="reg-dos">
-                {!o.detenida && <button type="button" className="reg-boton" onClick={() => setPanel("detener")}>Parar la máquina</button>}
+      <div className="reg-izquierda">
+        {activa && (
+          <div className="reg-acciones">
+            {!panel && (
+              <section className="pid-card reg-tarjeta" aria-label="Otras acciones">
+                {!o.detenida && <button type="button" className="reg-boton rojo" onClick={() => setPanel("detener")}>Parar la máquina</button>}
+                <button type="button" className="reg-boton" onClick={() => setPanel("scrap")}>Anotar {DESPERDICIO} aparte</button>
                 {!o.detenida && <button type="button" className="reg-boton" disabled={!o.registros} onClick={() => setPanel("finalizar")}>Terminar trabajo</button>}
-              </div>
-              {!o.detenida && !o.registros && <p className="reg-nota">Para terminar, primero anota lo que produjiste.</p>}
-              {o.detenida && <p className="reg-nota">Para terminar el trabajo, primero vuelve a arrancar la máquina.</p>}
-              <button type="button" className="reg-enlace" onClick={() => setPanel("scrap")}>Anotar {DESPERDICIO} aparte</button>
-            </>
-          )}
-          {panel && (
-            <section ref={mostrar} className="pid-card reg-tarjeta" aria-label="Confirmar">
-              {panel === "detener" && (
-                <>
-                  <h2>¿Por qué paras la máquina?</h2>
-                  <Motivos opciones={MOTIVOS_PARADA} ocupado={ocupado} onEnviar={motivo => void enPanel(() => registroApi.detener(etapa, motivo))} />
-                </>
-              )}
-              {panel === "scrap" && (
-                <>
-                  <h2>{mayuscula(DESPERDICIO)} que no es de una bobina</h2>
-                  <FormMerma area={area} hoja={h} ocupado={ocupado} onEnviar={d => void enPanel(() => ejecucionApi.registrarMerma(etapa, d))} />
-                </>
-              )}
-              {panel === "finalizar" && (
-                <>
-                  <h2>{incompleta ? `${pendiente > 0 ? `Faltan ${fmt(pendiente, 2)} kg. ` : ""}¿Por qué terminas antes?` : "¿Terminar este trabajo?"}</h2>
-                  <p>Después ya no podrás anotar más en {o.etapa}.</p>
-                  {incompleta
-                    ? <Motivos opciones={MOTIVOS_TERMINAR} confirmar="Terminar trabajo" ocupado={ocupado} onEnviar={finalizar} />
-                    : <button type="button" className="reg-boton azul" disabled={ocupado} onClick={() => finalizar("")}>Terminar trabajo</button>}
-                </>
-              )}
-              <button type="button" className="reg-enlace" onClick={() => setPanel(null)}>Cancelar</button>
-            </section>
-          )}
-        </div>
-      )}
+                {!o.detenida && !o.registros && <p className="reg-nota">Para terminar, primero anota lo que produjiste.</p>}
+                {o.detenida && <p className="reg-nota">Para terminar el trabajo, primero vuelve a arrancar la máquina.</p>}
+              </section>
+            )}
+            {panel && (
+              <section ref={mostrar} className="pid-card reg-tarjeta" aria-label="Confirmar">
+                {panel === "detener" && (
+                  <>
+                    <h2>¿Por qué paras la máquina?</h2>
+                    <Motivos opciones={MOTIVOS_PARADA} ocupado={ocupado} onEnviar={motivo => void enPanel(() => registroApi.detener(etapa, motivo))} />
+                  </>
+                )}
+                {panel === "scrap" && (
+                  <>
+                    <h2>{mayuscula(DESPERDICIO)} que no es de una bobina</h2>
+                    <FormMerma area={area} hoja={h} ocupado={ocupado} onEnviar={d => void enPanel(() => ejecucionApi.registrarMerma(etapa, d))} />
+                  </>
+                )}
+                {panel === "finalizar" && (
+                  <>
+                    <h2>{incompleta ? `${pendiente > 0 ? `Faltan ${fmt(pendiente, 2)} kg. ` : ""}¿Por qué terminas antes?` : "¿Terminar este trabajo?"}</h2>
+                    <p>Después ya no podrás anotar más en {o.etapa}.</p>
+                    {incompleta
+                      ? <Motivos opciones={MOTIVOS_TERMINAR} confirmar="Terminar trabajo" ocupado={ocupado} onEnviar={finalizar} />
+                      : <button type="button" className="reg-boton azul" disabled={ocupado} onClick={() => finalizar("")}>Terminar trabajo</button>}
+                  </>
+                )}
+                <button type="button" className="reg-enlace" onClick={() => setPanel(null)}>Cancelar</button>
+              </section>
+            )}
+          </div>
+        )}
+        <section className="pid-card reg-tarjeta" aria-label="Siguientes trabajos">
+          <h2>Siguientes trabajos</h2>
+          {!siguientes.length && <p className="reg-nota">{o.equipo.codigo} no tiene más trabajos por hacer.</p>}
+          {siguientes.map(t => (
+            <button key={t.etapa.id} type="button" className="reg-suyo" onClick={() => onElegir(t)}>
+              <span><b>{t.id.orden_produccion.numero}</b>{t.id.producto && ` · ${nombreProducto(t.id.producto)}`}<small>{estadoDe(t).label}</small></span>
+              {t.fase?.objetivo_kg && <b>{corto(t.fase.pendiente_kg ?? t.fase.objetivo_kg)} kg</b>}
+            </button>
+          ))}
+        </section>
+      </div>
 
       {anular && (
         <Ventana abierta onCerrar={() => setAnular(null)} titulo="Anular" subtitulo={anular.nombre}>

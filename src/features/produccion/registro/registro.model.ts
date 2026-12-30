@@ -2,7 +2,7 @@ import type { IdEjecucion, Operacion } from "../ejecucion/ejecucion.types";
 import { coincide } from "../materiales/materiales.model";
 import { fmt, num } from "../programacion/programacion.model";
 import type { FaseKg } from "../programacion/programacion.types";
-import type { AreaRegistro, Hoja, Pieza, TipoDesperdicio } from "./registro.types";
+import type { AreaRegistro, Hoja, MaquinaTurno, Pieza, TipoDesperdicio } from "./registro.types";
 
 export const AREAS: Array<{ clave: AreaRegistro; nombre: string }> = [
   { clave: "extrusion", nombre: "Extrusión" },
@@ -52,35 +52,45 @@ export const MOTIVOS_ANULAR = ["Peso mal anotado", "Se anotó dos veces"];
 export const mayuscula = (texto: string) => texto.charAt(0).toUpperCase() + texto.slice(1);
 
 /** En qué está un trabajo y si el operador ya puede hacer algo con él. */
-export function estadoDe({ etapa }: Trabajo): { label: string; tono: string; toca: boolean } {
-  if (etapa.detenida) return { label: "Máquina parada", tono: "pendiente", toca: true };
-  if (etapa.paso === "producir") return { label: "Trabajando", tono: "en_curso", toca: true };
+export function estadoDe({ etapa }: Pick<Trabajo, "etapa">): { label: string; tono: string; toca: boolean } {
+  if (etapa.detenida) return { label: "Parada", tono: "parada", toca: true };
+  if (etapa.paso === "producir") return { label: "Trabajando", tono: "finalizado", toca: true };
   if (etapa.paso === "recibir") return { label: "Por recibir", tono: "pendiente", toca: false };
   if (etapa.paso === "esperar") return { label: "Sin material", tono: "neutral", toca: false };
   if (etapa.mezcla?.impide_iniciar) return { label: "Falta la mezcla", tono: "pendiente", toca: false };
-  return { label: "Por iniciar", tono: "finalizado", toca: true };
+  return { label: "Por iniciar", tono: "en_curso", toca: true };
 }
 
-export interface MaquinaConTrabajos {
+export interface Tarjeta {
   codigo: string;
-  /** El primero es el que manda: lo que está en marcha o lo que ya se puede iniciar. */
+  /** El primero es el que manda: lo que está en marcha o lo que ya se puede iniciar. Vacío: máquina libre. */
   trabajos: Trabajo[];
+  /** Falta si no se pudo leer el turno. */
+  maquina?: MaquinaTurno;
 }
 
-/** Una entrada por máquina, por código. `esperan`: a las que todavía les falta material, mezcla o recibir. */
-export function porMaquina(trabajos: Trabajo[], busqueda = ""): { listas: MaquinaConTrabajos[]; esperan: MaquinaConTrabajos[] } {
-  const grupos = new Map<string, Trabajo[]>();
+/** Una por máquina, por código; las que no tienen trabajo van al final. */
+export function tarjetasDe(trabajos: Trabajo[], maquinas: MaquinaTurno[], busqueda = ""): Tarjeta[] {
+  const tarjetas = new Map<string, Tarjeta>();
+  for (const maquina of maquinas) {
+    // Una máquina con trabajos que no coinciden no se muestra como libre.
+    const ocupada = trabajos.some(t => t.etapa.equipo.codigo === maquina.codigo);
+    if (!ocupada && coincide(busqueda, maquina.codigo, maquina.nombre)) tarjetas.set(maquina.codigo, { codigo: maquina.codigo, trabajos: [], maquina });
+  }
   for (const t of trabajos) {
     const { equipo } = t.etapa;
     if (!coincide(busqueda, equipo.codigo, equipo.nombre, t.id.orden_produccion.numero, t.id.pedido?.numero, t.id.pedido?.cliente, t.id.producto?.nombre, t.id.producto?.medida)) continue;
-    grupos.set(equipo.codigo, [...(grupos.get(equipo.codigo) ?? []), t]);
+    const tarjeta = tarjetas.get(equipo.codigo) ?? { codigo: equipo.codigo, trabajos: [], maquina: maquinas.find(m => m.codigo === equipo.codigo) };
+    tarjeta.trabajos.push(t);
+    tarjetas.set(equipo.codigo, tarjeta);
   }
-  const maquinas = [...grupos]
-    .map(([codigo, suyos]) => ({ codigo, trabajos: suyos.sort((a, b) => Number(estadoDe(b).toca) - Number(estadoDe(a).toca)) }))
-    .sort((a, b) => a.codigo.localeCompare(b.codigo, "es", { numeric: true }));
-  const lista = (m: MaquinaConTrabajos) => estadoDe(m.trabajos[0]).toca;
-  return { listas: maquinas.filter(lista), esperan: maquinas.filter(m => !lista(m)) };
+  return [...tarjetas.values()]
+    .map(m => ({ ...m, trabajos: m.trabajos.sort((a, b) => Number(estadoDe(b).toca) - Number(estadoDe(a).toca)) }))
+    .sort((a, b) => Number(!a.trabajos.length) - Number(!b.trabajos.length) || a.codigo.localeCompare(b.codigo, "es", { numeric: true }));
 }
+
+/** Kilos sin decimales de más: 320 y 110,50. */
+export const corto = (kg: string | number | null | undefined) => fmt(num(kg), Number.isInteger(num(kg)) ? 0 : 2);
 
 /** Flexografía conserva el número con el que la bobina salió de Extrusión. */
 export const nombrePieza = (area: AreaRegistro, p: Pieza) =>
