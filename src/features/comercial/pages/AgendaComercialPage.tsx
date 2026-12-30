@@ -218,7 +218,7 @@ export default function AgendaComercialPage() {
         />
       )}
       {ventana?.tipo === "cancelada" && <AvisoCancelada actividad={ventana.actividad} onClose={() => setVentana(null)} />}
-      {aviso && <Toast open {...aviso} onClose={() => setAviso(null)} />}
+      {aviso && <Toast open segundos={4} {...aviso} onClose={() => setAviso(null)} />}
     </div>
   );
 }
