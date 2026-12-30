@@ -40,7 +40,8 @@ import { fechaRecordatorioEnvio } from "@/features/comercial/utils/entrega";
 import RegistrarEnvioComercialModal, { type MedioEnvioComercial } from "../components/ofertas/RegistrarEnvioComercialModal";
 import PdfPreviewModal from "@/features/productos/PDFPreViewModal";
 import Toast from "@/components/ui/Toast";
-import { useRevisionTecnicaCotizacion } from "@/features/produccion/revision-tecnica.hooks";
+import { revisionTecnicaQueryKeys, useRevisionTecnicaCotizacion } from "@/features/produccion/revision-tecnica.hooks";
+import { MotivosNoViable } from "@/features/viabilidad/requerimientos/ViabilidadPreviaPanel";
 import { respuestaError } from "../utils/respuestaError";
 import { textoDocumento } from "../utils/datosContacto";
 import { cantidadConUnidad, dinero, esPorKg, nombreUnidades, numero, opcionesPedido, sumaKilos, unidadDelPedido, unidadesASalir, ventaPorSegunUnidad } from "../utils/peso";
@@ -526,6 +527,7 @@ export default function RequerimientoDetallePage() {
                 queryClient.invalidateQueries({ queryKey: comercialQueryKeys.solicitud(solicitudId) }),
                 queryClient.invalidateQueries({ queryKey: comercialQueryKeys.cotizacionesVersiones() }),
             ]);
+            void queryClient.invalidateQueries({ queryKey: revisionTecnicaQueryKeys.all });
             if (hayCambioTecnico && resultadoEdicion?.cotizacion_version && resultadoEdicion.cotizacion_version !== versionSeleccionada?.id) {
                 seleccionarVersion(resultadoEdicion.cotizacion_version);
             }
@@ -777,7 +779,8 @@ export default function RequerimientoDetallePage() {
         };
         // Cada ejecutivo gestiona las ofertas de sus clientes; las demás solo las consulta.
         const gestiona = Boolean(cuentaComercial?.puede_editar);
-        const esBorrador = gestiona && versionSeleccionada.estado === "borrador";
+        // Al corregir un producto ya revisado nace otra versión; la anterior queda como historial.
+        const esBorrador = gestiona && versionSeleccionada.estado === "borrador" && versionSeleccionada.id === versionesCotizacion[0]?.id;
         const esEnviada = gestiona && versionSeleccionada.estado === "enviada";
         const ultimaVersion = versionesCotizacion[0];
         const puedeCrearVersion = Boolean(gestiona && ultimaVersion && ultimaVersion.id === versionSeleccionada.id && !["aceptada", "borrador", "anulada"].includes(versionSeleccionada.estado) && !["activa", "cerrada", "anulada"].includes(cotizacionDeSolicitud.estado));
@@ -820,7 +823,7 @@ export default function RequerimientoDetallePage() {
             {esBorrador && !envioBloqueadoPorRevision && <button type="button" onClick={() => { setErrorAccionOferta(""); setAccionOferta("enviar"); }} disabled={!lineasVersionSeleccionada.length} className="w-full rounded-lg bg-blue-700 px-3 py-2.5 text-xs font-semibold text-white disabled:opacity-50">✓ Guardar y registrar envío</button>}
             {(esBorrador || esEnviada) && lineasSinPeso.length > 0 && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Falta el peso en kg de: {lineasSinPeso.map((linea) => linea.producto?.nombre || `Producto nuevo (${linea.cotizacionDetalle.id})`).join(", ")}. Sin peso no hay precio: {esBorrador ? "completa el material, el micraje y las medidas para poder enviar la oferta." : "prepara una nueva versión con el material, el micraje y las medidas completos antes de registrar la aceptación."}</p>}
             {esBorrador && lineasSinEvaluacionViabilidad.length > 0 && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">El envío está bloqueado porque falta la evaluación automática de viabilidad de: {lineasSinEvaluacionViabilidad.map((linea) => linea.producto?.nombre || `Producto nuevo (${linea.cotizacionDetalle.id})`).join(", ")}.</p>}
-            {esBorrador && productosSinAprobacionTecnica.length > 0 && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">El envío está bloqueado hasta que Producción apruebe: {productosSinAprobacionTecnica.map((linea) => linea.producto?.nombre || `Producto nuevo (${linea.cotizacionDetalle.id})`).join(", ")}.</p>}
+            {esBorrador && productosSinAprobacionTecnica.length > 0 && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">El envío está bloqueado hasta que Producción apruebe o corrijas: {productosSinAprobacionTecnica.map((linea) => linea.producto?.nombre || `Producto nuevo (${linea.cotizacionDetalle.id})`).join(", ")}.</p>}
             {reabiertaSinReenviar && avisoPrecio}
             {esEnviada && <>
                 <button type="button" onClick={() => { setErrorAccionOferta(""); setAccionOferta("aceptar"); }} className="w-full rounded-lg bg-emerald-700 px-3 py-2.5 text-xs font-semibold text-white">✓ Registrar aceptación del cliente</button>
@@ -872,6 +875,7 @@ export default function RequerimientoDetallePage() {
                 // Lo homologado no cambia de características: para eso se crea otro producto.
                 const caracteristicasFijas = !especificacion || especificacion.homologado;
                 const editing = lineaEditandoId === detalle.id && formLinea;
+                const enRevision = productosSinAprobacionTecnica.includes(linea) ? revisionTecnica?.productos.find((item) => item.cotizacion_detalle === detalle.id) : undefined;
                 const esBobinaLinea = esBobina(linea);
                 const salen = unidadesASalir(detalle.peso_kg, detalle.peso_unitario_kg);
                 const pendiente = !esBorrador ? "" : !(Number(detalle.peso_kg) > 0) ? "Falta el peso" : !(Number(detalle.precio_lista) > 0) ? "Falta el precio" : "";
@@ -886,7 +890,7 @@ export default function RequerimientoDetallePage() {
                         reciente={detalle.id === lineaReciente}
                         miniatura={especificacion?.archivo_color_impresion && <EnlaceDiseno archivo={especificacion.archivo_color_impresion} medida="h-9 w-9" />}
                         acciones={esBorrador && <>
-                            <button type="button" onClick={() => iniciarEdicionLinea(linea)} aria-label={`Actualizar ${nombreProducto}`} className={ACCION}>Actualizar</button>
+                            <button type="button" onClick={() => iniciarEdicionLinea(linea)} aria-label={`Actualizar ${nombreProducto}`} className={ACCION}>{enRevision ? "Corregir producto" : "Actualizar"}</button>
                             <button type="button" onClick={() => void eliminarLinea(detalle.id)} aria-label={`Quitar ${nombreProducto}`} className={QUITAR}>Quitar</button>
                         </>}
                         detalles={<>
@@ -906,6 +910,10 @@ export default function RequerimientoDetallePage() {
                         <div className="@xl:row-span-2 @xl:text-right"><span className={ETIQUETA}>Importe</span><p className="text-sm font-bold text-slate-900">{monedaVisible} {dinero(importe)}</p><PrecioUnidad tipo={esBobinaLinea ? "bobina" : "bolsa"} moneda={monedaVisible} linea={detalle} /></div>
                         <PesosLinea tipo={esBobinaLinea ? "bobina" : "bolsa"} unidad={detalle.unidad_comercial} kilos={Number(detalle.peso_kg) || 0} pesoUnitario={detalle.peso_unitario_kg} />
                     </FilaProducto>
+                    {enRevision && <div className="space-y-1 border-t border-amber-200 bg-amber-50 px-3 py-2 text-amber-950">
+                        <p className="whitespace-pre-wrap text-sm"><b>{enRevision.estado === "observado" ? "Producción pide corregir: " : "En revisión de Producción."}</b>{enRevision.estado === "observado" && enRevision.observacion_tecnica}</p>
+                        {Boolean(enRevision.motivos_no_viable?.length) && <MotivosNoViable motivos={enRevision.motivos_no_viable!} />}
+                    </div>}
                     {editing && <VentanaActividad
                         ancha titulo="Actualizar producto" descripcion={nombreProducto} guardar="Guardar cambios"
                         guardando={guardandoLinea} error={errorLinea}

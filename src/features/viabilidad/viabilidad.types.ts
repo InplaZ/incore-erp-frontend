@@ -51,6 +51,12 @@ export interface ResultadoMaquinaViabilidad {
 }
 
 
+/** Área donde ninguna máquina puede con el producto. */
+export interface MotivoNoViable {
+  proceso: string;
+  maquinas: ResultadoMaquinaViabilidad[];
+}
+
 export interface EvaluarViabilidadResponse {
   exito: boolean;
   evaluacion_viabilidad: number | null;

@@ -1,4 +1,5 @@
 
+import { Fragment } from "react";
 import {
   AlertTriangle,
   Check,
@@ -11,9 +12,9 @@ import {
 } from "lucide-react";
 
 import Seccion from "@/components/ui/Seccion";
-import type { EvaluarViabilidadResponse } from "@/features/viabilidad/viabilidad.types";
+import type { EvaluarViabilidadResponse, MotivoNoViable, ResultadoMaquinaViabilidad } from "@/features/viabilidad/viabilidad.types";
 
-import { resumirProceso, type EstadoMaquina } from "./viabilidadPrevia.model";
+import { maquinaMasCercana, resumirProceso, type EstadoMaquina } from "./viabilidadPrevia.model";
 
 interface ViabilidadPreviaPanelProps {
   resultado: EvaluarViabilidadResponse | null;
@@ -36,6 +37,57 @@ const iconosMaquina: Record<EstadoMaquina, React.ReactNode> = {
 
 function nombreProceso(proceso: string) {
   return nombresProceso[proceso.toLowerCase()] ?? proceso;
+}
+
+/** Las máquinas de un área, juntando las que se descartan por lo mismo. */
+function agrupadasPorMotivo(maquinas: ResultadoMaquinaViabilidad[]) {
+  const grupos = new Map<string, string[]>();
+  for (const { nombre, nota } of resumirProceso({ viable: false, resultados_evaluacion: maquinas }).maquinas) {
+    grupos.set(nota, [...(grupos.get(nota) ?? []), nombre]);
+  }
+  return [...grupos].map(([nota, nombres]) => ({ nota, nombres: nombres.join(", ") }));
+}
+
+/** Por qué un producto salió no viable: qué dato falla en cada área y hasta dónde llega la máquina más cercana. */
+export function MotivosNoViable({ motivos }: { motivos: MotivoNoViable[] }) {
+  return (
+    <div className="@container text-sm text-foreground">
+      <p className="flex items-center gap-1.5 font-semibold"><AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />Ninguna máquina puede hacerlo</p>
+      <ul className="mt-1 divide-y divide-border">
+        {motivos.map(({ proceso, maquinas }) => {
+          const cercana = maquinaMasCercana(maquinas);
+          return (
+            <li key={proceso} className="grid gap-x-4 gap-y-1 py-1.5 @md:grid-cols-[6rem_minmax(0,1fr)]">
+              <b className="font-semibold">{nombreProceso(proceso)}</b>
+              {cercana ? (
+                <div className="space-y-1">
+                  {cercana.fallas.map(({ pide, admite }, i) => (
+                    <p key={pide} className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                      <span className="rounded bg-red-100 px-2 py-0.5 font-medium text-red-800 dark:bg-red-400/15 dark:text-red-300">{pide}</span>
+                      <span>{i === 0 && <span className="text-muted-foreground">{cercana.nombre}, la más cercana: </span>}<b className="font-semibold">{admite}</b></span>
+                    </p>
+                  ))}
+                </div>
+              ) : <p>{maquinas.length === 0 ? "Ninguna máquina registrada trabaja este material." : "Las máquinas que podrían hacerlo no están operativas."}</p>}
+            </li>
+          );
+        })}
+      </ul>
+      {motivos.some(({ maquinas }) => maquinas.length > 1) && (
+        <details>
+          <summary className="w-fit cursor-pointer py-1 font-medium text-primary">Ver todas las máquinas</summary>
+          {motivos.map(({ proceso, maquinas }) => maquinas.length > 0 && (
+            <div key={proceso} className="mt-1">
+              <p className="text-xs font-semibold text-muted-foreground">{nombreProceso(proceso)}</p>
+              <dl className="grid gap-x-4 @md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+                {agrupadasPorMotivo(maquinas).map(({ nota, nombres }) => <Fragment key={nota}><dt>{nombres}</dt><dd className="mb-1 text-muted-foreground">{nota}</dd></Fragment>)}
+              </dl>
+            </div>
+          ))}
+        </details>
+      )}
+    </div>
+  );
 }
 
 export default function ViabilidadPreviaPanel({

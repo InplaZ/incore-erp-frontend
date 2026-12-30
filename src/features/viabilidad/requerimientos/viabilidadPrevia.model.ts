@@ -165,6 +165,46 @@ function resumirMaquina(maquina: ResultadoMaquinaViabilidad): MaquinaResumen {
   };
 }
 
+/** Lo que se pide y no se puede, con lo que admite la máquina. */
+export interface FallaMaquina { pide: string; admite: string }
+
+const MEDIDAS: Record<string, [nombre: string, unidad: string]> = {
+  micronaje: ["Micraje", "micras"], ancho: ["Ancho", "cm"], ancho_bobina: ["Ancho", "cm"], ancho_producto: ["Ancho", "cm"],
+  largo_producto: ["Largo", "cm"], fuelle: ["Fuelle", "cm"], fuelle_producto: ["Fuelle", "cm"], colores: ["Impresión de", "colores"],
+};
+
+/** Las fallas de una máquina y qué tan lejos está de poder: en cada límite, la proporción que se pasa. */
+function fallasDe(maquina: ResultadoMaquinaViabilidad) {
+  const fallas = new Map<string, FallaMaquina & { lejos: number }>();
+  for (const c of criteriosDe(maquina).filter((criterio) => criterio.cumple === false)) {
+    const medida = MEDIDAS[c.criterio];
+    const nombre = medida?.[0] ?? (DATOS[c.criterio] ?? c.criterio.replaceAll("_", " ")).replace(/^./, (letra) => letra.toUpperCase());
+    // El ancho del producto y el de la bobina son la misma falla: queda la primera.
+    if (fallas.has(nombre)) continue;
+    const limites = rango(c);
+    const { min, max } = (c.valor_capacidad ?? {}) as { min?: unknown; max?: unknown };
+    const valor = typeof c.valor_solicitado === "object" || vacio(c.valor_solicitado) ? null : Number(c.valor_solicitado);
+    const sinCargar = Boolean(limites) && Number(max) === 0;
+    fallas.set(nombre, {
+      pide: medida ? [nombre, valor === null ? "" : numero(valor), valor === null ? "" : medida[1]].filter(Boolean).join(" ") : `${nombre} ${vacio(c.valor_solicitado) ? "" : texto(c.valor_solicitado)}`.trim(),
+      admite: sinCargar ? "sin límite cargado" : limites && medida ? `${limites} ${medida[1]}` : typeof c.valor_capacidad === "object" && !Array.isArray(c.valor_capacidad) || vacio(c.valor_capacidad) ? "no lo hace" : texto(c.valor_capacidad),
+      lejos: !limites || valor === null || sinCargar ? 1 : valor > Number(max) ? (valor - Number(max)) / Number(max) : (Number(min) - valor) / Number(min),
+    });
+  }
+  return [...fallas.values()];
+}
+
+/** La máquina del área que menos cosas incumple y, si empatan, la de límite más próximo a lo pedido. */
+export function maquinaMasCercana(maquinas: ResultadoMaquinaViabilidad[]): { nombre: string; fallas: FallaMaquina[] } | null {
+  const lejos = (fallas: Array<{ lejos: number }>) => fallas.reduce((total, f) => total + f.lejos, 0);
+  return obtenerMaquinas({ viable: false, resultados_evaluacion: maquinas })
+    // La Troqueladora no fabrica la bolsa: no es una alternativa.
+    .filter((m) => !m.es_troqueladora)
+    .map((m) => ({ nombre: m.equipo ?? "Máquina", fallas: fallasDe(m) }))
+    .filter((m) => m.fallas.length > 0)
+    .sort((a, b) => a.fallas.length - b.fallas.length || lejos(a.fallas) - lejos(b.fallas))[0] ?? null;
+}
+
 const maquinasTexto = (cantidad: number) => `${cantidad} ${cantidad === 1 ? "máquina" : "máquinas"}`;
 
 /** Qué máquinas del área siguen en carrera con lo ingresado hasta ahora y por qué salieron las demás. */

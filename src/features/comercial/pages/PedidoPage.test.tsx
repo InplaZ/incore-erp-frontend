@@ -62,20 +62,34 @@ const abrir = () => {
 
 describe("Confirmar pedido", () => {
   beforeEach(() => { confirmar.mockReset(); ejecutivo = null; });
-  afterEach(cleanup);
+  afterEach(() => { cleanup(); extraPedido = {}; historial = []; linea = {}; });
+
+  it("muestra la entrega y el pago que se confirman, y pide marcar la revisión", () => {
+    extraPedido = { fecha_entrega_comprometida: "2027-01-12", anticipo_recibido: "4", observaciones: "Entregar por la mañana" };
+    historial = [{ id: 1, numero: 1, moneda: "BOB", precio_total: "10", vigente: true, fecha_aceptacion: null, revision_tecnica: null, detalles: [], condiciones_comerciales: { forma_pago: "Contado", plazo_entrega_dias: 15, tipo_dias: "calendario", tipo_lugar_entrega: "casa_matriz" } }];
+    linea = { cantidad: 100, unidad_comercial: "kg", peso_unitario_kg: 0.02 };
+    abrir();
+    const pantalla = within(screen.getByRole("dialog"));
+    for (const dato of ["12 ene 2027", "15 días calendario", "INPLAZ · Casa Matriz", "Contado", "Bs 4,00", "Bs 6,00", "Entregar por la mañana", "≈ 5.000 bolsas"]) {
+      expect(pantalla.getByText(dato), dato).toBeTruthy();
+    }
+    const boton = pantalla.getByRole("button", { name: "Confirmar pedido" }) as HTMLButtonElement;
+    expect(boton.disabled).toBe(true);
+    fireEvent.click(pantalla.getByRole("checkbox"));
+    expect(boton.disabled).toBe(false);
+  });
 
   it("muestra la ejecutiva del cliente y no a quien tiene la sesión abierta", () => {
     ejecutivo = "Ana Rojas";
     abrir();
     expect(screen.getByText("Ana Rojas")).toBeTruthy();
-    expect(screen.getByText("Maria Lopez")).toBeTruthy();
+    expect(screen.queryByText("Maria Lopez")).toBeNull();
     expect(screen.queryByText(/no tiene ejecutiva asignada/)).toBeNull();
   });
 
   it("avisa que el cliente no tiene responsable y que quedó asignado al confirmar", async () => {
     confirmar.mockResolvedValue({ exito: true, estado: "confirmado", cliente_asignado: true, notificacion_jefe_produccion_enviada: true, notificacion_almacenes_enviada: false });
     abrir();
-    expect(screen.getByText("Sin asignar")).toBeTruthy();
     expect(screen.getByText(/no tiene ejecutiva asignada/)).toBeTruthy();
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(screen.getByRole("button", { name: "Confirmar pedido" }));
@@ -158,12 +172,38 @@ describe("Aprobar las órdenes de trabajo", () => {
 
   it("el aviso abre el pedido con lo que cambió Producción y la ejecutiva la aprueba", () => {
     desdeAviso();
-    expect(screen.getByText("Falta: 1 OT por aprobar.")).toBeTruthy();
-    expect(screen.getByRole("listitem").textContent).toBe("Extrusión · Material: PEBD → PEAD");
+    expect(screen.getByRole("heading", { name: "Revisar órdenes de trabajo · PED-7" })).toBeTruthy();
+    expect(screen.getByText("Producción cambió 1 dato de lo que confirmaste")).toBeTruthy();
+    expect(within(screen.getByRole("dialog")).getAllByRole("cell").map(celda => celda.textContent)).toEqual(["Extrusión · Material", "PEBD", "PEAD"]);
     expect(screen.queryByRole("button", { name: /Editar parámetros|Homologar/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Aprobar" }));
     fireEvent.click(screen.getByRole("button", { name: "Confirmar aprobación" }));
     expect(revisar.mock.calls[0][0]).toEqual({ ordenId: 20, decision: "aceptar", observaciones: "" });
+  });
+
+  it("muestra solo el producto; la entrega, el pago y los precios están en el pedido completo", () => {
+    desdeAviso();
+    const pantalla = within(screen.getByRole("dialog"));
+    expect(pantalla.getByRole("button", { name: "Ver PDF de la OT" })).toBeTruthy();
+    expect(pantalla.queryByText(/Total del pedido|Forma de pago|Precio por kg|Subtotal/)).toBeNull();
+    fireEvent.click(pantalla.getByRole("button", { name: "Ver pedido completo" }));
+    expect(screen.getByText("Total del pedido")).toBeTruthy();
+    expect(screen.getByText("Falta: 1 OT por aprobar.")).toBeTruthy();
+  });
+
+  it("«Revisar OT» abre la revisión y el resto de la fila el pedido completo", () => {
+    render(<MemoryRouter><PedidoPage /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: "Revisar OT" }));
+    expect(screen.getByRole("heading", { name: /^Revisar órdenes/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
+    fireEvent.click(screen.getByRole("button", { name: "PED-7" }));
+    expect(screen.getByRole("heading", { name: "Pedido PED-7" })).toBeTruthy();
+  });
+
+  it("si Producción no cambió nada, lo dice", () => {
+    ordenes = [{ ...(ordenes[0] as object), modificados: [] }];
+    desdeAviso();
+    expect(screen.getByText("Producción no cambió las características que confirmaste.")).toBeTruthy();
   });
 
   it("rechazar exige el motivo", () => {
@@ -185,6 +225,7 @@ describe("Aprobar las órdenes de trabajo", () => {
   });
 
   it("con la OT aprobada y el producto sin homologar todavía no es oficial", () => {
+    ordenes = [{ ...(ordenes[0] as object), estado: "aceptada" }];
     extraPedido = { ...extraPedido, estado: "pendiente_homologacion", ordenes: { ...cuenta, por_aprobar: 0, aceptadas: 1, por_homologar: 1 } };
     desdeAviso();
     expect(screen.getByText("Falta: 1 producto por homologar en Almacenes.")).toBeTruthy();
@@ -193,6 +234,7 @@ describe("Aprobar las órdenes de trabajo", () => {
   });
 
   it("un pedido oficial enlaza a su seguimiento", () => {
+    ordenes = [{ ...(ordenes[0] as object), estado: "aceptada" }];
     extraPedido = { ...extraPedido, estado: "habilitado_produccion", ordenes: { ...cuenta, por_aprobar: 0, aceptadas: 1 } };
     desdeAviso();
     expect(screen.getByRole("link", { name: "Ver seguimiento de producción" }).getAttribute("href")).toBe("/produccion/pedidos-ids/7");

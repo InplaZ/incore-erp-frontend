@@ -66,10 +66,11 @@ import type {
   FormalizarCotizacionWizardPayload,
 } from "@/features/comercial/comercial.types";
 
-import type { EvaluarViabilidadPayload, EvaluarViabilidadResponse } from "@/features/viabilidad/viabilidad.types";
+import type { EvaluarViabilidadPayload, EvaluarViabilidadResponse, MotivoNoViable } from "@/features/viabilidad/viabilidad.types";
 import { useEvaluarViabilidad } from "@/features/viabilidad/viabilidad.hook";
 import { viabilidadApi } from "@/features/viabilidad/viabilidad.api";
 
+import { MotivosNoViable } from "@/features/viabilidad/requerimientos/ViabilidadPreviaPanel";
 import ViabilidadAnalizando from "@/features/viabilidad/requerimientos/ViabilidadAnalizando";
 import ViabilidadResultado from "@/features/viabilidad/requerimientos/ViabilidadResultado";
 import RequerimientoStepProducto from "@/features/comercial/components/requerimientos/RequerimientoStepProducto";
@@ -100,8 +101,8 @@ type CotizacionLineaBorrador = NonNullable<FormalizarCotizacionWizardPayload["de
   // Resultado de la preevaluación local. Solo se usa para controlar acciones
   // antes de persistir la línea; nunca se envía como dato del backend.
   resultado_viabilidad?: "viable" | "no_viable" | "pendiente" | string | null;
-  // Motivos técnicos concretos de la preevaluación, solo para informar al usuario.
-  detalle_viabilidad?: string[];
+  // Qué falló en la preevaluación, solo para informar al usuario.
+  motivos_no_viable?: MotivoNoViable[];
   // Parámetros de cotización configurados por línea.
   cotizador_margen_id?: string;
   cotizador_mano_obra_kg?: string;
@@ -111,60 +112,13 @@ type CotizacionLineaBorrador = NonNullable<FormalizarCotizacionWizardPayload["de
   peso_total_kg?: string | null;
 };
 
-const nombresProcesosViabilidad: Record<string, string> = {
-  extrusion: "Extrusión",
-  flexografia: "Flexografía",
-  confeccion: "Confección",
-};
-
-function formatearValorViabilidad(valor: unknown): string {
-  if (valor == null || valor === "") return "No especificado";
-  if (typeof valor === "object") {
-    const rango = valor as { min?: unknown; max?: unknown };
-    if ("min" in rango || "max" in rango) {
-      return `${rango.min ?? "—"} a ${rango.max ?? "—"}`;
-    }
-    return JSON.stringify(valor);
-  }
-  return String(valor);
-}
-
-function obtenerDetalleProblemasViabilidad(
-  resultado: EvaluarViabilidadResponse | null,
-): string[] {
+/** Áreas que no pueden con el producto, con todas sus máquinas evaluadas. */
+function motivosNoViable(resultado: EvaluarViabilidadResponse | null): MotivoNoViable[] {
   if (!resultado || (resultado.estado_global ?? (resultado.viable_global ? "viable" : "no_viable")) !== "no_viable") return [];
-
-  const problemas: string[] = [];
-  for (const proceso of resultado.procesos_no_viables ?? []) {
+  return (resultado.procesos_no_viables ?? []).map((proceso) => {
     const detalle = resultado.resultados_por_proceso?.[proceso];
-    const maquinas = [
-      ...(detalle?.resultados_evaluacion ?? detalle?.resultados ?? []),
-      ...(detalle?.no_viables ?? []),
-    ];
-    let encontroCriterio = false;
-
-    for (const maquina of maquinas) {
-      const criterios = maquina.criterios ?? maquina.criterios_evaluados ?? [];
-      for (const criterio of criterios) {
-        if (criterio.cumple !== false) continue;
-        encontroCriterio = true;
-        const nombreCriterio = criterio.criterio
-          .replaceAll("_", " ")
-          .replace(/^./, (letra) => letra.toUpperCase());
-        const valores = criterio.valor_solicitado != null || criterio.valor_capacidad != null
-          ? ` (solicitado: ${formatearValorViabilidad(criterio.valor_solicitado)}; capacidad: ${formatearValorViabilidad(criterio.valor_capacidad)})`
-          : "";
-        const equipo = maquina.equipo ? `${maquina.equipo} · ` : "";
-        problemas.push(`${nombresProcesosViabilidad[proceso.toLowerCase()] ?? proceso}: ${equipo}${nombreCriterio}. ${criterio.mensaje ?? "No cumple la capacidad técnica registrada."}${valores}`);
-      }
-    }
-
-    if (!encontroCriterio) {
-      problemas.push(`${nombresProcesosViabilidad[proceso.toLowerCase()] ?? proceso}: no se encontró una máquina con capacidad compatible para este proceso.`);
-    }
-  }
-
-  return [...new Set(problemas)];
+    return { proceso, maquinas: detalle?.resultados_evaluacion ?? detalle?.resultados ?? detalle?.no_viables ?? [] };
+  });
 }
 
 function extraerMaterialesCotizador(data: unknown): MaterialCotizador[] {
@@ -1044,8 +998,8 @@ export default function RequerimientosPage() {
         resultado_viabilidad: esProductoNuevo
           ? (resultadoViabilidad?.estado_global ?? (resultadoViabilidad?.viable_global === true ? "viable" : resultadoViabilidad?.viable_global === false ? "no_viable" : "pendiente"))
           : null,
-        detalle_viabilidad: esProductoNuevo
-          ? obtenerDetalleProblemasViabilidad(resultadoViabilidad)
+        motivos_no_viable: esProductoNuevo
+          ? motivosNoViable(resultadoViabilidad)
           : [],
       };
       setLineasCotizacion((actuales) => [...actuales, linea]);
@@ -1166,7 +1120,7 @@ export default function RequerimientosPage() {
             cotizador_costos_indirectos_kg: _indirectos,
             cotizador_factura: _factura,
             resultado_viabilidad: _resultadoViabilidad,
-            detalle_viabilidad: _detalleViabilidad,
+            motivos_no_viable: _motivosNoViable,
             especificacion,
             especificacion_bolsa,
             especificacion_bobina,
@@ -1602,15 +1556,10 @@ export default function RequerimientosPage() {
           : hayProductoNuevoSinViabilidadFavorable
             ? lineasCotizacion
                 .filter((linea) => !linea.producto_version_id && linea.resultado_viabilidad?.trim().toLowerCase() !== "viable")
-                .map((linea) => {
-                  const estado = linea.resultado_viabilidad?.trim().toLowerCase();
-                  const encabezado = `${linea.nombre}: ${estado === "no_viable" ? "requiere revisión y aprobación del Jefe de Producción" : "requiere completar la evaluación técnica"}`;
-                  const detalle = linea.detalle_viabilidad?.length
-                    ? ` — ${linea.detalle_viabilidad.join("; ")}`
-                    : "";
-                  return `${encabezado}${detalle}`;
-                })
-                .join("\n")
+                .map((linea) => <div key={linea.key} className="not-first:mt-3">
+                  <p className="mb-1.5 text-sm"><b>{linea.nombre}</b>{linea.resultado_viabilidad?.trim().toLowerCase() === "no_viable" ? ": debe revisarlo el Jefe de Producción." : ": falta completar la evaluación técnica."}</p>
+                  {Boolean(linea.motivos_no_viable?.length) && <MotivosNoViable motivos={linea.motivos_no_viable!} />}
+                </div>)
             : undefined}
         onBack={() => (ofertaSinGuardar ? setDestinoPendiente("/requerimientoListPage") : navigate("/requerimientoListPage"))}
         onAddProduct={() => setMostrarCatalogo(true)}
@@ -2246,7 +2195,7 @@ export default function RequerimientosPage() {
               }
               return "pendiente";
             })(),
-            detalle_viabilidad: obtenerDetalleProblemasViabilidad(evaluacionViabilidad),
+            motivos_no_viable: motivosNoViable(evaluacionViabilidad),
           };
 
           setLineasCotizacion((actuales) => [

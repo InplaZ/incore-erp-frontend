@@ -1,3 +1,4 @@
+import type { MotivoNoViable } from "@/features/viabilidad/viabilidad.types";
 //=================================
 //DEFINE LA ESTRUCTURA DE LOS DATOS
 //================================
@@ -1568,6 +1569,10 @@ export interface RevisionTecnicaProducto {
   evaluador: number | null;
   fecha_evaluacion: string | null;
   created_at: string;
+  /** Áreas donde ninguna máquina puede con el producto. Solo llega al abrir una revisión. */
+  motivos_no_viable?: MotivoNoViable[] | null;
+  /** Lo que el Jefe observó de este producto en una versión anterior; `corregido` si después cambió. */
+  observacion_anterior?: { version: number; observacion: string; corregido: boolean } | null;
 }
 
 export interface RevisionTecnicaOferta {
@@ -1580,7 +1585,7 @@ export interface RevisionTecnicaOferta {
     estado: EstadoPedido;
     cliente: string;
   } | null;
-  cotizacion: { id: number; numero: string; version_id: number; version: number; cliente: string; moneda: "BOB" | "USD"; precio_total: string; estado: EstadoCotizacionVersion } | null;
+  cotizacion: { id: number; numero: string; version_id: number; version: number; cliente: string; moneda: "BOB" | "USD"; precio_total: string; estado: EstadoCotizacionVersion; solicitud?: number; es_ultima?: boolean } | null;
   version_aceptada: {
     id: number;
     cotizacion: string;

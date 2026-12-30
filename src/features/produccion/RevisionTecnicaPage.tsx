@@ -1,291 +1,358 @@
-import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { AlertCircle, Check, CheckCircle2, ClipboardCheck, Factory, MessageSquare, RefreshCw } from "lucide-react";
-import { PageHeader } from "@/components/ui/PageHeader";
-import Button from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
-import { LoadingState } from "@/components/ui/States";
-import { useListaDetalle } from "@/hooks/usePosicion";
-import Toast from "@/components/ui/Toast";
-import type { EspecificacionTecnicaSnapshot, RevisionTecnicaOferta, SnapshotValor } from "@/features/comercial/comercial.types";
-import { useEvaluarProductoRevision, useRevisionTecnica, useRevisionesTecnicas } from "./revision-tecnica.hooks";
+/**
+ * Revisión técnica — el Jefe de Producción aprueba u observa los productos nuevos de una cotización.
+ * Se trabaja como una cola: a la izquierda lo que falta, a la derecha la ficha con su decisión.
+ */
+import { useId, useMemo, useState, type FormEvent } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { AlertCircle, Check, ChevronRight, RefreshCw, Search, X } from "lucide-react";
+
+import { CATEGORIA } from "@/app/config/categorias";
 import { useAuthStore } from "@/app/store/auth.store";
+import Button from "@/components/ui/Button";
+import { LoadingState } from "@/components/ui/States";
+import type { RevisionTecnicaOferta, RevisionTecnicaProducto } from "@/features/comercial/comercial.types";
+import { MotivosNoViable } from "@/features/viabilidad/requerimientos/ViabilidadPreviaPanel";
+import { useListaDetalle } from "@/hooks/usePosicion";
+import { formatDateTime, timeAgo } from "@/utils";
+import { mensajeError } from "./programacion/programacion.model";
+import { useEvaluarProductoRevision, useRevisionTecnica, useRevisionesTecnicas } from "./revision-tecnica.hooks";
+import { FILTROS, clienteDe, enFiltro, esHistorial, fichaDe, filtrarRevisiones, pendientesDe, porEvaluar, seEvalua, tituloDe, versionDe, type FiltroRevision } from "./revision-tecnica.model";
 import "./listas.css";
 
-type EstadoFiltro = "todas" | "pendiente" | "observada" | "aprobada";
+type Resultado = "aprobar" | "observar";
 
-const stateLabels = { pendiente: "Pendiente", observada: "Observada", aprobada: "Aprobada" } as const;
-const stateClasses = {
-  pendiente: "border-amber-200 bg-amber-50 text-amber-800",
-  observada: "border-orange-200 bg-orange-50 text-orange-800",
-  aprobada: "border-emerald-200 bg-emerald-50 text-emerald-800",
+const ESTADOS = {
+  pendiente: { label: "Pendiente", clase: "bg-amber-100 text-amber-900 dark:bg-amber-400/15 dark:text-amber-300" },
+  observado: { label: "Observado", clase: "bg-orange-100 text-orange-900 dark:bg-orange-400/15 dark:text-orange-300" },
+  aprobado: { label: "Aprobado", clase: "bg-emerald-100 text-emerald-900 dark:bg-emerald-400/15 dark:text-emerald-300" },
 } as const;
 
-function dateTime(value?: string | null) {
-  if (!value) return "Sin fecha registrada";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "Sin fecha registrada" : date.toLocaleString("es-BO", { dateStyle: "medium", timeStyle: "short" });
-}
-
-function money(value: string, moneda: "BOB" | "USD") {
-  const amount = Number(value).toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  return `${moneda === "BOB" ? "Bs" : "USD"} ${amount}`;
-}
-
-function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message : "No se pudo registrar la evaluación.";
+function dinero(r: RevisionTecnicaOferta) {
+  const origen = r.cotizacion ?? r.version_aceptada;
+  if (!origen) return "";
+  return `${origen.moneda === "BOB" ? "Bs" : "USD"} ${Number(origen.precio_total).toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 export default function RevisionTecnicaPage() {
-  const { data: revisiones = [], isLoading, isError, error, refetch, isFetching } = useRevisionesTecnicas();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const requestedRevisionId = Number(searchParams.get("revision"));
-  const { data: linkedRevision } = useRevisionTecnica(requestedRevisionId > 0 ? requestedRevisionId : null);
-  const [filter, setFilter] = useState<EstadoFiltro>("pendiente");
-  const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [observaciones, setObservaciones] = useState<Record<number, string>>({});
-  const [feedback, setFeedback] = useState<{ kind: "success" | "error"; text: string } | null>(null);
-  const [toast, setToast] = useState<{ title: string; description: string } | null>(null);
-  const evaluate = useEvaluarProductoRevision();
-  const canEvaluate = useAuthStore(state =>
-    state.roles.some(role => role.name === "Jefe de Producción") &&
-    state.hasPermission("evaluate_revisiontecnicaoferta")
-  );
+  const { data, isLoading, error, refetch, isFetching } = useRevisionesTecnicas();
+  const revisiones = useMemo(() => data ?? [], [data]);
+  const [params, setParams] = useSearchParams();
+  const [filtro, setFiltro] = useState<FiltroRevision>("por_evaluar");
+  const [busqueda, setBusqueda] = useState("");
+  const [borradores, setBorradores] = useState<Record<number, string>>({});
+  const [hecho, setHecho] = useState<string | null>(null);
+  const evaluar = useEvaluarProductoRevision();
+  const puedeEvaluar = useAuthStore(state =>
+    state.roles.some(role => role.name === "Jefe de Producción") && state.hasPermission("evaluate_revisiontecnicaoferta"));
 
-  useEffect(() => {
-    if (!requestedRevisionId || !revisiones.some((revision) => revision.id === requestedRevisionId)) return;
-    setFilter("todas");
-    setSelectedId(requestedRevisionId);
-  }, [requestedRevisionId, revisiones]);
+  const visibles = useMemo(() => filtrarRevisiones(revisiones, filtro, busqueda), [revisiones, filtro, busqueda]);
 
-  const visible = useMemo(
-    () => filter === "todas" ? revisiones : revisiones.filter(revision => revision.estado === filter),
-    [filter, revisiones],
-  );
-  const selected = linkedRevision?.id === requestedRevisionId
-    ? linkedRevision
-    : revisiones.find(revision => revision.id === selectedId) ?? visible[0] ?? null;
-  // Lo que eligió la persona: con poco ancho se ve solo eso, sin la lista.
-  const elegida = selectedId !== null || requestedRevisionId > 0 ? selected?.id ?? null : null;
+  // `revision` llega en el enlace del aviso o al elegir en la lista. En la computadora, sin elegir, se abre la primera
+  // y se queda ahí aunque al evaluarla salga del filtro: la pantalla nunca cambia sola de revisión.
+  const elegida = Number(params.get("revision")) || null;
+  const [primera, setPrimera] = useState<number | null>(null);
+  if (visibles.length > 0 && !revisiones.some(r => r.id === primera)) setPrimera(visibles[0].id);
+  const abiertaId = elegida ?? primera;
+  // El motivo de «no viable» solo viene al abrir la revisión. Un aviso también puede llevar a una que no está en la lista.
+  const completa = useRevisionTecnica(data ? abiertaId : null);
+  const abierta = completa.data ?? revisiones.find(r => r.id === abiertaId);
+  const siguiente = filtrarRevisiones(revisiones, "por_evaluar", "").find(r => r.id !== abierta?.id);
+
   const { lista, detalle } = useListaDetalle(elegida, !isLoading);
   const elegir = (id: number | null) => {
-    setSelectedId(id);
-    setFeedback(null);
-    // El enlace del aviso ya cumplió: si se queda, vuelve a abrir su revisión.
-    if (requestedRevisionId) setSearchParams({}, { replace: true });
+    setHecho(null);
+    setParams(id ? { revision: String(id) } : {});
   };
-  const soloLista = elegida !== null ? "max-xl:hidden" : "";
+  const filtrar = (nuevo: FiltroRevision) => {
+    setFiltro(nuevo);
+    setPrimera(null);
+    elegir(null);
+  };
 
-  const submitEvaluation = async (productoId: number, resultado: "aprobar" | "observar") => {
-    const observacion = (observaciones[productoId] ?? "").trim();
-    if (resultado === "observar" && !observacion) {
-      setFeedback({ kind: "error", text: "Escribe la razón técnica antes de observar el producto." });
-      return;
-    }
-    setFeedback(null);
-    evaluate.reset();
-    try {
-      await evaluate.mutateAsync({ productoId, resultado, observacion });
-      const title = resultado === "aprobar" ? "Producto aprobado" : "Producto observado";
-      const description = resultado === "aprobar"
-        ? "La aprobación técnica quedó registrada. Comercial podrá continuar cuando todos los productos estén aprobados."
-        : "La observación quedó registrada y se notificó a la ejecutiva comercial.";
-      setFeedback({ kind: "success", text: description });
-      setToast({ title, description });
-      setObservaciones(current => ({ ...current, [productoId]: "" }));
-    } catch (mutationError) {
-      setFeedback({ kind: "error", text: errorMessage(mutationError) });
-    }
+  const enviar = async (producto: RevisionTecnicaProducto, resultado: Resultado) => {
+    if (!abierta) return;
+    const quedan = abierta.productos.filter(p => p.estado === "pendiente" && p.id !== producto.id).length;
+    await evaluar.mutateAsync({ productoId: producto.id, resultado, observacion: (borradores[producto.id] ?? "").trim() });
+    setBorradores(actuales => ({ ...actuales, [producto.id]: "" }));
+    setHecho(`${producto.producto.nombre ?? "Producto"}: ${resultado === "aprobar" ? "aprobado" : "observado"}. ${quedan === 0 ? "Revisión terminada." : quedan === 1 ? "Falta 1 producto." : `Faltan ${quedan} productos.`}`);
   };
 
   if (isLoading) return <LoadingState message="Cargando revisiones técnicas…" />;
 
-  return <main className="pagina-larga mx-auto w-full max-w-[1500px] space-y-5 text-foreground">
-    {toast && <Toast open title={toast.title} description={toast.description} onClose={() => setToast(null)} />}
-    <div className={soloLista}><PageHeader
-      title="Revisión técnica de ofertas"
-      subtitle="Evalúa las especificaciones aceptadas, producto por producto."
-      breadcrumb={[{ label: "Producción" }, { label: "Revisión técnica" }]}
-      actions={<Button variant="outline" onClick={() => void refetch()} disabled={isFetching}><RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />Actualizar</Button>}
-    /></div>
+  // Con poco ancho se ve una cosa a la vez: la lista o la revisión elegida.
+  const soloLista = elegida ? "max-lg:hidden" : "";
 
-    {isError && <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">No se pudieron cargar las revisiones. {errorMessage(error)}</div>}
+  return (
+    <main className={`${CATEGORIA.produccion} pagina-larga mx-auto w-full max-w-[1500px] space-y-3 text-foreground`}>
+      <header className={`flex flex-wrap items-center gap-x-5 gap-y-2 ${soloLista}`}>
+        <h1 className="text-xl font-bold">Revisión técnica</h1>
+        <div className="flex flex-wrap gap-1" role="group" aria-label="Mostrar">
+          {FILTROS.map(f => (
+            <button
+              key={f.filtro}
+              type="button"
+              aria-pressed={filtro === f.filtro}
+              onClick={() => filtrar(f.filtro)}
+              className={`h-9 rounded-md px-3 text-sm font-medium transition ${filtro === f.filtro ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}
+            >
+              {f.label} <span className="tabular-nums">({revisiones.filter(r => enFiltro(r, f.filtro)).length})</span>
+            </button>
+          ))}
+        </div>
+        <div className="flex min-w-0 flex-1 items-center justify-end gap-2 max-sm:basis-full">
+          <label className="relative min-w-0 flex-1 sm:max-w-72">
+            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+            <input
+              type="search"
+              value={busqueda}
+              onChange={e => setBusqueda(e.target.value)}
+              placeholder="Cliente, cotización o producto"
+              aria-label="Buscar cliente, cotización o producto"
+              className="h-9 w-full rounded-md border border-border bg-card pl-8 pr-2 text-sm"
+            />
+          </label>
+          <Button variant="outline" size="sm" aria-label="Actualizar" title="Actualizar" onClick={() => void refetch()} disabled={isFetching}>
+            <RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />
+          </Button>
+        </div>
+      </header>
 
-    <div className={`grid gap-3 sm:grid-cols-3 ${soloLista}`}>
-      <SummaryCard label="Pendientes" value={revisiones.filter(item => item.estado === "pendiente").length} />
-      <SummaryCard label="Observadas" value={revisiones.filter(item => item.estado === "observada").length} />
-      <SummaryCard label="Aprobadas" value={revisiones.filter(item => item.estado === "aprobada").length} />
-    </div>
+      {error && <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">No se pudieron cargar las revisiones. {mensajeError(error)}</p>}
 
-    <div className={`flex flex-wrap gap-2 ${soloLista}`} role="group" aria-label="Filtrar revisiones">
-      {(["pendiente", "observada", "aprobada", "todas"] as EstadoFiltro[]).map(value => <button
-        key={value}
-        type="button"
-        onClick={() => { setFilter(value); elegir(null); }}
-        aria-pressed={filter === value}
-        className={`rounded-full border px-3 py-1.5 text-sm font-medium transition ${filter === value ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-muted-foreground hover:bg-muted"}`}
-      >{value === "todas" ? "Todas" : stateLabels[value]}</button>)}
-    </div>
+      {hecho && (
+        <div role="status" className="aviso-fijo flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md bg-emerald-700 px-3 py-1.5 text-sm font-medium text-white">
+          <span className="flex min-w-0 flex-1 items-center gap-2"><Check className="h-4 w-4 shrink-0" />{hecho}</span>
+          {siguiente && abierta && pendientesDe(abierta) === 0 && (
+            <button type="button" onClick={() => elegir(siguiente.id)} className="flex h-8 items-center gap-1 rounded-md bg-white/15 px-3 hover:bg-white/25">
+              Siguiente: {tituloDe(siguiente)}<ChevronRight className="h-4 w-4" />
+            </button>
+          )}
+          <button type="button" aria-label="Cerrar aviso" onClick={() => setHecho(null)} className="rounded p-1.5 hover:bg-white/15"><X className="h-4 w-4" /></button>
+        </div>
+      )}
 
-    {!isError && visible.length === 0 && !selected ? <Card className="p-10 text-center">
-      <ClipboardCheck className="mx-auto h-8 w-8 text-muted-foreground" />
-      <h2 className="mt-3 font-semibold">No hay revisiones {filter === "todas" ? "vigentes" : stateLabels[filter].toLowerCase()}</h2>
-      <p className="mt-1 text-sm text-muted-foreground">Las revisiones de productos nuevos aparecen antes del envío de la cotización.</p>
-    </Card> : <div className="grid gap-5 xl:grid-cols-[minmax(290px,0.75fr)_minmax(0,1.7fr)]">
-      <section aria-label="Lista de revisiones" className={`xl:sticky xl:top-20 xl:max-h-[calc(100dvh-8rem)] xl:overflow-y-auto ${soloLista}`} ref={lista}>
-        <div className="space-y-3">{visible.map(review => <button
-          key={review.id}
-          type="button"
-          data-elegida={selected?.id === review.id}
-          onClick={() => elegir(review.id)}
-          className={`w-full rounded-xl border p-4 text-left transition hover:border-primary/40 hover:shadow-sm ${selected?.id === review.id ? "border-primary bg-primary/5" : "border-border bg-card"}`}
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(240px,300px)_minmax(0,1fr)]">
+        <section
+          ref={lista}
+          aria-label="Lista de revisiones"
+          className={`divide-y divide-border overflow-hidden rounded-lg border border-border bg-card lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto ${soloLista}`}
         >
-          <div className="flex items-start justify-between gap-3">
-          <div><p className="font-semibold">{review.pedido ? `Pedido ${review.pedido.numero}` : `Cotización ${review.cotizacion?.numero ?? ""}`}</p><p className="mt-0.5 text-sm text-muted-foreground">{review.pedido?.cliente ?? review.cotizacion?.cliente}</p></div>
-            <StatusBadge status={review.estado} />
-          </div>
-          <p className="mt-3 text-sm">{review.cotizacion?.numero ?? review.version_aceptada?.cotizacion} · V{String(review.cotizacion?.version ?? review.version_aceptada?.numero ?? "—").padStart(2, "0")}</p>
-          <div className="mt-1 flex justify-between gap-2 text-xs text-muted-foreground"><span>{review.version_aceptada ? `Aceptación: ${dateTime(review.version_aceptada.fecha_aceptacion)}` : "Pendiente de envío"}</span><span>{money(review.cotizacion?.precio_total ?? review.version_aceptada?.precio_total ?? "0", review.cotizacion?.moneda ?? review.version_aceptada?.moneda ?? "BOB")}</span></div>
-          <p className="mt-2 text-xs text-muted-foreground">{review.productos.filter(item => item.estado !== "pendiente").length} de {review.productos.length} productos evaluados</p>
-        </button>)}</div>
-      </section>
+          {visibles.length === 0 && (
+            <p className="px-3 py-6 text-center text-sm text-muted-foreground">
+              {busqueda.trim() ? "Nada coincide con la búsqueda." : filtro === "por_evaluar" ? "Estás al día: no hay productos por evaluar." : "No hay revisiones aquí."}
+            </p>
+          )}
+          {visibles.map(r => <FilaRevision key={r.id} revision={r} activa={r.id === abierta?.id} onElegir={() => elegir(r.id)} />)}
+        </section>
 
-      <div ref={detalle} className="min-w-0">
-      {elegida !== null && <Button variant="outline" className="mb-3 xl:hidden" onClick={() => elegir(null)}>‹ Todas las revisiones</Button>}
-      {selected && <ReviewDetail
-        revision={selected}
-        observaciones={observaciones}
-        setObservaciones={setObservaciones}
-        feedback={feedback}
-        isSaving={evaluate.isPending}
-        readOnly={selected.version_aceptada ? !selected.version_aceptada.vigente : selected.cotizacion?.estado !== "borrador"}
-        canEvaluate={canEvaluate}
-        onEvaluate={submitEvaluation}
-      />}
+        <div ref={detalle} className={`min-w-0 ${elegida ? "" : "max-lg:hidden"}`}>
+          {elegida && <button type="button" onClick={() => elegir(null)} className="mb-2 h-9 text-sm font-medium text-primary lg:hidden">‹ Todas las revisiones</button>}
+          {abierta ? (
+            <DetalleRevision
+              key={abierta.id}
+              revision={abierta}
+              borradores={borradores}
+              onBorrador={(id, valor) => setBorradores(actuales => ({ ...actuales, [id]: valor }))}
+              guardando={evaluar.isPending}
+              puedeEvaluar={puedeEvaluar}
+              onEnviar={enviar}
+            />
+          ) : elegida && (
+            <p className="py-6 text-center text-sm text-muted-foreground">{completa.isError ? "Esta revisión ya no existe: el producto se corrigió y quedó viable." : "Cargando revisión…"}</p>
+          )}
+        </div>
       </div>
-    </div>}
-  </main>;
+    </main>
+  );
 }
 
-function SummaryCard({ label, value }: { label: string; value: number }) {
-  return <Card className="p-4"><p className="text-xs font-medium text-muted-foreground">{label}</p><p className="mt-1 text-2xl font-semibold">{value}</p></Card>;
+function FilaRevision({ revision: r, activa, onElegir }: { revision: RevisionTecnicaOferta; activa: boolean; onElegir: () => void }) {
+  const total = r.productos.length;
+  const pendientes = pendientesDe(r);
+  return (
+    <button
+      type="button"
+      data-elegida={activa}
+      aria-pressed={activa}
+      onClick={onElegir}
+      className={`block w-full border-l-[3px] px-3 py-2 text-left text-sm transition ${activa ? "border-l-primary bg-primary/10" : "border-l-transparent hover:bg-muted"}`}
+    >
+      <span className="flex items-baseline justify-between gap-2">
+        <span className="truncate font-semibold">{clienteDe(r)}</span>
+        <span className="shrink-0 text-xs text-muted-foreground">{timeAgo(r.created_at)}</span>
+      </span>
+      <span className="mt-0.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+        <span className="truncate">{tituloDe(r)} · {versionDe(r)}</span>
+        {porEvaluar(r)
+          ? <span className="shrink-0">{pendientes === total ? `${total} ${total === 1 ? "producto" : "productos"}` : `${total - pendientes} de ${total} listos`}</span>
+          : <Estado estado={r.estado === "observada" ? "observado" : r.estado === "aprobada" ? "aprobado" : "pendiente"} />}
+      </span>
+    </button>
+  );
 }
 
-function ReviewDetail({
-  revision, observaciones, setObservaciones, feedback, isSaving, readOnly, canEvaluate, onEvaluate,
-}: {
+function DetalleRevision({ revision: r, borradores, onBorrador, guardando, puedeEvaluar, onEnviar }: {
   revision: RevisionTecnicaOferta;
-  observaciones: Record<number, string>;
-  setObservaciones: React.Dispatch<React.SetStateAction<Record<number, string>>>;
-  feedback: { kind: "success" | "error"; text: string } | null;
-  isSaving: boolean;
-  readOnly: boolean;
-  canEvaluate: boolean;
-  onEvaluate: (productoId: number, resultado: "aprobar" | "observar") => void;
+  borradores: Record<number, string>;
+  onBorrador: (productoId: number, valor: string) => void;
+  guardando: boolean;
+  puedeEvaluar: boolean;
+  onEnviar: (producto: RevisionTecnicaProducto, resultado: Resultado) => Promise<void>;
 }) {
-  return <section aria-label="Detalle de revisión" className="min-w-0 space-y-4">
-    <Card className="p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div><div className="flex items-center gap-2"><Factory className="h-5 w-5 text-primary" /><h2 className="text-lg font-semibold">{revision.pedido ? `Pedido ${revision.pedido.numero}` : `Cotización ${revision.cotizacion?.numero ?? ""}`}</h2></div><p className="mt-1 text-sm text-muted-foreground">{revision.pedido?.cliente ?? revision.cotizacion?.cliente} · V{String(revision.cotizacion?.version ?? revision.version_aceptada?.numero ?? "—").padStart(2, "0")}</p></div>
-        <StatusBadge status={revision.estado} />
+  const abierta = seEvalua(r);
+  const aviso = !abierta
+    ? esHistorial(r) ? "Hay una versión más nueva: esta queda como historial, de solo lectura." : "La cotización ya no está en borrador: solo lectura."
+    : !puedeEvaluar && pendientesDe(r) > 0 ? "Solo el Jefe de Producción puede evaluar." : "";
+  return (
+    <section aria-label="Detalle de revisión" className="space-y-3">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+        <h2 className="text-lg font-semibold">{clienteDe(r)}</h2>
+        <p className="text-sm text-muted-foreground">
+          {[`${tituloDe(r)} ${versionDe(r)}`, r.version_aceptada?.fecha_aceptacion ? `aceptada ${formatDateTime(r.version_aceptada.fecha_aceptacion)}` : `recibida ${formatDateTime(r.created_at)}`, dinero(r)].filter(Boolean).join(" · ")}
+        </p>
       </div>
-      <div className="mt-4 grid gap-3 rounded-lg bg-muted/40 p-4 sm:grid-cols-2 lg:grid-cols-3">
-        <SummaryValue label={revision.version_aceptada ? "Aceptación del cliente" : "Estado comercial"} value={revision.version_aceptada ? dateTime(revision.version_aceptada.fecha_aceptacion) : "Pendiente de envío"} />
-        <SummaryValue label={revision.version_aceptada ? "Importe aceptado" : "Importe cotizado"} value={money(revision.cotizacion?.precio_total ?? revision.version_aceptada?.precio_total ?? "0", revision.cotizacion?.moneda ?? revision.version_aceptada?.moneda ?? "BOB")} />
-        <SummaryValue label="Inicio de revisión" value={dateTime(revision.fecha_inicio)} />
-      </div>
-      {readOnly && <p className="mt-3 rounded-md border border-border bg-muted/30 p-3 text-sm text-muted-foreground">Versión histórica: consulta de solo lectura.</p>}
-      {revision.observacion_general && <p className="mt-3 rounded-md border border-border p-3 text-sm">{revision.observacion_general}</p>}
-    </Card>
+      {aviso && <p className="text-sm text-muted-foreground">{aviso}</p>}
+      {!puedeEvaluar && r.cotizacion?.solicitud && (
+        <Link to={`/requerimientos/${r.cotizacion.solicitud}?version=${r.cotizacion.version_id}`} className="inline-flex items-center gap-1 text-sm font-medium text-primary">Abrir la oferta<ChevronRight className="h-4 w-4" /></Link>
+      )}
+      {r.observacion_general && <p className="whitespace-pre-wrap text-sm">{r.observacion_general}</p>}
+      {r.productos.map(p => (
+        <ProductoRevision
+          key={p.id}
+          producto={p}
+          borrador={borradores[p.id] ?? ""}
+          onBorrador={valor => onBorrador(p.id, valor)}
+          guardando={guardando}
+          evaluable={abierta && puedeEvaluar && p.estado === "pendiente"}
+          onEnviar={onEnviar}
+        />
+      ))}
+    </section>
+  );
+}
 
-    {feedback && <div role={feedback.kind === "error" ? "alert" : "status"} className={`rounded-lg border p-3 text-sm ${feedback.kind === "error" ? "border-destructive/30 bg-destructive/5 text-destructive" : "border-emerald-200 bg-emerald-50 text-emerald-800"}`}>{feedback.text}</div>}
+function ProductoRevision({ producto: p, borrador, onBorrador, guardando, evaluable, onEnviar }: {
+  producto: RevisionTecnicaProducto;
+  borrador: string;
+  onBorrador: (valor: string) => void;
+  guardando: boolean;
+  evaluable: boolean;
+  onEnviar: (producto: RevisionTecnicaProducto, resultado: Resultado) => Promise<void>;
+}) {
+  const id = useId();
+  const [decision, setDecision] = useState<Resultado | null>(borrador ? "observar" : null);
+  const [verFicha, setVerFicha] = useState<boolean | null>(null);
+  const [error, setError] = useState("");
+  // Lo ya evaluado se pliega solo: queda a la vista lo que falta.
+  const fichaVisible = verFicha ?? p.estado === "pendiente";
+  const nombre = p.producto.nombre ?? "Producto";
+  const decidir = (nueva: Resultado | null) => { setDecision(nueva); setError(""); };
 
-    <div className="space-y-3">
-      <div className="flex items-center justify-between"><h3 className="font-semibold">Productos de esta versión</h3><span className="text-xs text-muted-foreground">{revision.productos.length} producto(s)</span></div>
-      {revision.productos.map(product => <Card key={product.id} className="overflow-hidden">
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border p-4">
-          <div><p className="font-semibold">{product.producto.nombre ?? "Producto"}</p><p className="mt-1 text-xs text-muted-foreground">{product.producto.codigo ? `${product.producto.codigo} · ` : ""}Detalle #{product.cotizacion_detalle ?? product.pedido_detalle}{product.producto.tipo === "solicitado" ? " · solicitado por cliente" : ""}</p></div>
-          <StatusBadge status={product.estado} />
+  const enviar = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!decision) return;
+    if (decision === "observar" && !borrador.trim()) {
+      setError("Escribe qué hay que corregir.");
+      return;
+    }
+    setError("");
+    try {
+      await onEnviar(p, decision);
+      setDecision(null);
+    } catch (fallo) {
+      setError(mensajeError(fallo));
+    }
+  };
+
+  return (
+    <article aria-labelledby={`${id}-nombre`} className="rounded-lg border border-border bg-card">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
+        <div className="min-w-0 flex-1 basis-56">
+          <h3 id={`${id}-nombre`} className="font-semibold">{nombre}</h3>
+          <p className="text-xs text-muted-foreground">
+            {[p.producto.codigo, p.producto.tipo === "solicitado" ? "Solicitado por el cliente" : "De catálogo", p.fecha_evaluacion && `evaluado ${formatDateTime(p.fecha_evaluacion)}`].filter(Boolean).join(" · ")}
+          </p>
         </div>
-        <div className="grid gap-4 p-4 md:grid-cols-2">
-          <TechnicalSnapshot snapshot={product.producto} />
-          <div className="space-y-3">
-            {product.estado === "observado" && product.observacion_tecnica && <div className="rounded-md border border-orange-200 bg-orange-50 p-3 text-sm text-orange-900"><p className="mb-1 flex items-center gap-1.5 font-semibold"><MessageSquare className="h-4 w-4" />Observación técnica</p><p className="whitespace-pre-wrap">{product.observacion_tecnica}</p></div>}
-            {product.estado === "pendiente" && !readOnly && canEvaluate && <>
-              <label className="block text-xs font-medium text-muted-foreground">Observación técnica requerida para observar
-                <textarea value={observaciones[product.id] ?? ""} onChange={event => setObservaciones(current => ({ ...current, [product.id]: event.target.value }))} rows={3} placeholder="Describe el inconveniente técnico…" className="mt-1.5 w-full resize-y rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary" />
-              </label>
-              <div className="flex flex-wrap gap-2">
-                <Button onClick={() => onEvaluate(product.id, "aprobar")} disabled={isSaving}><Check className="h-4 w-4" />Aprobar producto</Button>
-                <Button variant="outline" onClick={() => onEvaluate(product.id, "observar")} disabled={isSaving}><AlertCircle className="h-4 w-4" />Observar</Button>
-              </div>
-            </>}
-            {product.estado === "pendiente" && !readOnly && !canEvaluate && <p className="text-xs text-muted-foreground">Solo el Jefe de Producción puede evaluar este producto.</p>}
-            {product.estado !== "pendiente" && <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><CheckCircle2 className="h-4 w-4" />Evaluado {dateTime(product.fecha_evaluacion)}</p>}
+        {evaluable && !decision && (
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" aria-label={`Observar ${nombre}`} onClick={() => decidir("observar")} disabled={guardando}><AlertCircle className="h-4 w-4" />Observar</Button>
+            <Button size="sm" aria-label={`Aprobar ${nombre}`} onClick={() => decidir("aprobar")} disabled={guardando}><Check className="h-4 w-4" />Aprobar</Button>
           </div>
-        </div>
-      </Card>)}
+        )}
+        {!evaluable && <Estado estado={p.estado} />}
+        {p.estado !== "pendiente" && (
+          <button type="button" aria-expanded={fichaVisible} onClick={() => setVerFicha(!fichaVisible)} className="h-9 text-sm font-medium text-primary">
+            {fichaVisible ? "Ocultar ficha" : "Ver ficha"}
+          </button>
+        )}
+      </div>
+
+      {p.estado !== "aprobado" && Boolean(p.motivos_no_viable?.length) && (
+        <div className="border-t border-border bg-amber-50/60 px-4 py-2 dark:bg-amber-400/5"><MotivosNoViable motivos={p.motivos_no_viable!} /></div>
+      )}
+      {p.estado === "pendiente" && p.observacion_anterior && (
+        <p className="whitespace-pre-wrap border-t border-border px-4 py-2.5 text-sm">
+          <b>Observado en la V{String(p.observacion_anterior.version).padStart(2, "0")}{p.observacion_anterior.corregido ? " y corregido después" : ", sin cambios desde entonces"}: </b>{p.observacion_anterior.observacion}
+        </p>
+      )}
+      {p.observacion_tecnica && <p className="whitespace-pre-wrap border-t border-border px-4 py-2.5 text-sm"><b>{p.estado === "observado" ? "Hay que corregir: " : "Nota: "}</b>{p.observacion_tecnica}</p>}
+
+      {evaluable && decision && (
+        <form onSubmit={enviar} className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border bg-muted/60 px-4 py-2.5">
+          {decision === "aprobar" ? (
+            <p className="min-w-0 flex-1 basis-56 text-sm"><b>¿Aprobar este producto?</b> No se podrá cambiar después.</p>
+          ) : (
+            <div className="basis-full">
+              <label htmlFor={`${id}-motivo`} className="text-sm font-semibold">¿Qué hay que corregir?</label>
+              <span className="text-sm text-muted-foreground"> Comercial lo leerá. No se podrá cambiar después.</span>
+              <textarea
+                id={`${id}-motivo`}
+                autoFocus
+                rows={2}
+                value={borrador}
+                onChange={e => { onBorrador(e.target.value); setError(""); }}
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? `${id}-error` : undefined}
+                placeholder="Ej.: el ancho supera el máximo de la extrusora"
+                className="mt-1 block w-full rounded-md border border-border bg-card px-3 py-2 text-sm"
+              />
+            </div>
+          )}
+          {error && <p id={`${id}-error`} role="alert" className="basis-full text-sm text-destructive">{error}</p>}
+          <div className="ml-auto flex gap-2">
+            <Button size="sm" variant="ghost" onClick={() => decidir(null)} disabled={guardando}>Cancelar</Button>
+            <Button size="sm" type="submit" loading={guardando}>{decision === "aprobar" ? "Sí, aprobar" : "Enviar observación"}</Button>
+          </div>
+        </form>
+      )}
+
+      {fichaVisible && <Ficha producto={p.producto} />}
+    </article>
+  );
+}
+
+function Ficha({ producto }: { producto: RevisionTecnicaProducto["producto"] }) {
+  const grupos = fichaDe(producto);
+  if (grupos.length === 0) return <p className="border-t border-border px-4 py-3 text-sm text-muted-foreground">Este producto no tiene especificaciones guardadas.</p>;
+  return (
+    <div className="divide-y divide-border border-t border-border">
+      {grupos.map(g => (
+        <section key={g.titulo} aria-label={g.titulo} className="grid gap-x-4 gap-y-1 px-4 py-2 sm:grid-cols-[6rem_minmax(0,1fr)]">
+          <h4 className="text-sm font-semibold">{g.titulo}</h4>
+          <dl className={g.titulo === "Notas" ? "space-y-1" : "grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-x-4 gap-y-1.5"}>
+            {g.datos.map((d, i) => (
+              <div key={`${d.campo}-${i}`} className="min-w-0">
+                <dt className="text-xs text-muted-foreground">{d.campo}</dt>
+                <dd className="whitespace-pre-wrap break-words text-sm font-medium">{d.valor}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ))}
     </div>
-  </section>;
+  );
 }
 
-function TechnicalSnapshot({ snapshot }: { snapshot: EspecificacionTecnicaSnapshot }) {
-  // En una bobina los metros por rollo ya salen en su especificación.
-  const version = { ...snapshot.version } as Record<string, SnapshotValor>;
-  if (snapshot.especificacion_bobina?.longitud) delete version.metros;
-  const groups: Array<[string, Record<string, SnapshotValor> | null | undefined]> = [
-    [snapshot.tipo === "solicitado" ? "Especificación solicitada" : "Versión técnica", version],
-    ["Especificación de bolsa", snapshot.especificacion_bolsa],
-    ["Especificación de bobina", snapshot.especificacion_bobina],
-  ];
-  const summary: Array<[string, string | undefined]> = [
-    ["Descripción", snapshot.descripcion],
-    ["Unidad", snapshot.unidad_medida],
-    ["Homologación", snapshot.estado_homologacion],
-    ["N.º homologación", snapshot.numero_homologacion ?? undefined],
-  ];
-  return <div className="space-y-3">
-    <div><h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Especificaciones guardadas</h4>
-      {summary.some(([, value]) => value) && <SnapshotGroup title="Producto" values={Object.fromEntries(summary.filter(([, value]) => value).map(([key, value]) => [key, value!]))} />}
-      {groups.filter(([, values]) => values && Object.keys(values).length > 0).map(([title, values]) => <SnapshotGroup key={title} title={title} values={values!} />)}
-      {groups.every(([, values]) => !values || Object.keys(values).length === 0) && !summary.some(([, value]) => value) && <p className="text-sm text-muted-foreground">No hay especificaciones adicionales en el snapshot.</p>}
-    </div>
-  </div>;
-}
-
-const fieldLabels: Record<string, string> = {
-  material: "Material", capas: "Capas", cara_impresion: "Cara de impresión", tratamiento_impresion: "Tratamiento de impresión",
-  tipo_impresion: "Tipo de impresión", apto_alimento: "Apto para alimentos", micraje: "Micraje", color_bolsa: "Color",
-  impresion: "Impresión", color_impresion: "Colores de impresión", metros: "Metros", refilado: "Refilado", laminado: "Laminado",
-  medio: "Medio", numero_version: "Versión", estado: "Estado", observaciones: "Observaciones", ancho_doblado: "Ancho doblado",
-  ancho_desdoblado: "Ancho desarrollado", largo_doblado: "Largo doblado", largo_desdoblado: "Largo desarrollado", fuelle: "Fuelle",
-  fuelle_izquierdo: "Fuelle izquierdo", fuelle_derecho: "Fuelle derecho", fuelle_inferior: "Fuelle inferior", fuelle_superior: "Fuelle superior",
-  tipo_troquel: "Tipo de troquel", tipo_sello: "Tipo de sello", pestana: "Pestaña", acabado_especial: "Acabado especial",
-  otras_caracteristicas: "Otras características", ancho: "Ancho", configuracion_pelicula: "Configuración de película", diametro: "Diámetro",
-  diametro_nucleo: "Diámetro del núcleo", tipo_nucleo: "Tipo de núcleo", peso: "Peso", longitud: "Metros por rollo", diseno_id: "Diseño (ID)",
-};
-
-function SnapshotGroup({ title, values }: { title: string; values: Record<string, SnapshotValor> }) {
-  const entries = Object.entries(values).filter(([key, value]) => !["id", "created_at", "updated_at"].includes(key) && !key.endsWith("_id") && value !== null && value !== "" && value !== false);
-  if (!entries.length) return null;
-  return <div className="mb-2 rounded-md border border-border p-3">
-    <h5 className="mb-2 text-xs font-semibold text-foreground">{title}</h5>
-    <dl className="grid grid-cols-2 gap-x-3 gap-y-2">{entries.map(([key, value]) => <div key={key} className="min-w-0"><dt className="text-[11px] text-muted-foreground">{fieldLabels[key] ?? key.replaceAll("_", " ")}</dt><dd className="break-words text-xs font-medium">{formatSnapshotValue(value)}</dd></div>)}</dl>
-  </div>;
-}
-
-function formatSnapshotValue(value: SnapshotValor): string {
-  if (typeof value === "boolean") return value ? "Sí" : "No";
-  if (Array.isArray(value)) return value.map(item => formatSnapshotValue(item)).join(", ");
-  if (value && typeof value === "object") return Object.entries(value).map(([key, child]) => `${key}: ${formatSnapshotValue(child)}`).join(" · ");
-  return value === null ? "—" : String(value);
-}
-
-function SummaryValue({ label, value }: { label: string; value: string }) {
-  return <div><p className="text-[11px] font-medium text-muted-foreground">{label}</p><p className="mt-1 text-sm font-medium">{value}</p></div>;
-}
-
-function StatusBadge({ status }: { status: "pendiente" | "observada" | "aprobada" | "observado" | "aprobado" }) {
-  const normalized = status === "observado" ? "observada" : status === "aprobado" ? "aprobada" : status;
-  return <span className={`inline-flex shrink-0 items-center rounded-full border px-2.5 py-1 text-xs font-medium ${stateClasses[normalized]}`}>{normalized === "observada" ? "Observado" : stateLabels[normalized]}</span>;
+function Estado({ estado }: { estado: keyof typeof ESTADOS }) {
+  return <span className={`shrink-0 rounded px-2 py-0.5 text-xs font-medium ${ESTADOS[estado].clase}`}>{ESTADOS[estado].label}</span>;
 }

@@ -63,7 +63,7 @@ export default function PedidoPage() {
   const [filters, setFilters] = useState<PedidoFilters>(EMPTY_FILTERS);
   const [appliedFilters, setAppliedFilters] = useState<PedidoFilters>(EMPTY_FILTERS);
   const [page, setPage] = useState(1);
-  const [selectedPedidoId, setSelectedPedidoId] = useState<number | null>(null);
+  const [abierto, setAbierto] = useState<{ id: number; completo: boolean } | null>(null);
   const [approvalPedidoId, setApprovalPedidoId] = useState<number | null>(null);
   const [approvalPedido, setApprovalPedido] = useState<Pedido | null>(null);
   const currentUser = useAuthStore(state => state.user);
@@ -73,7 +73,7 @@ export default function PedidoPage() {
   const confirmOrder = useConfirmarPedido();
 
   useEffect(() => {
-    if (requestedPedidoId > 0) setSelectedPedidoId(requestedPedidoId);
+    if (requestedPedidoId > 0) setAbierto({ id: requestedPedidoId, completo: false });
   }, [requestedPedidoId]);
 
   const filterError = filters.desde && filters.hasta && filters.desde > filters.hasta
@@ -183,7 +183,7 @@ export default function PedidoPage() {
                   No hay pedidos comerciales para estos filtros.
                   {appliedFilters.search && appliedFilters.estado && <button type="button" onClick={() => setFilters(current => ({ ...current, estado: "" }))} className="mx-auto mt-2 block font-medium text-primary hover:underline">Buscar en todos los estados</button>}
                 </td></tr>
-                  : orders.map(order => <PedidoRow key={order.id} pedido={order} canApprove={canApproveCommercially} isConfirming={confirmOrder.isPending} onConfirm={() => { setApprovalPedido(order); setApprovalPedidoId(order.id); }} onDetail={() => setSelectedPedidoId(order.id)} />)}
+                  : orders.map(order => <PedidoRow key={order.id} pedido={order} canApprove={canApproveCommercially} isConfirming={confirmOrder.isPending} onConfirm={() => { setApprovalPedido(order); setApprovalPedidoId(order.id); }} onDetail={() => setAbierto({ id: order.id, completo: true })} onRevisar={() => setAbierto({ id: order.id, completo: false })} />)}
           </tbody>
         </table>
       </div>
@@ -197,7 +197,7 @@ export default function PedidoPage() {
       </footer>
     </Card>
 
-    {selectedPedidoId !== null && <PedidoDetailModal pedidoId={selectedPedidoId} onClose={() => setSelectedPedidoId(null)} />}
+    {abierto && <PedidoModal key={`${abierto.id}-${abierto.completo}`} pedidoId={abierto.id} completo={abierto.completo} onClose={() => setAbierto(null)} />}
     {approvalPedidoId !== null && approvalPedido && <ConfirmarPedidoModal
       pedidoId={approvalPedidoId}
       pedido={approvalPedido}
@@ -216,7 +216,7 @@ function SummaryCard({ icon: Icon, title, children, loading }: { icon: LucideIco
   </Card>;
 }
 
-function PedidoRow({ pedido, canApprove, isConfirming, onConfirm, onDetail }: { pedido: Pedido; canApprove: boolean; isConfirming: boolean; onConfirm: () => void; onDetail: () => void }) {
+function PedidoRow({ pedido, canApprove, isConfirming, onConfirm, onDetail, onRevisar }: { pedido: Pedido; canApprove: boolean; isConfirming: boolean; onConfirm: () => void; onDetail: () => void; onRevisar: () => void }) {
   const saldo = Math.max(0, Number(pedido.subtotal) - Number(pedido.anticipo_recibido));
   const conAnticipo = Number(pedido.anticipo_recibido) > 0;
   const plazo = plazoEntrega(pedido);
@@ -261,7 +261,7 @@ function PedidoRow({ pedido, canApprove, isConfirming, onConfirm, onDetail }: { 
     </td>
     <td className={`${celda} max-[1240px]:self-center max-sm:col-span-2`}><div className="flex justify-end">
       {revisarOT
-        ? <button type="button" onClick={onDetail} className="whitespace-nowrap rounded-md bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:opacity-90">Revisar OT</button>
+        ? <button type="button" onClick={onRevisar} className="whitespace-nowrap rounded-md bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:opacity-90">Revisar OT</button>
         : gestiona && pedido.estado === "borrador"
           ? <button
             type="button"
@@ -334,52 +334,156 @@ function ConfirmarPedidoModal({
   const [observaciones, setObservaciones] = useState("");
   const [aceptacion, setAceptacion] = useState(false);
   const order = data?.pedido;
-  const version = order?.version_cotizacion_vigente ?? order?.cotizacion_version;
-
-  const numeroVersion =
-    order?.version_cotizacion_vigente?.numero ??
-    order?.cotizacion_version?.version ??
-    pedido.version_numero;
-  const currency = version?.moneda ?? pedido.moneda;
-  const canSubmit = Boolean(data && !isLoading && !isError && data.detalles.length > 0 && aceptacion && !isSubmitting);
+  const ejecutiva = order?.cuenta_comercial.ejecutivo_nombre;
+  const revisable = Boolean(data && !isLoading && !isError && data.detalles.length > 0);
 
   return <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-3 sm:p-5" onMouseDown={event => { if (event.target === event.currentTarget && !isSubmitting) onClose(); }}>
-    <section role="dialog" aria-modal="true" aria-labelledby="confirm-order-title" className="flex max-h-[94vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-2xl">
+    <section role="dialog" aria-modal="true" aria-labelledby="confirm-order-title" className="flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-border bg-background shadow-xl">
       <header className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
-        <div><div className="flex flex-wrap items-center gap-2"><h2 id="confirm-order-title" className="text-lg font-semibold">Revisión y confirmación comercial</h2><span className="rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-semibold text-primary">Revisión previa a producción</span></div><p className="mt-1 text-sm text-muted-foreground">Verifica cuidadosamente las características que serán utilizadas para fabricar el pedido.</p></div>
-        <button type="button" onClick={onClose} disabled={isSubmitting} className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted disabled:opacity-50">Cerrar</button>
+        <div>
+          <div className="flex flex-wrap items-center gap-2"><h2 id="confirm-order-title" className="text-lg font-semibold">Confirmar pedido {pedido.numero}</h2><PedidoStatus status={pedido.estado} /></div>
+          {order && <DatosPedido order={order} />}
+        </div>
+        <button type="button" onClick={onClose} disabled={isSubmitting} className="shrink-0 rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted disabled:opacity-50">Cerrar</button>
       </header>
       <div className="flex-1 space-y-5 overflow-y-auto p-5">
-        <div className="grid gap-3 rounded-xl bg-muted/40 p-4 sm:grid-cols-2 lg:grid-cols-4">
-          <DetailValue label="Pedido" value={pedido.numero} />
-          <DetailValue label="Cliente" value={order?.cuenta_comercial.nombre || pedido.cliente_nombre} />
-          <DetailValue
-            label="Oferta / versión"
-            value={`${order?.cotizacion_version.cotizacion_numero ?? pedido.cotizacion_numero} / V${String(numeroVersion).padStart(2, "0")}`}
-          />
-          <DetailValue label="Entrega comprometida" value={formatDate(order?.fecha_entrega_comprometida ?? pedido.fecha_entrega_comprometida)} />
-        </div>
-        <section className="space-y-3">
-          <div className="flex items-center justify-between gap-2"><div><h3 className="font-semibold">Características de fabricación</h3><p className="text-xs text-muted-foreground">Datos de la versión aceptada. Solo lectura.</p></div><span className="text-xs text-muted-foreground">{data?.cantidad_detalles ?? 0} producto(s)</span></div>
-          {isLoading ? <p className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">Cargando especificaciones aceptadas…</p>
-            : isError || !data ? <p role="alert" className="rounded-lg border border-destructive/30 p-4 text-sm text-destructive">No fue posible cargar las características. No se puede confirmar el pedido.</p>
-              : data.detalles.length === 0 ? <p role="alert" className="rounded-lg border border-destructive/30 p-4 text-sm text-destructive">El pedido no tiene productos vigentes para revisar.</p>
-                : <div className="space-y-3">{data.detalles.map((line, index) => <article key={line.id} className="rounded-xl border border-border p-4">
-                  <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-primary">Producto {index + 1}</p><h4 className="mt-1 font-semibold">{nombreProducto(line)}</h4><p className="mt-1 text-xs text-muted-foreground">{identificacionProducto(line)}</p></div><span className="rounded-lg bg-primary/10 px-3 py-2 text-sm font-semibold text-primary">{cantidadConUnidad(line.cantidad, line.unidad_comercial)}</span></div>
-                  <AcceptedSpecification line={line} />
-                  <div className="mt-3 grid gap-2 border-t border-border pt-3 sm:grid-cols-3"><DetailValue label="Peso estimado" value={kilosDeLinea(line) ? `${numero(kilosDeLinea(line))} kg` : "No especificado"} /><DetailValue label="Precio por kg" value={money(line.precio_unitario, currency)} /><DetailValue label="Subtotal" value={money(line.precio_total, currency)} /></div>
-                  {line.observaciones && <p className="mt-3 whitespace-pre-wrap text-xs text-muted-foreground">Observaciones del producto: {line.observaciones}</p>}
-                </article>)}</div>}
-        </section>
-        <section className="rounded-xl border border-border p-4">
-          <h3 className="font-semibold">Constancia de aprobación comercial</h3><p className="mt-1 text-xs text-muted-foreground">La identidad y la fecha/hora se registrarán desde la sesión y el servidor.</p>
-          <div className="mt-3 grid gap-3 sm:grid-cols-3"><DetailValue label="Ejecutiva responsable" value={order ? order.cuenta_comercial.ejecutivo_nombre || "Sin asignar" : "—"} /><DetailValue label="Confirma" value={usuarioNombre} /><DetailValue label="Fecha y hora" value="Se registrará al confirmar" /></div>
-          {order && !order.cuenta_comercial.ejecutivo_nombre && <p className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">Este cliente no tiene ejecutiva asignada. Si eres ejecutiva comercial, quedará a tu nombre al confirmar; si no, asígnala antes en la ficha del cliente.</p>}
-          <label className="mt-4 block space-y-1 text-xs font-medium text-muted-foreground">Observaciones (opcional)<textarea value={observaciones} onChange={event => setObservaciones(event.target.value)} rows={3} maxLength={1000} placeholder="Añadir observaciones sobre la confirmación…" className="w-full resize-y rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:ring-2 focus:ring-primary/30" /></label>
-          <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-lg bg-muted/40 p-3 text-sm"><input type="checkbox" checked={aceptacion} onChange={event => setAceptacion(event.target.checked)} className="mt-0.5 h-4 w-4 accent-primary" /><span>Confirmo que he revisado las características y cantidades de los productos, así como las condiciones comerciales, y autorizo la confirmación de este pedido para continuar con el proceso productivo.</span></label>
-        </section>
+        {isLoading ? <p className="p-8 text-center text-sm text-muted-foreground">Cargando pedido…</p>
+          : isError || !data ? <p role="alert" className="rounded-lg border border-destructive/30 p-4 text-sm text-destructive">No se pudo cargar el pedido, así que no se puede confirmar.</p>
+            : <>
+              {!ejecutiva
+                ? <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">Este cliente no tiene ejecutiva asignada. Si eres ejecutiva comercial, quedará a tu nombre al confirmar; si no, asígnala antes en la ficha del cliente.</p>
+                : ejecutiva !== usuarioNombre && <p className="text-sm">Ejecutiva del cliente: <strong>{ejecutiva}</strong></p>}
+              <CondicionesPedido data={data} />
+              <div>
+                <TituloProductos cantidad={data.cantidad_detalles} />
+                {data.detalles.length
+                  ? <div className="space-y-4">{data.detalles.map((line, index) => <ProductoPedido key={line.id} line={line} data={data} orden={index + 1} />)}</div>
+                  : <p role="alert" className="rounded-lg border border-destructive/30 p-4 text-sm text-destructive">El pedido no tiene productos vigentes para revisar.</p>}
+              </div>
+              <label className="block space-y-1 text-sm font-medium">Observaciones de la confirmación (opcional)<textarea value={observaciones} onChange={event => setObservaciones(event.target.value)} rows={2} maxLength={1000} className="w-full resize-y rounded-md border border-border bg-background px-3 py-2 text-sm font-normal text-foreground outline-none focus:ring-2 focus:ring-primary/30" /></label>
+            </>}
       </div>
-      <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/20 px-5 py-4"><p className="max-w-xl text-xs text-muted-foreground">Si detectas un dato incorrecto, cancela y solicita la corrección antes de aprobar. Las características mostradas no se modifican desde aquí.</p><div className="flex gap-2"><button type="button" onClick={onClose} disabled={isSubmitting} className="rounded-md border border-border px-4 py-2 text-sm font-medium hover:bg-muted">Cancelar</button><button type="button" onClick={() => onConfirm(observaciones.trim())} disabled={!canSubmit} className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50">{isSubmitting && <LoaderCircle className="h-4 w-4 animate-spin" />}Confirmar pedido</button></div></footer>
+      {revisable && <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/20 px-5 py-4">
+        <label className="flex min-w-0 flex-1 basis-72 cursor-pointer items-start gap-2.5 text-sm"><input type="checkbox" checked={aceptacion} onChange={event => setAceptacion(event.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-primary" /><span>Revisé los productos, las cantidades, la entrega y el pago.</span></label>
+        <button type="button" onClick={() => onConfirm(observaciones.trim())} disabled={!aceptacion || isSubmitting} title={aceptacion ? undefined : "Marca la casilla para confirmar"} className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50">{isSubmitting && <LoaderCircle className="h-4 w-4 animate-spin" />}Confirmar pedido</button>
+      </footer>}
+    </section>
+  </div>;
+}
+
+/* Lo que comparten la confirmación y el detalle del pedido. */
+
+function DatosPedido({ order }: { order: PedidoConDetalles["pedido"] }) {
+  return <p className="mt-1 text-sm text-muted-foreground"><strong className="font-semibold text-foreground">{order.cuenta_comercial.nombre || "—"}</strong> · Oferta {order.cotizacion_version.cotizacion_numero} V{String(order.version_cotizacion_vigente?.numero ?? order.cotizacion_version.version).padStart(2, "0")} · Pedido del {formatDate(order.fecha_pedido)}</p>;
+}
+
+const versionActual = ({ pedido }: PedidoConDetalles) => pedido.version_cotizacion_vigente ?? pedido.cotizacion_version;
+
+/** Entrega, pago y observaciones que aceptó el cliente. */
+function CondicionesPedido({ data }: { data: PedidoConDetalles }) {
+  const order = data.pedido;
+  const { moneda, precio_total } = versionActual(data);
+  const condiciones = data.historial_versiones.find(version => version.vigente)?.condiciones_comerciales ?? {};
+  const total = Number(precio_total ?? 0);
+  const anticipo = Number(order.anticipo_recibido ?? 0);
+  const excedente = Math.max(0, anticipo - total);
+  const observaciones = [...new Set([order.observaciones, condiciones.observaciones_comerciales].map(textoCondicion).filter(Boolean))];
+  return <>
+    <div className="grid gap-4 md:grid-cols-2">
+      <Seccion titulo="Entrega"><Filas filas={[
+        ["Fecha comprometida", formatDate(order.fecha_entrega_comprometida), true],
+        ...condicionesEntrega(condiciones),
+      ]} /></Seccion>
+      <Seccion titulo="Pago"><Filas filas={[
+        ["Total del pedido", money(total, moneda)],
+        ["Anticipo recibido", money(anticipo, moneda)],
+        ["Saldo por cobrar", money(Math.max(0, total - anticipo), moneda), true],
+        ["Forma de pago", textoCondicion(condiciones.forma_pago)],
+      ]} /></Seccion>
+    </div>
+    {excedente > 0 && <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+      El anticipo supera el total del pedido por {money(excedente, moneda)}. Requiere gestión manual.
+    </div>}
+    {observaciones.length > 0 && <Seccion titulo="Observaciones">{observaciones.map(texto => <p key={texto} className="whitespace-pre-wrap text-sm">{texto}</p>)}</Seccion>}
+  </>;
+}
+
+function TituloProductos({ cantidad }: { cantidad: number }) {
+  return <div className="mb-2 flex items-center gap-2"><PackageCheck className="h-4 w-4 text-primary" /><h3 className="font-semibold">Productos ({cantidad})</h3></div>;
+}
+
+/** Lo que pidió el cliente y su equivalencia: el peso, o las unidades si compra por kg. */
+function CantidadPedida({ line }: { line: PedidoConDetalles["detalles"][number] }) {
+  const porKg = esPorKg(line.unidad_comercial);
+  const salen = porKg ? unidadesASalir(line.cantidad, line.peso_unitario_kg) : null;
+  const kilos = kilosDeLinea(line);
+  return <>
+    <DetailValue label="Cantidad" value={cantidadConUnidad(line.cantidad, line.unidad_comercial || line.producto_version?.unidad_medida)} />
+    {porKg
+      ? <DetailValue label="Unidades a salir" value={salen === null ? "—" : `≈ ${numero(salen, 0)} ${nombreUnidades(line.especificacion_snapshot?.especificacion_bobina ? "bobina" : "bolsa")}`} />
+      : <DetailValue label="Peso" value={kilos ? `${numero(kilos)} kg` : "—"} />}
+  </>;
+}
+
+function ProductoPedido({ line, data, orden, children }: { line: PedidoConDetalles["detalles"][number]; data: PedidoConDetalles; orden?: number; children?: ReactNode }) {
+  const { moneda } = versionActual(data);
+  const entregaPropia = line.fecha_entrega_comprometida && formatDate(line.fecha_entrega_comprometida) !== formatDate(data.pedido.fecha_entrega_comprometida);
+  return <Seccion titulo={`${orden ? `${orden}. ` : ""}${nombreProducto(line)}`} ayuda={identificacionProducto(line)}
+    extra={line.estado_revision_tecnica && <span className="order-last text-xs text-muted-foreground">Revisión técnica: <TechnicalStatus status={line.estado_revision_tecnica} /></span>}>
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <CantidadPedida line={line} />
+      <DetailValue label="Precio por kg" value={money(line.precio_unitario, moneda)} />
+      <DetailValue label="Subtotal" value={money(line.precio_total, moneda)} />
+    </div>
+    {entregaPropia && <p className="mt-2 text-sm">Este producto se entrega el <strong>{formatDate(line.fecha_entrega_comprometida)}</strong>.</p>}
+    {line.observacion_tecnica && <p className="mt-2 whitespace-pre-wrap text-sm text-orange-800">Producción: {line.observacion_tecnica}</p>}
+    {line.observaciones && <p className="mt-2 whitespace-pre-wrap text-sm">Observaciones: {line.observaciones}</p>}
+    <AcceptedSpecification line={line} />
+    {children}
+  </Seccion>;
+}
+
+const primeraPorAprobar = (data?: PedidoConDetalles) => data?.pedido.puede_aprobar_ordenes
+  ? data.detalles.flatMap(line => line.ordenes_revision ?? []).find(orden => orden.estado === "pendiente")?.id ?? null
+  : null;
+
+/** Con una OT por aprobar abre la revisión del producto; si no, o si se pide `completo`, todo el pedido. */
+function PedidoModal({ pedidoId, completo, onClose }: { pedidoId: number; completo: boolean; onClose: () => void }) {
+  const { data } = usePedidoConDetalles(pedidoId);
+  const [vista, setVista] = useState<"revision" | "completo" | null>(completo ? "completo" : null);
+  // Se decide una vez: al aprobar la última OT la ventana no cambia sola.
+  if (!vista && data) setVista(primeraPorAprobar(data) ? "revision" : "completo");
+  return vista === "revision" && data
+    ? <RevisarOTModal data={data} onClose={onClose} onVerPedido={() => setVista("completo")} />
+    : <PedidoDetailModal pedidoId={pedidoId} onClose={onClose} />;
+}
+
+/** Solo el producto y lo que cambió Producción: la entrega y el pago ya se revisaron al confirmar. */
+function RevisarOTModal({ data, onClose, onVerPedido }: { data: PedidoConDetalles; onClose: () => void; onVerPedido: () => void }) {
+  const order = data.pedido;
+  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
+    <section role="dialog" aria-modal="true" aria-labelledby="revisar-ot-title" className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-xl border border-border bg-background shadow-xl">
+      <header className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-border bg-background px-5 py-4">
+        <div>
+          <div className="flex flex-wrap items-center gap-2"><h2 id="revisar-ot-title" className="text-lg font-semibold">Revisar órdenes de trabajo · {order.numero}</h2><PedidoStatus status={order.estado} /></div>
+          <p className="mt-1 text-sm text-muted-foreground"><strong className="font-semibold text-foreground">{order.cuenta_comercial.nombre || "—"}</strong> · Entrega {formatDate(order.fecha_entrega_comprometida)}</p>
+        </div>
+        <div className="flex shrink-0 flex-wrap justify-end gap-2">
+          <button type="button" onClick={onVerPedido} className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted">Ver pedido completo</button>
+          <button type="button" onClick={onClose} className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted">Cerrar</button>
+        </div>
+      </header>
+      <div className="space-y-4 p-5">
+        {data.detalles.map((line, index) => <Seccion key={line.id} titulo={`${index + 1}. ${nombreProducto(line)}`} ayuda={identificacionProducto(line)}>
+          {(line.ordenes_revision ?? []).length > 0
+            ? <RevisionComercialOT line={line} canReview={Boolean(order.puede_aprobar_ordenes)} ordenDestacada={null} ficha={<section aria-label="Lo que confirmó el cliente">
+              <h4 className="mb-2 text-sm font-semibold">Lo que confirmó el cliente</h4>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4"><CantidadPedida line={line} /></div>
+              <AcceptedSpecification line={line} />
+            </section>} />
+            : <p className="text-sm text-muted-foreground">Producción todavía no generó la orden de trabajo de este producto.</p>}
+        </Seccion>)}
+      </div>
     </section>
   </div>;
 }
@@ -387,27 +491,15 @@ function ConfirmarPedidoModal({
 function PedidoDetailModal({ pedidoId, onClose }: { pedidoId: number; onClose: () => void }) {
   const { data, isLoading, isError } = usePedidoConDetalles(pedidoId);
   const order = data?.pedido;
-  const currentVersion = order?.version_cotizacion_vigente ?? order?.cotizacion_version;
-  const currentAcceptedVersion = data?.historial_versiones.find(version => version.vigente);
-  const currency = currentVersion?.moneda ?? "BOB";
-  const valorComprometido = Number(currentVersion?.precio_total ?? 0);
-  const anticipoRegistrado = Number(order?.anticipo_recibido ?? 0);
-  const saldoPorCobrar = Math.max(0, valorComprometido - anticipoRegistrado);
-  const excedenteAnticipo = Math.max(0, anticipoRegistrado - valorComprometido);
   const pendientes = order ? pendientesPedido(order.estado, order.ordenes) : [];
   // Al abrir, muestra la primera OT que le toca revisar a la ejecutiva.
-  const ordenPorAprobar = order?.puede_aprobar_ordenes
-    ? data?.detalles.flatMap(line => line.ordenes_revision ?? []).find(orden => orden.estado === "pendiente")?.id ?? null
-    : null;
-  const observaciones = [...new Set([
-    order?.observaciones, currentAcceptedVersion?.condiciones_comerciales.observaciones_comerciales,
-  ].map(texto => String(texto ?? "").trim()).filter(Boolean))];
+  const ordenPorAprobar = primeraPorAprobar(data);
   const esOficial = order && ["habilitado_produccion", "en_produccion", "finalizado"].includes(order.estado);
 
   return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
     <section role="dialog" aria-modal="true" aria-labelledby="pedido-detail-title" className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-xl border border-border bg-background shadow-xl">
       <header className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-border bg-background px-5 py-4">
-        <div><div className="flex flex-wrap items-center gap-2"><h2 id="pedido-detail-title" className="text-lg font-semibold">{order ? `Pedido ${order.numero}` : "Detalle del pedido"}</h2>{order && <PedidoStatus status={order.estado} />}</div>{order && <p className="mt-1 text-sm text-muted-foreground"><strong className="font-semibold text-foreground">{order.cuenta_comercial.nombre || "—"}</strong> · Oferta {order.cotizacion_version.cotizacion_numero} V{String(order.version_cotizacion_vigente?.numero ?? order.cotizacion_version.version).padStart(2, "0")} · Pedido del {formatDate(order.fecha_pedido)}</p>}</div>
+        <div><div className="flex flex-wrap items-center gap-2"><h2 id="pedido-detail-title" className="text-lg font-semibold">{order ? `Pedido ${order.numero}` : "Detalle del pedido"}</h2>{order && <PedidoStatus status={order.estado} />}</div>{order && <DatosPedido order={order} />}</div>
         <div className="flex shrink-0 flex-wrap justify-end gap-2">
           {esOficial && <Link to={`/produccion/pedidos-ids/${pedidoId}`} className="rounded-md bg-primary px-3 py-1.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90">Ver seguimiento de producción</Link>}
           {order && <RegistrarReclamoBoton cliente={order.cuenta_comercial.id} pedido={{ id: pedidoId, numero: order.numero }} className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted" />}
@@ -421,50 +513,17 @@ function PedidoDetailModal({ pedidoId, onClose }: { pedidoId: number; onClose: (
               {!esOficial && "Será oficial con todas sus órdenes de trabajo aprobadas y sus productos homologados."}
               <strong className="ml-1">Falta: {pendientes.join(" · ")}.</strong>
             </div>}
-            <div className="grid gap-4 md:grid-cols-2">
-              <Seccion titulo="Entrega"><Filas filas={[
-                ["Fecha comprometida", formatDate(order?.fecha_entrega_comprometida), true],
-                ...condicionesEntrega(currentAcceptedVersion?.condiciones_comerciales ?? {}),
-              ]} /></Seccion>
-              <Seccion titulo="Pago"><Filas filas={[
-                ["Total del pedido", money(valorComprometido, currency)],
-                ["Anticipo recibido", money(anticipoRegistrado, currency)],
-                ["Saldo por cobrar", money(saldoPorCobrar, currency), true],
-                ["Forma de pago", textoCondicion(currentAcceptedVersion?.condiciones_comerciales.forma_pago)],
-              ]} /></Seccion>
+            <CondicionesPedido data={data} />
+            <div>
+              <TituloProductos cantidad={data.cantidad_detalles} />
+              {data.detalles.length ? <div className="space-y-4">{data.detalles.map(line => <ProductoPedido key={line.id} line={line} data={data}>
+                {(line.ordenes_revision ?? []).length > 0 && <section aria-label="Órdenes de trabajo" className="mt-3 border-t border-border pt-3">
+                  <h4 className="mb-2 text-sm font-semibold">Órdenes de trabajo</h4>
+                  <RevisionComercialOT line={line} canReview={Boolean(order?.puede_aprobar_ordenes)} ordenDestacada={ordenPorAprobar} />
+                </section>}
+              </ProductoPedido>)}</div> : <p className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">El pedido no tiene productos asociados.</p>}
             </div>
-            {excedenteAnticipo > 0 && <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
-              El anticipo supera el total del pedido por {money(excedenteAnticipo, currency)}. Requiere gestión manual.
-            </div>}
-            {observaciones.length > 0 && <Seccion titulo="Observaciones">{observaciones.map(texto => <p key={texto} className="whitespace-pre-wrap text-sm">{texto}</p>)}</Seccion>}
-            <div><div className="mb-2 flex items-center gap-2"><PackageCheck className="h-4 w-4 text-primary" /><h3 className="font-semibold">Productos ({data.cantidad_detalles})</h3></div>
-              {data.detalles.length ? <div className="space-y-4">{data.detalles.map(line => {
-                const porKg = esPorKg(line.unidad_comercial);
-                const salen = porKg ? unidadesASalir(line.cantidad, line.peso_unitario_kg) : null;
-                const kilos = kilosDeLinea(line);
-                const entregaPropia = line.fecha_entrega_comprometida && formatDate(line.fecha_entrega_comprometida) !== formatDate(order?.fecha_entrega_comprometida);
-                return <Seccion key={line.id} titulo={nombreProducto(line)} ayuda={identificacionProducto(line)}
-                  extra={line.estado_revision_tecnica && <span className="order-last text-xs text-muted-foreground">Revisión técnica: <TechnicalStatus status={line.estado_revision_tecnica} /></span>}>
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                    <DetailValue label="Cantidad" value={cantidadConUnidad(line.cantidad, line.unidad_comercial || line.producto_version?.unidad_medida)} />
-                    {porKg
-                      ? <DetailValue label="Unidades a salir" value={salen === null ? "—" : `≈ ${numero(salen, 0)} ${nombreUnidades(line.especificacion_snapshot?.especificacion_bobina ? "bobina" : "bolsa")}`} />
-                      : <DetailValue label="Peso" value={kilos ? `${numero(kilos)} kg` : "—"} />}
-                    <DetailValue label="Precio por kg" value={money(line.precio_unitario, currency)} />
-                    <DetailValue label="Subtotal" value={money(line.precio_total, currency)} />
-                  </div>
-                  {entregaPropia && <p className="mt-2 text-sm">Este producto se entrega el <strong>{formatDate(line.fecha_entrega_comprometida)}</strong>.</p>}
-                  {line.observacion_tecnica && <p className="mt-2 whitespace-pre-wrap text-sm text-orange-800">Producción: {line.observacion_tecnica}</p>}
-                  {line.observaciones && <p className="mt-2 whitespace-pre-wrap text-sm">Observaciones: {line.observaciones}</p>}
-                  <AcceptedSpecification line={line} />
-                  {(line.ordenes_revision ?? []).length > 0 && <section aria-label="Órdenes de trabajo" className="mt-3 border-t border-border pt-3">
-                    <h4 className="mb-2 text-sm font-semibold">Órdenes de trabajo</h4>
-                    <RevisionComercialOT line={line} canReview={Boolean(order?.puede_aprobar_ordenes)} ordenDestacada={ordenPorAprobar} />
-                  </section>}
-                </Seccion>;
-              })}</div> : <p className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">El pedido no tiene productos asociados.</p>}
-            </div>
-            <OrderVersionHistory versions={data.historial_versiones} currency={currency} />
+            <OrderVersionHistory versions={data.historial_versiones} currency={versionActual(data).moneda} />
           </div>}
     </section>
   </div>;

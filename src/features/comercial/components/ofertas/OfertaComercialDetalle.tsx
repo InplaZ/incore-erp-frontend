@@ -57,7 +57,7 @@ export default function OfertaComercialDetalle({
   pestañaActiva?: "productos" | "condiciones" | "seguimiento" | "versiones";
   onPestaña?: (pestaña: "productos" | "condiciones" | "seguimiento" | "versiones") => void;
   evidenciaRegistrada?: { medio: string; detalle: string; archivo?: string | null } | null;
-  aviso?: string;
+  aviso?: ReactNode;
   /** Lo primero que se puede hacer con la oferta: va junto al estado. */
   accionPrincipal?: ReactNode;
   onBack: () => void;
@@ -109,7 +109,7 @@ export default function OfertaComercialDetalle({
           {canSend && <button type="button" onClick={onSend} disabled={!cantidad} className="w-full rounded-lg bg-blue-700 px-4 py-3 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">✓ Guardar y registrar envío</button>}
           {onSaveDraft && <button type="button" onClick={onSaveDraft} disabled={!cantidad} className="w-full rounded-lg border border-slate-200 px-4 py-2.5 text-xs font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-50">Guardar borrador</button>}
           {onPdf && <button type="button" onClick={onPdf} className="w-full rounded-lg border border-slate-200 px-4 py-2.5 text-xs font-semibold text-slate-700">↓ PDF para enviar</button>}
-          {aviso && <p className="whitespace-pre-line rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-800">{aviso}</p>}
+          {aviso && <div className="whitespace-pre-line rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-800">{aviso}</div>}
         </>)}
       </aside>
     </div>
