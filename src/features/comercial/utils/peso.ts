@@ -20,6 +20,27 @@ export function unidadesASalir(kilos: Numero, pesoUnitario: Numero) {
   return total > 0 && unidad > 0 ? Math.round(total / unidad) : null;
 }
 
+/** Pie de la tabla de productos. Las unidades solo se suman si todo son bolsas o todo son rollos. */
+export function totalesDeLineas(lineas: Array<{
+  tipo: TipoProducto; unidad_comercial?: string | null; cantidad: Numero; peso_kg?: Numero;
+  peso_unitario_kg?: Numero; precio_lista: Numero; descuento_porcentaje?: Numero;
+}>) {
+  const kilos = lineas.map(kilosDeLinea);
+  const subtotales = lineas.map((linea, indice) => kilos[indice] * Number(linea.precio_lista || 0));
+  const unidades = lineas.map((linea, indice) => esPorKg(linea.unidad_comercial)
+    ? unidadesASalir(kilos[indice], linea.peso_unitario_kg)
+    : ["unidad", "bobina"].includes(linea.unidad_comercial ?? "") ? Number(linea.cantidad) || null : null);
+  const mismoTipo = lineas.every((linea) => linea.tipo === lineas[0].tipo);
+  return {
+    kilos: sumaKilos(kilos),
+    unidades: lineas.length > 0 && mismoTipo && unidades.every((valor) => valor !== null)
+      ? `${numero(unidades.reduce<number>((total, valor) => total + (valor ?? 0), 0), 0)} ${nombreUnidades(lineas[0].tipo)}` : undefined,
+    conDescuento: lineas.some((linea) => Number(linea.descuento_porcentaje) > 0),
+    subtotal: subtotales.reduce((total, valor) => total + valor, 0),
+    importe: subtotales.reduce((total, valor, indice) => total + valor * (1 - Number(lineas[indice].descuento_porcentaje || 0) / 100), 0),
+  };
+}
+
 /** Lo que paga el cliente por una bolsa o un rollo, con el descuento aplicado; 0 si falta el peso o el precio. */
 export function precioPorUnidad(linea: { precio_lista: Numero; peso_unitario_kg?: Numero; descuento_porcentaje?: Numero }) {
   return Number(linea.precio_lista || 0) * Number(linea.peso_unitario_kg || 0) * (1 - Number(linea.descuento_porcentaje || 0) / 100);
