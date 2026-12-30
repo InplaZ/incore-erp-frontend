@@ -24,6 +24,8 @@ interface NuevaActividadModalProps {
   actividad?: ActividadComercial;
   cuentaComercialInicial?: number;
   solicitudInicial?: number;
+  /** Oferta o pedido ya elegido al abrir. */
+  ofertaInicial?: number;
   cotizacionVersionInicial?: number;
 }
 
@@ -41,7 +43,7 @@ export default function NuevaActividadModal({ open, ...props }: NuevaActividadMo
 }
 
 function Formulario({
-  onClose, onSuccess, actividad, cuentaComercialInicial, solicitudInicial, cotizacionVersionInicial,
+  onClose, onSuccess, actividad, cuentaComercialInicial, solicitudInicial, ofertaInicial, cotizacionVersionInicial,
 }: Omit<NuevaActividadModalProps, "open">) {
   const crear = useCreateActividadComercial();
   const actualizar = useUpdateActividadComercial();
@@ -59,7 +61,7 @@ function Formulario({
   const [fechaRealizada, setFechaRealizada] = useState(() => aCampo(new Date()));
   const [proxima, setProxima] = useState<string | null>(null);
   /** undefined: todavía no se tocó y vale la que ya tenía la actividad. */
-  const [ofertaElegida, setOfertaElegida] = useState<number | null | undefined>(undefined);
+  const [ofertaElegida, setOfertaElegida] = useState<number | null | undefined>(ofertaInicial);
   const [conNotas, setConNotas] = useState(Boolean(actividad?.observaciones_privadas));
   const [rechazo, setRechazo] = useState(SIN_RECHAZO);
   const [error, setError] = useState("");
@@ -68,7 +70,9 @@ function Formulario({
     actividad.solicitud_comercial ? item.solicitud === actividad.solicitud_comercial : actividad.cotizaciones_relacionadas.includes(item.id));
   const oferta = ofertaElegida === undefined ? ofertaActual : ofertas.find((item) => item.id === ofertaElegida);
   const solicitud = solicitudInicial ?? oferta?.solicitud;
-  const ofertasCliente = ofertas.filter((item) => item.cuenta_comercial === cliente && (item.turno !== "terminada" || item.id === oferta?.id));
+  const delCliente = ofertas.filter((item) => item.cuenta_comercial === cliente);
+  const pedidosCliente = delCliente.filter((item) => item.pedido);
+  const ofertasCliente = delCliente.filter((item) => !item.pedido && (item.turno !== "terminada" || item.id === oferta?.id));
 
   const { cargando: cargandoOferta, sePuede } = useOfertaPorRechazar(solicitud);
   const rechaza = !actividad && realizada && esRechazo(resultado) && sePuede;
@@ -128,7 +132,7 @@ function Formulario({
 
   return (
     <VentanaActividad
-      titulo={actividad ? "Editar actividad" : realizada ? "Registrar llamada o visita" : "Agendar llamada o visita"}
+      titulo={actividad ? "Editar actividad" : realizada ? "Registrar seguimiento" : "Agendar seguimiento"}
       guardar={actividad ? "Guardar cambios" : rechaza ? "Registrar y rechazar oferta" : realizada ? "Registrar" : "Agendar"}
       guardando={guardando}
       bloqueado={!cliente || !descripcion.trim() || (realizada ? !resultado.trim() : !fecha)
@@ -170,7 +174,7 @@ function Formulario({
           id="actividad-descripcion"
           value={descripcion}
           onChange={(event) => setDescripcion(event.target.value)}
-          placeholder={realizada ? "Ej. Hablé con compras, piden ajustar el precio" : "Ej. Llamar para confirmar si recibió la oferta"}
+          placeholder={realizada ? "Ej. Hablé con compras, piden ajustar el precio" : "Ej. Avisar cómo va su pedido"}
           rows={2}
           disabled={guardando}
           required
@@ -195,12 +199,17 @@ function Formulario({
         </>
       )}
 
-      {!solicitudInicial && ofertasCliente.length > 0 && (
+      {!solicitudInicial && ofertasCliente.length + pedidosCliente.length > 0 && (
         <div>
-          <label className={etiqueta} htmlFor="actividad-oferta">¿Es por una oferta? (opcional)</label>
+          <label className={etiqueta} htmlFor="actividad-oferta">¿Es por un pedido u oferta? (opcional)</label>
           <select id="actividad-oferta" value={oferta?.id ?? ""} onChange={(event) => setOfertaElegida(event.target.value ? Number(event.target.value) : null)} disabled={guardando} className={control}>
-            <option value="">No, es algo general</option>
-            {ofertasCliente.map((item) => <option key={item.id} value={item.id}>{item.numero} · {resumenDe(item, ahora)}</option>)}
+            <option value="">No, es sobre el cliente en general</option>
+            {pedidosCliente.length > 0 && <optgroup label="Pedidos">
+              {pedidosCliente.map((item) => <option key={item.id} value={item.id}>{item.pedido?.numero} · {item.descripcion}</option>)}
+            </optgroup>}
+            {ofertasCliente.length > 0 && <optgroup label="Ofertas">
+              {ofertasCliente.map((item) => <option key={item.id} value={item.id}>{item.numero} · {resumenDe(item, ahora)}</option>)}
+            </optgroup>}
           </select>
         </div>
       )}

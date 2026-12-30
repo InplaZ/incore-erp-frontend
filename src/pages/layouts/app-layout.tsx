@@ -16,6 +16,7 @@ import { useAuthStore } from "@/app/store/auth.store";
 import { useMarcarNotificacionLeida, useMarcarTodasNotificacionesLeidas, useNotificaciones, useNotificacionesNoLeidasCount } from "@/features/notificaciones/notificaciones.hooks";
 import { rutaNotificacion } from "@/features/notificaciones/notificaciones.rutas";
 import { Buscador } from "@/features/produccion/ejecucion/Buscador";
+import AvisoRecordatorio from "@/features/notificaciones/AvisoRecordatorio";
 import type { HeaderNotification } from "../../components/navigation/Header";
 
 const ContadorAgenda = lazy(() => import("@/features/comercial/components/ContadorAgenda"));
@@ -136,6 +137,8 @@ export function AppLayout() {
           onNotificationClick={openNotification}
           onMarkAllRead={() => markAllRead.mutate()}
         />
+
+        <AvisoRecordatorio notificaciones={notificationData} onLeida={(id) => markRead.mutate(id)} />
 
         <main className="min-w-0 flex-1 overflow-x-hidden bg-background p-4 md:p-6">
           <LimiteError ruta={pathname}>

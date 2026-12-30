@@ -18,6 +18,8 @@ export type ItemAgenda = {
   cliente?: CuentaComercial;
   /** Depende de Producción: la ejecutiva no tiene nada que hacer todavía. */
   enEspera?: boolean;
+  /** De qué pedido u oferta ya terminada es esta actividad. */
+  sobre?: OfertaNegociacion;
 } & ({ oferta: OfertaNegociacion; actividad?: undefined } | { actividad: ActividadComercial; oferta?: undefined });
 
 export const estaAbierta = (actividad: ActividadComercial) => actividad.estado === "pendiente" || actividad.estado === "en_proceso";
@@ -26,7 +28,7 @@ const programada = (actividad: ActividadComercial) => new Date(actividad.fecha_p
 /** Lo que hay que atender hoy: lo atrasado y lo de hoy. */
 export const esParaHoy = (item: ItemAgenda) => item.grupo === "atrasadas" || item.grupo === "hoy";
 
-/** Una entrada por oferta, más las actividades que todavía no tienen oferta. */
+/** Una entrada por oferta, más las actividades sin oferta y el seguimiento de los pedidos. */
 export function useAgenda() {
   const usuarioId = useAuthStore((state) => state.user?.id);
   const ofertas = useNegociaciones();
@@ -37,7 +39,11 @@ export function useAgenda() {
   const { ahora, items } = useMemo(() => {
     const ahora = new Date();
     const porId = new Map(clientes.data?.map((item) => [item.id, item]));
-    const conOferta = new Set(ofertas.data?.map((item) => item.solicitud));
+    // Con una oferta en curso, sus actividades se ven dentro de ella.
+    const enCurso = new Set(ofertas.data?.filter((item) => item.turno !== "terminada").map((item) => item.solicitud));
+    const deSolicitud = new Map<number, OfertaNegociacion>();
+    // La aceptada manda: es la que tiene el pedido.
+    ofertas.data?.forEach((item) => { if (item.pedido || !deSolicitud.has(item.solicitud)) deSolicitud.set(item.solicitud, item); });
     const contacto = (cliente?: CuentaComercial) => {
       const persona = cliente && contactoParaLlamar(cliente);
       return [persona?.nombre, persona?.telefono];
@@ -48,7 +54,7 @@ export function useAgenda() {
       const cliente = porId.get(oferta.cuenta_comercial);
       const base = {
         id: `oferta-${oferta.id}`, oferta, cliente, mia: oferta.mia,
-        texto: unir(oferta.numero, oferta.cliente, oferta.descripcion, oferta.ejecutivo, `oferta #${oferta.solicitud}`, ...contacto(cliente)),
+        texto: unir(oferta.numero, oferta.pedido?.numero, oferta.cliente, oferta.descripcion, oferta.ejecutivo, `oferta #${oferta.solicitud}`, ...contacto(cliente)),
       };
       if (oferta.situacion === "en_revision") {
         // Solo cuenta lo que ella agendó; el recordatorio automático no le sirve hasta que Producción responda.
@@ -61,13 +67,18 @@ export function useAgenda() {
       }
       return { ...base, fecha: fechaDeOferta(oferta), grupo: grupoDeOferta(oferta, ahora) };
     });
-    // Las actividades de una oferta ya se ven dentro de ella.
-    const sueltas = (actividades.data ?? []).filter((item) => !conOferta.has(item.solicitud_comercial ?? 0)).map((actividad): ItemAgenda => {
+    const sueltas = (actividades.data ?? []).filter((item) => {
+      const solicitud = item.solicitud_comercial ?? 0;
+      if (enCurso.has(solicitud)) return false;
+      // Terminada la oferta, lo que agendó la ejecutiva sigue pendiente; lo ya hecho queda en su conversación.
+      return !deSolicitud.has(solicitud) || (estaAbierta(item) && item.tipo !== "seguimiento");
+    }).map((actividad): ItemAgenda => {
+      const sobre = deSolicitud.get(actividad.solicitud_comercial ?? 0);
       const cliente = porId.get(actividad.cuenta_comercial);
       return {
-        id: `actividad-${actividad.id}`, actividad, cliente, fecha: fechaDe(actividad), grupo: grupoDe(actividad, ahora),
+        id: `actividad-${actividad.id}`, actividad, sobre, cliente, fecha: fechaDe(actividad), grupo: grupoDe(actividad, ahora),
         mia: esMia(actividad, cliente, usuarioId),
-        texto: unir(actividad.descripcion, actividad.resultado, cliente && getClientName(cliente), cliente?.alias, cliente?.ejecutivo_nombre, ...contacto(cliente)),
+        texto: unir(actividad.descripcion, actividad.resultado, sobre?.numero, sobre?.pedido?.numero, cliente && getClientName(cliente), cliente?.alias, cliente?.ejecutivo_nombre, ...contacto(cliente)),
       };
     });
     return { ahora, items: [...deOfertas, ...sueltas] };

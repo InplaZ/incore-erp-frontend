@@ -128,10 +128,32 @@ describe("Mi agenda", () => {
     abrir();
     fireEvent.click(tarjeta(/^Terminadas/));
     expect(visibles()).toEqual(["OF-3", "OF-4", "OF-5"]);
-    expect(screen.getByRole("link", { name: "Ver pedido" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Ver pedido PED-92" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Registrar contacto" })).toBeNull();
     fireEvent.click(boton(/Rechazada/));
     expect(within(screen.getByRole("dialog")).getByText("Precio")).toBeTruthy();
+  });
+
+  it("lo agendado para un pedido se ve en su fecha y dice de qué pedido es", async () => {
+    // De la oferta 3, ya aceptada: lo pendiente aparece; lo hecho queda en su conversación.
+    actividades = [actividad(20, 0, { solicitud_comercial: 103 }), actividad(21, 0, { solicitud_comercial: 103, estado: "completada" }),
+      actividad(22, 0, { solicitud_comercial: 103, tipo: "seguimiento" }), actividad(23, 0, { solicitud_comercial: 104 })];
+    abrir();
+    expect(visibles()).toEqual(expect.arrayContaining(["OF-1", "Actividad 20", "Actividad 23"]));
+    expect(visibles()).not.toContain("Actividad 21");
+    expect(visibles()).not.toContain("Actividad 22");
+    expect(screen.getByRole("link", { name: "Pedido PED-92" }).getAttribute("href")).toBe("/pedido?pedido=92");
+    expect(screen.queryByRole("link", { name: "Crear oferta" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Buscar en toda la agenda"), { target: { value: "ped-92" } });
+    expect(visibles()).toEqual(["Actividad 20", "OF-3"]);
+  });
+
+  it("desde un pedido se agenda su seguimiento", () => {
+    abrir();
+    fireEvent.click(tarjeta(/^Terminadas/));
+    fireEvent.click(within(screen.getByRole("table")).getByRole("button", { name: "Agendar seguimiento" }));
+    const ventana = within(screen.getByRole("dialog", { name: "Agendar seguimiento" }));
+    expect((ventana.getByLabelText(/^¿Es por un pedido u oferta/) as HTMLSelectElement).selectedOptions[0].text).toBe("PED-92 · Bolsa negra");
   });
 
   it("las de otra ejecutiva se consultan sin registrar", () => {

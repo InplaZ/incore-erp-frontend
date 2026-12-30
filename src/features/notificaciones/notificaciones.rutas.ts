@@ -15,6 +15,8 @@ export function rutaNotificacion({ tipo, entidad_tipo, entidad_id: id }: Pick<No
       if (tipo === "pedido_listo_orden_trabajo") return "/produccion/ordenes-trabajo";
       if (tipo === "pedido_oficial") return `/produccion/pedidos-ids/${id}`;
       return `/pedido?pedido=${id}`;
+    case "actividad":
+      return "/agenda";
     case "reclamo":
       return `/reclamos/${id}`;
     default:

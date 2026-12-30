@@ -17,7 +17,7 @@ vi.mock("../../comercial.hooks", () => ({
     data: [cliente(1, "Panadería Victoria", { numero_documento: "1020304050" }), cliente(2, "El Ceibo"), cliente(3, "De otra ejecutiva", { puede_editar: false })],
     isLoading: false,
   }),
-  useNegociaciones: () => ({ data: [oferta(4), oferta(5, { turno: "terminada", situacion: "aceptada" }), oferta(6, { cuenta_comercial: 2 })] }),
+  useNegociaciones: () => ({ data: [oferta(4), oferta(5, { turno: "terminada", situacion: "aceptada", descripcion: "Bolsa negra", pedido: { id: 92, numero: "PED-92" } }), oferta(7, { turno: "terminada", situacion: "terminada" }), oferta(6, { cuenta_comercial: 2 })] }),
   useSolicitudComercial: () => ({ data: undefined, isLoading: false }),
   useCreateActividadComercial: () => ({ mutateAsync: crear, isPending: false }),
   useUpdateActividadComercial: () => ({ mutateAsync: actualizar, isPending: false }),
@@ -33,7 +33,7 @@ const completar = () => {
   fireEvent.click(boton("En 1 semana"));
 };
 
-describe("Agendar llamada o visita", () => {
+describe("Agendar seguimiento", () => {
   beforeEach(() => { crear.mockReset().mockResolvedValue({}); actualizar.mockReset().mockResolvedValue({}); });
   afterEach(cleanup);
 
@@ -53,8 +53,8 @@ describe("Agendar llamada o visita", () => {
 
   it("une la actividad a la oferta abierta que se elige", async () => {
     abrir({ cuentaComercialInicial: 1 });
-    expect(Array.from((screen.getByLabelText(/^¿Es por una oferta/) as HTMLSelectElement).options).map((item) => item.text)).toEqual(["No, es algo general", "OF-4 · Falta enviar la oferta"]);
-    fireEvent.change(screen.getByLabelText(/^¿Es por una oferta/), { target: { value: "4" } });
+    expect(Array.from((screen.getByLabelText(/^¿Es por un pedido u oferta/) as HTMLSelectElement).options).map((item) => item.text)).toEqual(["No, es sobre el cliente en general", "PED-92 · Bolsa negra", "OF-4 · Falta enviar la oferta"]);
+    fireEvent.change(screen.getByLabelText(/^¿Es por un pedido u oferta/), { target: { value: "4" } });
     fireEvent.click(boton("Visita"));
     completar();
     fireEvent.click(boton("Agendar"));
@@ -64,11 +64,20 @@ describe("Agendar llamada o visita", () => {
     });
   });
 
+  it("agenda el seguimiento de un pedido", async () => {
+    abrir({ cuentaComercialInicial: 1, ofertaInicial: 5 });
+    expect((screen.getByLabelText(/^¿Es por un pedido u oferta/) as HTMLSelectElement).value).toBe("5");
+    completar();
+    fireEvent.click(boton("Agendar"));
+    await waitFor(() => expect(crear).toHaveBeenCalledOnce());
+    expect(crear.mock.calls[0][0]).toMatchObject({ solicitud_comercial: 105, cotizacion_version: 50, cotizaciones_relacionadas: [5] });
+  });
+
   it("al cambiar de cliente olvida la oferta elegida", async () => {
     abrir();
     fireEvent.change(buscador(), { target: { value: "victoria" } });
     fireEvent.click(screen.getByRole("option"));
-    fireEvent.change(screen.getByLabelText(/^¿Es por una oferta/), { target: { value: "4" } });
+    fireEvent.change(screen.getByLabelText(/^¿Es por un pedido u oferta/), { target: { value: "4" } });
     fireEvent.change(buscador(), { target: { value: "ceibo" } });
     fireEvent.click(screen.getByRole("option"));
     completar();
@@ -81,7 +90,7 @@ describe("Agendar llamada o visita", () => {
     abrir({ cuentaComercialInicial: 1 });
     expect(screen.queryByRole("button", { name: "Seguimiento" })).toBeNull();
     fireEvent.click(boton("Regístrala"));
-    expect(screen.getByRole("dialog", { name: "Registrar llamada o visita" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Registrar seguimiento" })).toBeTruthy();
     expect(screen.getByText("¿Cómo te fue?")).toBeTruthy();
   });
 

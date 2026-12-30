@@ -36,7 +36,7 @@ const VISTAS: { valor: "hoy" | "proximas" | "terminadas"; nombre: string; ayuda:
 ];
 const TERMINADAS = new Set<GrupoAgenda>(["completadas", "canceladas"]);
 
-type Ventana = { tipo: "contacto"; item: ItemAgenda } | { tipo: "editar" | "cancelada"; actividad: ActividadComercial };
+type Ventana = { tipo: "contacto"; item: ItemAgenda } | { tipo: "pedido"; oferta: OfertaNegociacion } | { tipo: "editar" | "cancelada"; actividad: ActividadComercial };
 
 export default function AgendaComercialPage() {
   const [params, setParams] = useSearchParams();
@@ -88,11 +88,11 @@ export default function AgendaComercialPage() {
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Mi agenda</h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">A quién contactar y qué oferta falta enviar. {nombreDelDia(ahora, ahora)}.</p>
+          <p className="mt-0.5 text-sm text-muted-foreground">A quién contactar, por qué pedido u oferta, y qué falta enviar. {nombreDelDia(ahora, ahora)}.</p>
         </div>
         <div className="flex gap-2">
           <button type="button" onClick={() => setCreando(true)} className="inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-md border border-border px-4 py-2.5 text-sm font-medium text-foreground hover:bg-secondary">
-            <CalendarClock className="shrink-0 h-4 w-4" />Agendar llamada o visita
+            <CalendarClock className="shrink-0 h-4 w-4" />Agendar seguimiento
           </button>
           <Link to="/requerimientos" className="inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90">
             <Plus className="shrink-0 h-4 w-4" />Nueva oferta
@@ -138,7 +138,7 @@ export default function AgendaComercialPage() {
             sinResultados={buscando ? `No hay resultados para «${busqueda.trim()}».` : (
               <span className="flex flex-col items-center gap-3">
                 {vista.vacio}
-                {!terminadas && <Boton onClick={() => setCreando(true)}>Agendar llamada o visita</Boton>}
+                {!terminadas && <Boton onClick={() => setCreando(true)}>Agendar seguimiento</Boton>}
               </span>
             )}
             filtros={tieneMias && (
@@ -164,6 +164,7 @@ export default function AgendaComercialPage() {
                     item={item} ahora={ahora} verEjecutivo={verEjecutivo} pendientes={pendientesDe(item.oferta)}
                     onAbrir={() => cambiarFiltro({ abierta: String(item.oferta.id), ver: vista.valor })}
                     onContacto={() => setVentana({ tipo: "contacto", item })}
+                    onSeguimiento={() => setVentana({ tipo: "pedido", oferta: item.oferta })}
                   />
                 ) : (
                   <CeldasActividad
@@ -194,7 +195,9 @@ export default function AgendaComercialPage() {
         />
       )}
       <NuevaActividadModal
-        open={creando || ventana?.tipo === "editar"}
+        open={creando || ventana?.tipo === "editar" || ventana?.tipo === "pedido"}
+        cuentaComercialInicial={ventana?.tipo === "pedido" ? ventana.oferta.cuenta_comercial : undefined}
+        ofertaInicial={ventana?.tipo === "pedido" ? ventana.oferta.id : undefined}
         actividad={ventana?.tipo === "editar" ? ventana.actividad : undefined}
         onClose={() => { setCreando(false); setVentana(null); }}
         onSuccess={(realizada) => setAviso({
@@ -275,13 +278,14 @@ const Etiqueta = ({ color, children }: { color: string; children: ReactNode }) =
   <span className={`mb-1 inline-block rounded-xl px-2.5 py-0.5 text-xs font-medium ${color}`}>{children}</span>
 );
 
-function CeldasOferta({ item, ahora, pendientes, verEjecutivo, onAbrir, onContacto }: {
+function CeldasOferta({ item, ahora, pendientes, verEjecutivo, onAbrir, onContacto, onSeguimiento }: {
   item: ItemAgenda & { oferta: OfertaNegociacion };
   ahora: Date;
   pendientes: ActividadComercial[];
   verEjecutivo: boolean;
   onAbrir: () => void;
   onContacto: () => void;
+  onSeguimiento: () => void;
 }) {
   const { oferta, cliente } = item;
   const { version, cierre, pedido, proximo } = oferta;
@@ -317,7 +321,7 @@ function CeldasOferta({ item, ahora, pendientes, verEjecutivo, onAbrir, onContac
             {new Date(oferta.vence) <= ahora ? "Se cierra sola en cualquier momento" : `Se cierra sola ${cuando(oferta.vence)}`}
           </p>}
           {otras > 0 && <button type="button" onClick={onAbrir} className="mt-0.5 text-xs font-medium text-primary hover:underline">+{otras} {otras === 1 ? "actividad más" : "actividades más"}</button>}
-        </> : pedido ? <Link to={`/pedido?pedido=${pedido.id}`} className="block w-fit font-medium text-primary hover:underline">Ver pedido</Link>
+        </> : pedido ? <Link to={`/pedido?pedido=${pedido.id}`} className="block w-fit font-medium text-primary hover:underline">Ver pedido {pedido.numero}</Link>
           : <p>{cierre?.motivo}</p>}
       </td>
       <td className={`${CELDA} text-right`}>
@@ -326,6 +330,7 @@ function CeldasOferta({ item, ahora, pendientes, verEjecutivo, onAbrir, onContac
             {porEnviar && <Link to={enlaceOferta(oferta)} className={PRIMARIO}>Preparar y enviar</Link>}
             <button type="button" onClick={onContacto} title="Registrar contacto" aria-label="Registrar contacto" className={ICONO}><PhoneCall className="h-4 w-4" /></button>
           </> : <button type="button" onClick={onContacto} className={PRIMARIO}><PhoneCall className="h-3.5 w-3.5 shrink-0" />Registrar contacto</button>)}
+          {pedido && oferta.gestiona && <button type="button" onClick={onSeguimiento} className={SECUNDARIO}><CalendarClock className="h-3.5 w-3.5 shrink-0" />Agendar seguimiento</button>}
           <button type="button" onClick={onAbrir} title="Ver conversación" aria-label={`Ver conversación de ${oferta.numero}`} className={ICONO}><MessagesSquare className="h-4 w-4" /></button>
         </div>
       </td>
@@ -340,7 +345,7 @@ function CeldasActividad({ item, verEjecutivo, onContacto, onEditar, onCancelada
   onEditar: () => void;
   onCancelada: () => void;
 }) {
-  const { actividad, cliente, grupo } = item;
+  const { actividad, cliente, grupo, sobre } = item;
   const Icono = getActividadIcon(actividad.tipo);
   const pendiente = !TERMINADAS.has(grupo);
 
@@ -349,8 +354,10 @@ function CeldasActividad({ item, verEjecutivo, onContacto, onEditar, onCancelada
       <td className={CELDA}>
         <Link to={`/clientes/${actividad.cuenta_comercial}`} className="break-words font-medium hover:text-primary hover:underline">{cliente ? getClientName(cliente) : "Cliente"}</Link>
         <p className="mt-0.5 text-xs text-muted-foreground">
-          Sin oferta
-          {pendiente && cliente?.puede_editar && <> · <Link to={`/requerimientos/?cliente=${actividad.cuenta_comercial}`} className="font-medium text-primary hover:underline">Crear oferta</Link></>}
+          {sobre?.pedido ? <Link to={`/pedido?pedido=${sobre.pedido.id}`} className="font-medium text-primary hover:underline">Pedido {sobre.pedido.numero}</Link>
+            : sobre ? <Link to={enlaceOferta(sobre)} className="font-medium text-primary hover:underline">{sobre.numero}</Link>
+              : "Sin oferta"}
+          {pendiente && !sobre && cliente?.puede_editar && <> · <Link to={`/requerimientos/?cliente=${actividad.cuenta_comercial}`} className="font-medium text-primary hover:underline">Crear oferta</Link></>}
           {verEjecutivo && ` · ${cliente?.ejecutivo_nombre || "Sin asignar"}`}
         </p>
       </td>
