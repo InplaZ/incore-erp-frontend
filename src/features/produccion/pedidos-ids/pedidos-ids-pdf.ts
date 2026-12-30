@@ -218,5 +218,5 @@ export function generarPdfSeguimientoPedido(pedido: PedidoIdsPedido, opciones: {
   }
 
   const sufijo = opciones.idId !== undefined && filas[0]?.id ? `_ID_${filas[0].id.numero}` : "";
-  doc.save(`Seguimiento_${safeName(pedido.numero)}${safeName(sufijo)}.pdf`);
+  return { pdf: doc.output("blob"), nombre: `Seguimiento_${safeName(pedido.numero)}${safeName(sufijo)}.pdf` };
 }

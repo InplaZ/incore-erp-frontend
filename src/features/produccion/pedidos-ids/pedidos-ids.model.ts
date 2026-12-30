@@ -335,12 +335,11 @@ export function resumir(pedidos: PedidoIdsPedido[]): ResumenGrupo {
   }, { pedidos: 0, ids: 0, kg: 0, kgParcial: false, importe: 0, importeParcial: false });
 }
 
-export const TARJETAS_ESTADO: Array<{ filtro: EstadoFiltro; titulo: string; tono: "" | "amber" | "green" | "late" | "gray" }> = [
-  { filtro: "todos", titulo: "Pedidos", tono: "" },
-  { filtro: "pendiente", titulo: "Pendientes", tono: "amber" },
-  { filtro: "en_curso", titulo: "En curso", tono: "green" },
-  { filtro: "atrasado", titulo: "Atrasados", tono: "late" },
-  { filtro: "finalizado", titulo: "Finalizados", tono: "gray" },
+export const TARJETAS_ESTADO: Array<{ filtro: EstadoFiltro; titulo: string }> = [
+  { filtro: "todos", titulo: "Pedidos" },
+  { filtro: "pendiente", titulo: "Pendientes" },
+  { filtro: "en_curso", titulo: "En curso" },
+  { filtro: "finalizado", titulo: "Finalizados" },
 ];
 
 export const TARJETAS_RIESGO: Array<{ riesgo: Exclude<RiesgoFiltro, "">; titulo: string; ayuda: string }> = [
@@ -360,6 +359,49 @@ export function resumenPorRiesgo(pedidos: PedidoIdsPedido[]) {
   return Object.fromEntries(
     TARJETAS_RIESGO.map(t => [t.riesgo, resumir(pedidos.filter(p => riesgoPedido(p) === t.riesgo))]),
   ) as Record<Exclude<RiesgoFiltro, "">, ResumenGrupo>;
+}
+
+/* ------------------------------------------------------------------ */
+/* Lista de seguimiento                                                */
+/* ------------------------------------------------------------------ */
+
+/** Lo más urgente primero; sin fecha y terminados, al final. */
+export function ordenarPorUrgencia(pedidos: PedidoIdsPedido[]) {
+  const peso = (p: PedidoIdsPedido) => (p.indicadores.finalizado ? 2 : p.dias_para_entrega === null ? 1 : 0);
+  return [...pedidos].sort((a, b) => peso(a) - peso(b) || (a.dias_para_entrega ?? 0) - (b.dias_para_entrega ?? 0));
+}
+
+export function textoPlazo(pedido: PedidoIdsPedido): string {
+  const dias = pedido.dias_para_entrega;
+  if (pedido.indicadores.finalizado) return "Terminado";
+  if (dias === null || dias === undefined) return "Sin fecha de entrega";
+  if (dias === 0) return "Vence hoy";
+  const cuantos = `${Math.abs(dias)} ${Math.abs(dias) === 1 ? "día" : "días"}`;
+  return dias < 0 ? `Atrasado ${cuantos}` : `${Math.abs(dias) === 1 ? "Falta" : "Faltan"} ${cuantos}`;
+}
+
+const MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+
+/** «2026-08-31…» → «31 ago 2026», sin pasar por la zona horaria. */
+export function fechaLegible(value: string | null | undefined): string {
+  const partes = /^(\d{4})-(\d{2})-(\d{2})/.exec(value ?? "");
+  return partes ? `${Number(partes[3])} ${MESES_CORTOS[Number(partes[2]) - 1]} ${partes[1]}` : "";
+}
+
+/** «1.000 bolsas», «36,8 kg». */
+export function cantidadLegible(value: string | number | null | undefined, unidad: string): string {
+  const n = toNumber(value);
+  if (n === null) return "—";
+  const texto = fmt(n, 2).replace(/,00$/, "").replace(/(,\d)0$/, "$1");
+  const u = (unidad || "unidad").toLowerCase();
+  if (u === "kg" || u === "kilo") return `${texto} kg`;
+  return `${texto} ${n === 1 || u.endsWith("s") ? u : /[aeiou]$/.test(u) ? `${u}s` : `${u}es`}`;
+}
+
+/** Con varios productos, el que va más atrás es el que decide cuándo se entrega. */
+export function filaMasRetrasada(pedido: PedidoIdsPedido): FilaId | null {
+  const filas = filasIds(pedido).filter(({ id }) => id?.estado !== "cancelada");
+  return filas.sort((a, b) => (a.id?.avance ?? -1) - (b.id?.avance ?? -1))[0] ?? null;
 }
 
 /* ------------------------------------------------------------------ */

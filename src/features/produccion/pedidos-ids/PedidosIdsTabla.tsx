@@ -1,375 +1,261 @@
-import { Fragment } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+/** Lista de seguimiento: una fila por pedido con su recorrido por áreas, y al abrirla, cada producto. */
+import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { BotonHojaOT } from "../components/BotonHojaOT";
-import { RiskSignal } from "./RiskSignal";
-import {
-  ESTADO_LABEL,
-  clampPct,
-  estadoId,
-  estadoPedido,
-  fechaCorta,
-  filasIds,
-  fmt,
-  fmtKg,
-  fmtPct,
-  fmtUnidades,
-  importeId,
-  medidaProducto,
-  especificacionesLegibles,
-  riesgoDescripcion,
-  riesgoPedido,
-  textoDias,
-  toNumber,
-  type FilaId,
-} from "./pedidos-ids.model";
 import { editable } from "../registro/registro.model";
-import type { PedidoIdProduccion, PedidoIdsPedido, PedidoIdsProducto } from "../pedidos-ids.types";
+import type { PedidoIdProduccion, PedidoIdsFase, PedidoIdsPedido, PedidoIdsProducto } from "../pedidos-ids.types";
+import {
+  cantidadLegible, especificacionesLegibles, estadoId, fechaLegible, filaMasRetrasada, filasIds, fmt, fmtBs, fmtPct, importeId, medidaProducto, ESTADO_LABEL, estadoPedido, productosConPendiente, riesgoPedido,
+  textoPlazo, toNumber, type FilaId, type Riesgo,
+} from "./pedidos-ids.model";
 
-interface RutaProps {
+export interface PedidosIdsTablaProps {
+  pedidos: PedidoIdsPedido[];
+  abiertos: Set<number>;
   canCrearRuta: boolean;
   creandoRuta: boolean;
+  onAbrir: (pedidoId: number) => void;
+  onAgregarId: (pedido: PedidoIdsPedido) => void;
+  onPdf: (pedido: PedidoIdsPedido, idId?: number) => void;
   onCrearRuta: (id: PedidoIdProduccion) => void;
   onCorte: (producto: PedidoIdsProducto) => void;
 }
 
-export interface PedidosIdsTablaProps extends RutaProps {
-  pedidos: PedidoIdsPedido[];
-  expandedPedidos: Set<number>;
-  expandedAreas: Set<number>;
-  onTogglePedido: (pedidoId: number) => void;
-  onToggleArea: (idId: number) => void;
-  onAgregarId: (pedido: PedidoIdsPedido) => void;
-  onPdf: (pedido: PedidoIdsPedido, idId?: number) => void;
-}
+const COLUMNAS = "xl:grid-cols-[minmax(0,1.2fr)_9.75rem_minmax(0,1.9fr)_5.5rem_5rem_5.75rem_1rem]";
+const BOTON = "inline-flex h-9 items-center rounded-md border border-border bg-card px-3 text-sm font-medium hover:bg-muted disabled:opacity-50";
 
-function Progress({ value }: { value: number }) {
-  const pct = clampPct(value);
+const TONO: Record<Riesgo, string> = {
+  late: "text-red-700 dark:text-red-300",
+  red: "text-red-700 dark:text-red-300",
+  yellow: "text-amber-700 dark:text-amber-300",
+  green: "text-emerald-700 dark:text-emerald-300",
+  none: "text-muted-foreground",
+  closed: "text-muted-foreground",
+};
+
+const LUCES: Array<{ riesgos: Riesgo[]; encendida: string }> = [
+  { riesgos: ["late", "red"], encendida: "bg-red-500" },
+  { riesgos: ["yellow"], encendida: "bg-amber-400" },
+  { riesgos: ["green"], encendida: "bg-emerald-500" },
+];
+
+/** Semáforo de entrega: la luz se reconoce por color y por posición; el texto de al lado lo dice en palabras. */
+export function Semaforo({ riesgo }: { riesgo: Riesgo }) {
+  if (riesgo === "closed") return <Check className="h-6 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />;
   return (
-    <div className="pid-prog" title="Avance promedio de las áreas de la ruta">
-      <div className="pid-track"><i className={pct >= 100 ? "done" : ""} style={{ width: `${pct}%` }} /></div>
-      <small>{fmtPct(pct)}</small>
-    </div>
+    <span aria-hidden="true" className="flex shrink-0 flex-col gap-0.5 rounded-full bg-slate-800 p-1 dark:bg-black">
+      {LUCES.map(luz => <span key={luz.encendida} className={`h-3 w-3 rounded-full ${luz.riesgos.includes(riesgo) ? luz.encendida : "bg-slate-600"}`} />)}
+    </span>
   );
 }
 
-function Pair({ done, pending, decimals = 2 }: { done: string | null | undefined; pending: string | null | undefined; decimals?: number }) {
-  if (toNumber(done) === null && toNumber(pending) === null) return <>—</>;
-  return (
-    <div className="pid-pair">
-      <strong>{fmt(done, decimals)}</strong>
-      <small>Pend. {fmt(pending, decimals)}</small>
-    </div>
-  );
-}
-
-const DATE_TONE: Record<ReturnType<typeof riesgoPedido>, string> = {
-  late: "late",
-  red: "red",
-  yellow: "yellow",
-  green: "green",
-  none: "none",
-  closed: "closed",
+const TONO_ESTADO = {
+  finalizado: "bg-emerald-100 text-emerald-900 dark:bg-emerald-400/15 dark:text-emerald-300",
+  en_curso: "bg-blue-100 text-blue-900 dark:bg-blue-400/15 dark:text-blue-300",
+  pendiente: "bg-muted text-muted-foreground",
+  neutral: "bg-muted text-muted-foreground",
 };
 
 export function PedidosIdsTabla(props: PedidosIdsTablaProps) {
-  const { pedidos, expandedPedidos, onTogglePedido, onAgregarId, onPdf } = props;
   return (
-    <div className="pid-scroll">
-      <table className="pid-table">
-        <thead>
-          <tr>
-            <th rowSpan={2} className="left">Pedido / cliente</th>
-            <th rowSpan={2}>Entrega<small>Días restantes</small></th>
-            <th rowSpan={2}>Estado</th>
-            <th rowSpan={2}>Avance</th>
-            <th rowSpan={2}>ID</th>
-            <th colSpan={2} className="divider">Kilogramos</th>
-            <th colSpan={2} className="divider">Unidades*</th>
-            <th rowSpan={2} className="divider">Importe<br />Bs</th>
-            <th rowSpan={2}>Acciones</th>
-          </tr>
-          <tr>
-            <th className="divider">Objetivo</th>
-            <th>PT / pend.</th>
-            <th className="divider">Objetivo</th>
-            <th>PT / pend.</th>
-          </tr>
-        </thead>
-        <tbody>
-          {pedidos.map(pedido => {
-            const open = expandedPedidos.has(pedido.id);
-            const riesgo = riesgoPedido(pedido);
-            const estado = estadoPedido(pedido);
-            const dias = textoDias(pedido);
-            const kgParcial = pedido.kg_objetivo_completo === false;
-            return (
-              <Fragment key={pedido.id}>
-                <tr className={`pid-row${open ? " open" : ""}`}>
-                  <td className="left">
-                    <div className="pid-name">
-                      <button
-                        type="button"
-                        className="pid-toggle"
-                        aria-label={`${open ? "Contraer" : "Expandir"} pedido ${pedido.numero}`}
-                        aria-expanded={open}
-                        onClick={() => onTogglePedido(pedido.id)}
-                      >
-                        {open ? <ChevronDown /> : <ChevronRight />}
-                      </button>
-                      <div>
-                        <span className="pid-number">
-                          <button type="button" className="pid-link" onClick={() => onTogglePedido(pedido.id)}>{pedido.numero}</button>
-                          {riesgo !== "closed" && <RiskSignal riesgo={riesgo} label={`Entrega: ${riesgoDescripcion(pedido)}`} size="sm" />}
-                        </span>
-                        <small>{pedido.cliente || "Sin cliente"}</small>
-                      </div>
-                    </div>
-                  </td>
-                  <td>
-                    <span className={`pid-date ${DATE_TONE[riesgo]}`}>{fechaCorta(pedido.fecha_entrega)}</span>
-                    {dias && pedido.fecha_entrega && <small className={`pid-days ${DATE_TONE[riesgo]}`}>{dias}</small>}
-                  </td>
-                  <td><span className={`pid-badge ${estado}`}>{ESTADO_LABEL[estado]}</span></td>
-                  <td><Progress value={pedido.avance} /></td>
-                  <td className="num">{pedido.cantidad_ids}</td>
-                  <td className="num divider" title={kgParcial ? `Parcial: ${pedido.detalles_sin_kg} detalle(s) sin kg` : undefined}>
-                    {fmtKg(pedido.kg_objetivo ?? pedido.kg_objetivo_parcial ?? null)}{kgParcial ? "*" : ""}
-                  </td>
-                  <td className="num"><Pair done={pedido.kg_terminado} pending={pedido.kg_pendiente} /></td>
-                  <td className="num divider">{fmtUnidades(pedido.unidades_objetivo)}</td>
-                  <td className="num"><Pair done={pedido.unidades_terminadas} pending={pedido.unidades_pendientes} decimals={0} /></td>
-                  <td className="num divider">{fmt(pedido.importe_bs)}</td>
-                  <td>
-                    <div className="pid-actions">
-                      {pedido.productos.some(p => Number(p.cantidad_ids_pendientes) > 0) && <button type="button" className="pid-btn mini" onClick={() => onAgregarId(pedido)}>+ ID</button>}
-                      <button type="button" className="pid-btn mini" onClick={() => onPdf(pedido)}>PDF</button>
-                    </div>
-                  </td>
-                </tr>
-                {open && (
-                  <tr>
-                    <td colSpan={11} className="pid-panel-cell">
-                      <PanelIds {...props} pedido={pedido} />
-                    </td>
-                  </tr>
-                )}
-              </Fragment>
-            );
-          })}
-        </tbody>
-      </table>
+    <div className="overflow-hidden rounded-lg border border-border bg-card">
+      <div className={`hidden gap-x-4 border-b border-border bg-muted/50 px-4 py-2 text-sm text-muted-foreground xl:grid ${COLUMNAS}`} aria-hidden="true">
+        <span>Pedido</span><span>Entrega</span><span>Avance por área</span>
+        <span className="text-right">Kilos</span><span className="text-right">Unidades</span><span className="text-right">Importe Bs</span>
+      </div>
+      <ul className="divide-y divide-border">
+        {props.pedidos.map(pedido => <FilaPedido key={pedido.id} {...props} pedido={pedido} abierto={props.abiertos.has(pedido.id)} />)}
+      </ul>
     </div>
   );
 }
 
-function PanelIds({ pedido, expandedAreas, onToggleArea, onAgregarId, onPdf, canCrearRuta, creandoRuta, onCrearRuta, onCorte }: PedidosIdsTablaProps & { pedido: PedidoIdsPedido }) {
-  const filas = filasIds(pedido);
+function FilaPedido({ pedido, abierto, ...props }: PedidosIdsTablaProps & { pedido: PedidoIdsPedido; abierto: boolean }) {
   const riesgo = riesgoPedido(pedido);
+  const Flecha = abierto ? ChevronDown : ChevronRight;
+  const contar = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
+  const kilos = pedido.kg_objetivo_completo === false && !toNumber(pedido.kg_objetivo) ? null : pedido.kg_objetivo;
   return (
-    <div className="pid-panel">
-      <div className="pid-panel-head">
-        <strong>{pedido.cantidad_ids} ID · detalle del pedido</strong>
-        <span>Seguimiento comercial · pulsa un ID para ver sus áreas</span>
-      </div>
-      <div className="pid-scroll">
-        <table className="pid-table pid-subtable">
-          <thead>
-            <tr>
-              <th rowSpan={2} className="left">ID</th>
-              <th rowSpan={2} className="left">Producto / medida</th>
-              <th rowSpan={2}>Estado</th>
-              <th colSpan={2} className="divider">Kilogramos</th>
-              <th colSpan={2} className="divider">Unidades*</th>
-              <th rowSpan={2} className="divider">Avance</th>
-              <th rowSpan={2}>Importe<br />Bs</th>
-              <th rowSpan={2}>Detalle</th>
-            </tr>
-            <tr>
-              <th className="divider">Objetivo</th>
-              <th>PT / pend.</th>
-              <th className="divider">Objetivo</th>
-              <th>PT / pend.</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filas.length === 0 && (
-              <tr><td colSpan={10} className="pid-empty">Este pedido no tiene productos registrados.</td></tr>
+    <li>
+      <button
+        type="button"
+        aria-expanded={abierto}
+        onClick={() => props.onAbrir(pedido.id)}
+        className={`grid w-full items-center gap-x-4 gap-y-2 px-4 py-2.5 text-left transition hover:bg-muted/60 ${COLUMNAS} ${abierto ? "bg-primary/5" : ""}`}
+      >
+        <span className="min-w-0">
+          <span className="block truncate font-semibold">{pedido.cliente || "Sin cliente"}</span>
+          <span className="block truncate text-sm text-muted-foreground">{pedido.numero}</span>
+          <span className="block truncate text-xs text-muted-foreground">{contar(pedido.productos.length, "producto", "productos")} · {contar(pedido.cantidad_ids, "orden", "órdenes")}</span>
+        </span>
+        <span className="flex items-center gap-2.5">
+          <Semaforo riesgo={riesgo} />
+          <span className="text-sm">
+            <span className={`block font-semibold ${TONO[riesgo]}`}>{textoPlazo(pedido)}</span>
+            {pedido.fecha_entrega && <span className="block text-muted-foreground">{riesgo === "late" ? "Era el " : ""}{fechaLegible(pedido.fecha_entrega)}</span>}
+          </span>
+        </span>
+        <span className="min-w-0">
+          <span className="mb-1 flex justify-between text-xs"><b>{ESTADO_LABEL[estadoPedido(pedido)]}</b><span className="text-muted-foreground">{fmtPct(pedido.avance)} del total</span></span>
+          <Recorrido pedido={pedido} />
+        </span>
+        <span className="grid grid-cols-3 gap-x-4 xl:contents">
+          <Cantidad titulo="Kilos" pedido={kilos} recibido={pedido.kg_terminado} falta={pedido.kg_pendiente} decimales={2} parcial={pedido.kg_objetivo_completo === false} />
+          <Cantidad titulo="Unidades" pedido={pedido.unidades_objetivo} recibido={pedido.unidades_terminadas} falta={pedido.unidades_pendientes} decimales={0} />
+          <span className="text-sm xl:text-right">
+            <span className="block text-xs text-muted-foreground xl:hidden">Importe Bs</span>
+            <span className="font-semibold tabular-nums">{fmt(pedido.importe_bs)}</span>
+          </span>
+        </span>
+        <Flecha className="hidden h-4 w-4 text-muted-foreground xl:block" />
+      </button>
+      {abierto && <DetallePedido {...props} pedido={pedido} />}
+    </li>
+  );
+}
+
+/** Lo pedido y, debajo, lo que Almacenes ya recibió y lo que falta. */
+function Cantidad({ titulo, pedido, recibido, falta, decimales, parcial = false }: {
+  titulo: string; pedido: string | null; recibido: string | null; falta: string | null; decimales: number; parcial?: boolean;
+}) {
+  return (
+    <span className="text-sm tabular-nums xl:text-right">
+      <span className="block text-xs text-muted-foreground xl:hidden">{titulo}</span>
+      {toNumber(pedido) === null
+        ? <span className="text-muted-foreground">{decimales ? "Falta el peso" : "—"}</span>
+        : <>
+          <span className="block font-semibold">{fmt(pedido, decimales)}{parcial && "*"}</span>
+          {recibido !== null && <span className="block text-xs text-muted-foreground">Listo {fmt(recibido, decimales)}</span>}
+          {falta !== null && <span className="block text-xs text-muted-foreground">Falta {fmt(falta, decimales)}</span>}
+        </>}
+    </span>
+  );
+}
+
+/** Dónde está el pedido. Con varias órdenes manda la más retrasada. */
+function Recorrido({ pedido }: { pedido: PedidoIdsPedido }) {
+  const fila = filaMasRetrasada(pedido);
+  if (pedido.indicadores.finalizado) return <span className="text-sm text-muted-foreground">Almacenes ya lo recibió completo</span>;
+  if (!fila?.id) return <span className="text-sm text-muted-foreground">Falta generar su orden de trabajo</span>;
+  if (fila.id.fases.length === 0) return <span className="text-sm text-muted-foreground">Falta definir por qué áreas pasa</span>;
+  return (
+    <span className="min-w-0">
+      <Areas fases={fila.id.fases} />
+      {filasIds(pedido).length > 1 && <span className="mt-1 block truncate text-xs text-muted-foreground">El más retrasado: {fila.producto.nombre}</span>}
+    </span>
+  );
+}
+
+function Areas({ fases, unidad }: { fases: PedidoIdsFase[]; unidad?: string }) {
+  return (
+    <span className="flex gap-2.5">
+      {fases.map(fase => {
+        const lista = fase.estado === "completada";
+        const enCurso = fase.estado === "en_proceso";
+        return (
+          <span key={fase.clave} className="min-w-0 flex-1 text-xs">
+            <span className="block h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
+              <span className={`block h-full ${lista ? "bg-blue-800 dark:bg-blue-400" : "bg-blue-500"}`} style={{ width: lista ? "100%" : fmtPct(fase.avance ?? 0) }} />
+            </span>
+            <span className={`mt-1 block leading-tight ${enCurso ? "font-semibold" : "text-muted-foreground"}`}>
+              {fase.nombre}{lista ? " ✓" : enCurso ? (fase.avance === null ? " en curso" : ` ${fmtPct(fase.avance)}`) : ""}
+            </span>
+            {unidad !== undefined && (
+              <span className="block text-xs text-muted-foreground">
+                {fase.producido === null ? "Falta el peso" : `${cantidadLegible(fase.producido, unidad).replace(/ .*/, "")} de ${cantidadLegible(fase.objetivo, unidad)}`}
+                <br />
+                {lista ? "Completada" : `${enCurso ? "En proceso" : "Pendiente"}${toNumber(fase.pendiente) === null ? "" : ` · faltan ${cantidadLegible(fase.pendiente, unidad).replace(/ .*/, "")}`}`}
+              </span>
             )}
-            {filas.map(fila => (
-              <FilaIdRow
-                key={`${fila.producto.id}-${fila.id?.id ?? "sin-id"}`}
-                fila={fila}
-                pedido={pedido}
-                riesgoPedido={riesgo}
-                abierta={fila.id ? expandedAreas.has(fila.id.id) : false}
-                onToggleArea={onToggleArea}
-                onAgregarId={onAgregarId}
-                onPdf={onPdf}
-                ruta={{ canCrearRuta, creandoRuta, onCrearRuta, onCorte }}
-              />
-            ))}
-          </tbody>
-        </table>
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
+function DetallePedido({ pedido, onAgregarId, onPdf, ...props }: Omit<PedidosIdsTablaProps, "pedidos" | "abiertos" | "onAbrir"> & { pedido: PedidoIdsPedido }) {
+  return (
+    <div className="space-y-3 border-t border-border bg-muted/40 px-4 py-3">
+      {filasIds(pedido).map(fila => (
+        <Producto key={`${fila.producto.id}-${fila.id?.id ?? "sin"}`} {...props} fila={fila} onPdf={id => onPdf(pedido, id)} />
+      ))}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {productosConPendiente(pedido).length > 0 && <button type="button" className={BOTON} onClick={() => onAgregarId(pedido)}>+ ID</button>}
+        <button type="button" className={BOTON} onClick={() => onPdf(pedido)}>PDF del pedido</button>
       </div>
     </div>
   );
 }
 
-function Corte({ producto, puedeEditar, onCorte }: { producto: PedidoIdsProducto; puedeEditar: boolean; onCorte: RutaProps["onCorte"] }) {
-  const { corte } = producto;
-  if (!corte) return null;
-  const texto = corte.ancho ? `Corte a medida: ${editable(corte.ancho)} cm` : "Cortar a medida";
-  if (corte.editable && puedeEditar) {
-    return <button type="button" className="pid-link pid-corte" onClick={() => onCorte(producto)}>{texto}</button>;
-  }
-  return corte.ancho ? <small>{texto}</small> : null;
-}
-
-function FilaIdRow({ fila, pedido, riesgoPedido: riesgo, abierta, onToggleArea, onAgregarId, onPdf, ruta }: {
+function Producto({ fila: { producto, id }, canCrearRuta, creandoRuta, onCrearRuta, onCorte, onPdf }: {
   fila: FilaId;
-  pedido: PedidoIdsPedido;
-  riesgoPedido: ReturnType<typeof riesgoPedido>;
-  abierta: boolean;
-  onToggleArea: (idId: number) => void;
-  onAgregarId: (pedido: PedidoIdsPedido) => void;
-  onPdf: (pedido: PedidoIdsPedido, idId?: number) => void;
-  ruta: RutaProps;
+  canCrearRuta: boolean;
+  creandoRuta: boolean;
+  onCrearRuta: (id: PedidoIdProduccion) => void;
+  onCorte: (producto: PedidoIdsProducto) => void;
+  onPdf: (idId: number) => void;
 }) {
-  const { producto, id } = fila;
-  const specs = especificacionesLegibles(producto);
-  const productoCell = (
-    <td className="pid-product" title={specs.join(" · ") || undefined}>
-      <b>{producto.nombre}</b>
-      <small>{medidaProducto(producto)}</small>
-      <Corte producto={producto} puedeEditar={ruta.canCrearRuta} onCorte={ruta.onCorte} />
-    </td>
-  );
-
-  if (!id) {
-    const pendiente = toNumber(producto.cantidad_ids_pendientes) ?? 0;
-    return (
-      <tr className="pid-row">
-        <td className="left"><span className="pid-sin-id">Sin ID</span></td>
-        {productoCell}
-        <td><span className="pid-badge neutral">Sin ID generado</span></td>
-        <td className="num divider">{fmtKg(producto.kg_objetivo)}</td>
-        <td className="num">—</td>
-        <td className="num divider">{fmtUnidades(producto.unidades_objetivo)}</td>
-        <td className="num">—</td>
-        <td className="divider">—</td>
-        <td className="num">{fmt(producto.importe_bs)}</td>
-        <td>
-          {pendiente > 0 && <button type="button" className="pid-btn mini" onClick={() => onAgregarId(pedido)}>+ ID</button>}
-        </td>
-      </tr>
-    );
-  }
-
-  const estado = estadoId(id);
-  const terminado = estado.tone === "finalizado";
-  const mostrarRiesgo = !terminado && (riesgo === "late" || riesgo === "red" || riesgo === "yellow");
+  const estado = id ? estadoId(id) : null;
+  const { corte } = producto;
+  const importe = id ? importeId(producto, id) : toNumber(producto.importe_bs);
+  const origen = id ?? producto;
+  // Kilos y unidades se siguen por separado; lo recibido es lo que Almacenes ya aceptó.
+  const cantidades = [
+    { nombre: "Kilos", pedido: origen.kg_objetivo, recibido: origen.kg_terminado, falta: origen.kg_pendiente, unidad: "kg" },
+    { nombre: "Unidades", pedido: origen.unidades_objetivo, recibido: origen.unidades_terminadas, falta: origen.unidades_pendientes, unidad: "" },
+  ];
+  const cifra = (valor: string | null, unidad: string) => (unidad ? cantidadLegible(valor, unidad) : fmt(valor, 0));
   return (
-    <>
-      <tr className={`pid-row${abierta ? " open" : ""}`}>
-        <td className="left">
-          <div className="pid-name">
-            <button
-              type="button"
-              className="pid-toggle"
-              aria-label={`${abierta ? "Ocultar" : "Ver"} áreas del ID ${id.numero}`}
-              aria-expanded={abierta}
-              onClick={() => onToggleArea(id.id)}
-            >
-              {abierta ? <ChevronDown /> : <ChevronRight />}
-            </button>
-            <span className="pid-number">
-              <button type="button" className="pid-link" onClick={() => onToggleArea(id.id)}>{id.numero}</button>
-              {mostrarRiesgo && <RiskSignal riesgo={riesgo} label={`Pedido: ${riesgoDescripcion(pedido)}`} size="sm" />}
-            </span>
-          </div>
-        </td>
-        {productoCell}
-        <td><span className={`pid-badge ${estado.tone === "neutral" ? "neutral" : estado.tone}`}>{estado.label}</span></td>
-        <td className="num divider">{fmtKg(id.kg_objetivo)}{id.kilos_a_producir && <small className="block">a producir {fmtKg(id.kilos_a_producir)}</small>}</td>
-        <td className="num"><Pair done={id.kg_terminado} pending={id.kg_pendiente} /></td>
-        <td className="num divider">{fmtUnidades(id.unidades_objetivo)}</td>
-        <td className="num"><Pair done={id.unidades_terminadas} pending={id.unidades_pendientes} decimals={0} /></td>
-        <td className="divider"><Progress value={id.avance} /></td>
-        <td className="num">{fmt(importeId(producto, id))}</td>
-        <td>
-          <button type="button" className="pid-btn mini" aria-expanded={abierta} onClick={() => onToggleArea(id.id)}>
-            {abierta ? "Ocultar" : "Áreas"}
-          </button>
-        </td>
-      </tr>
-      {abierta && (
-        <tr>
-          <td colSpan={10} className="pid-areas-cell">
-            <AvanceAreas id={id} producto={producto} onPdf={() => onPdf(pedido, id.id)} {...ruta} />
-          </td>
-        </tr>
-      )}
-    </>
-  );
-}
-
-export function AvanceAreas({ id, producto, onPdf, canCrearRuta, creandoRuta, onCrearRuta }: Omit<RutaProps, "onCorte"> & {
-  id: PedidoIdProduccion;
-  producto: PedidoIdsProducto;
-  onPdf: () => void;
-}) {
-  const unidad = producto.unidad || "unid.";
-  const material = producto.especificaciones?.material;
-  return (
-    <section className="pid-areas" aria-label={`Avance por áreas del ID ${id.numero}`}>
-      <div className="pid-areas-head">
-        <h3>Avance por áreas · ID {id.numero}</h3>
-        <span>Según registros de producción y entregas a Almacenes{material ? ` · ${material.toUpperCase()}` : ""}</span>
+    <section aria-label={id ? `Orden ${id.numero}` : producto.nombre} className="rounded-lg border border-border bg-card p-4">
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
+        <div className="min-w-0 flex-1 basis-64">
+          <h3 className="font-semibold" title={especificacionesLegibles(producto).join(" · ") || undefined}>{producto.nombre}</h3>
+          <p className="text-sm text-muted-foreground">
+            {[id && `Orden ${id.numero}`, medidaProducto(producto)].filter(Boolean).join(" · ")}
+            {corte && (corte.editable && canCrearRuta
+              ? <> · <button type="button" className="font-medium text-primary" onClick={() => onCorte(producto)}>{corte.ancho ? `Corte a medida: ${editable(corte.ancho)} cm` : "Cortar a medida"}</button></>
+              : corte.ancho ? <> · <span>Corte a medida: {editable(corte.ancho)} cm</span></> : null)}
+          </p>
+        </div>
+        <span className={`rounded px-2 py-0.5 text-sm font-medium ${TONO_ESTADO[estado?.tone ?? "neutral"]}`}>{estado?.label ?? "Sin orden"}{estado?.tone === "en_curso" && id ? ` · ${fmtPct(id.avance)}` : ""}</span>
       </div>
-      {id.fases.length === 0 ? (
-        <p className="pid-filter-note">Ruta productiva aún sin definir. No hay avance por área para mostrar.</p>
-      ) : (
-        <table className="pid-areas-table">
-          <thead>
-            <tr>
-              <th>Área</th>
-              <th>Objetivo ({unidad})</th>
-              <th>Hecho ({unidad})</th>
-              <th>Restante ({unidad})</th>
-              <th className="prog">Avance</th>
-              <th className="state">Estado</th>
-            </tr>
+
+      {id && (id.fases.length > 0
+        ? <div className="mt-3"><Areas fases={id.fases} unidad={producto.unidad} /></div>
+        : <p className="mt-3 text-sm text-muted-foreground">Falta definir por qué áreas pasa.</p>)}
+
+      <div className="mt-3 flex flex-wrap items-end gap-x-8 gap-y-3">
+        <table className="text-sm tabular-nums">
+          <thead className="text-xs text-muted-foreground">
+            <tr><td />{["Pedido", "Recibido en Almacenes", "Falta"].map(t => <th key={t} className="pl-6 text-right font-normal">{t}</th>)}</tr>
           </thead>
           <tbody>
-            {id.fases.map(fase => (
-              <tr key={fase.clave}>
-                <td>{fase.nombre}</td>
-                <td>{fmt(fase.objetivo)}</td>
-                <td>{fmt(fase.producido)}</td>
-                <td>{fmt(fase.pendiente)}</td>
-                <td className="prog">{fase.avance === null ? <span title="Falta el peso del producto">—</span> : <Progress value={fase.avance} />}</td>
-                <td className="state">
-                  <span className={`pid-area-state ${fase.estado}`}>
-                    {fase.estado === "completada" ? "Completada" : fase.estado === "en_proceso" ? "En proceso" : "Pendiente"}
-                  </span>
-                </td>
+            {cantidades.map(fila => (
+              <tr key={fila.nombre}>
+                <th className="text-left font-normal text-muted-foreground">{fila.nombre}</th>
+                {[fila.pedido, fila.recibido, fila.falta].map((valor, i) => (
+                  <td key={i} className="whitespace-nowrap pl-6 text-right font-medium max-sm:pl-3">
+                    {toNumber(valor) !== null ? cifra(valor, fila.unidad) : i === 0 && fila.unidad ? "Sin peso" : "—"}
+                  </td>
+                ))}
               </tr>
             ))}
           </tbody>
         </table>
-      )}
-      <div className="pid-areas-foot">
-        <span>Cantidades en la unidad comercial de la línea. Las etapas no se suman entre sí.</span>
-        <span className="pid-actions">
-          {id.fases.length === 0 && canCrearRuta && (
-            <button type="button" className="pid-btn mini blue" disabled={creandoRuta} onClick={() => onCrearRuta(id)}>Crear ruta</button>
-          )}
-          <Link className="pid-btn mini" to={`/produccion/ejecucion?id=${id.id}`}>Ejecución</Link>
-          <BotonHojaOT ordenId={id.id} numero={id.numero} />
-          <button type="button" className="pid-btn mini" onClick={onPdf}>PDF seguimiento</button>
-        </span>
+        <dl className="mr-auto flex gap-x-8 text-sm">
+          {id?.kilos_a_producir && <div><dt className="text-xs text-muted-foreground">A producir</dt><dd className="font-medium">{cantidadLegible(id.kilos_a_producir, "kg")}</dd></div>}
+          <div><dt className="text-xs text-muted-foreground">Importe</dt><dd className="font-medium">{importe === null ? "—" : fmtBs(importe)}</dd></div>
+        </dl>
+        {id && (
+          <div className="flex flex-wrap gap-2">
+            {id.fases.length === 0 && canCrearRuta && <button type="button" className={BOTON} disabled={creandoRuta} onClick={() => onCrearRuta(id)}>Crear ruta</button>}
+            <Link className={BOTON} to={`/produccion/ejecucion?id=${id.id}`}>Ver ejecución</Link>
+            <BotonHojaOT ordenId={id.id} numero={id.numero} className={BOTON} />
+            <button type="button" className={BOTON} onClick={() => onPdf(id.id)}>PDF de avance</button>
+          </div>
+        )}
       </div>
     </section>
   );

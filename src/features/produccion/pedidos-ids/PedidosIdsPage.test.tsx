@@ -8,6 +8,7 @@ import { respuestaFixture } from "./__fixtures__/cartera.fixture";
 
 const obtenerCarteraCompleta = vi.fn();
 const definirCorte = vi.fn();
+const crearRuta = vi.fn();
 
 vi.mock("../pedidos-ids.api", () => ({
   pedidosIdsApi: {
@@ -17,7 +18,16 @@ vi.mock("../pedidos-ids.api", () => ({
   },
 }));
 
-vi.mock("./pedidos-ids-pdf", () => ({ generarPdfSeguimientoPedido: vi.fn() }));
+vi.mock("../ejecucion/ejecucion.api", async original => {
+  const real = await original<typeof import("../ejecucion/ejecucion.api")>();
+  return { ...real, ejecucionApi: { ...real.ejecucionApi, crearRuta: (...args: unknown[]) => crearRuta(...args) } };
+});
+
+vi.mock("./pedidos-ids-pdf", () => ({ generarPdfSeguimientoPedido: vi.fn(() => ({ pdf: new Blob(), nombre: "Seguimiento_PED-2026-0001.pdf" })) }));
+
+vi.mock("@/features/productos/PDFPreViewModal", () => ({
+  default: ({ nombreArchivo }: { nombreArchivo: string }) => <div role="dialog">{nombreArchivo}</div>,
+}));
 
 vi.mock("../ordenes-trabajo-api", () => ({
   ordenesTrabajoApi: { crearDesdePedido: vi.fn() },
@@ -59,21 +69,21 @@ describe("PedidosIdsPage (prototipo INCORE)", () => {
   it("muestra encabezado, tarjetas de estado y riesgo y la cartera", async () => {
     renderPage();
     expect(await screen.findByRole("heading", { name: "Seguimiento de producción" })).toBeInTheDocument();
-    const estados = screen.getByRole("region", { name: "Pedidos por estado" });
+    const estados = screen.getByRole("region", { name: "Estado de producción" });
     expect(within(estados).getByRole("button", { name: /Pedidos\s*6/ })).toHaveAttribute("aria-pressed", "true");
-    expect(within(estados).getByRole("button", { name: /Atrasados\s*1/ })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Alertas de entrega" })).toBeInTheDocument();
+    expect(within(estados).getByRole("button", { name: /^Finalizados\s*1/ })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Riesgo de entrega" })).toBeInTheDocument();
     expect(screen.getByText("PED-2026-0001")).toBeInTheDocument();
-    expect(screen.getByText("1–6 de 6 pedidos")).toBeInTheDocument();
+    expect(screen.getByText(/^6 pedidos/)).toBeInTheDocument();
     expect(obtenerCarteraCompleta).toHaveBeenCalledWith({});
   });
 
-  it("filtra al pulsar una tarjeta de estado", async () => {
+  it("filtra al pulsar una tarjeta", async () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByText("PED-2026-0001");
-    await user.click(screen.getByRole("button", { name: /Atrasados\s*1/ }));
-    expect(screen.getByText("1–1 de 1 pedidos")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Atraso crítico\s*1/ }));
+    expect(screen.getByText(/^1 pedido(?!s)/)).toBeInTheDocument();
     expect(screen.getByText("PED-2026-0003")).toBeInTheDocument();
     expect(screen.queryByText("PED-2026-0001")).not.toBeInTheDocument();
   });
@@ -81,14 +91,47 @@ describe("PedidosIdsPage (prototipo INCORE)", () => {
   it("expande un pedido, muestra sus IDs y el avance por áreas", async () => {
     const user = userEvent.setup();
     renderPage();
-    await user.click(await screen.findByRole("button", { name: "Expandir pedido PED-2026-0001" }));
-    expect(screen.getByText("3 ID · detalle del pedido")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Ver áreas del ID ID-100" }));
-    const areas = screen.getByRole("region", { name: "Avance por áreas del ID ID-100" });
-    expect(within(areas).getByText("Extrusión")).toBeInTheDocument();
-    expect(within(areas).getByText("Completada")).toBeInTheDocument();
-    await user.click(within(areas).getByRole("button", { name: "PDF seguimiento" }));
+    await user.click(await screen.findByRole("button", { name: /PED-2026-0001/ }));
+    expect(screen.getAllByRole("region", { name: /^Orden / })).toHaveLength(3);
+    const areas = screen.getByRole("region", { name: "Orden ID-100" });
+    expect(within(areas).getByText(/Extrusión/)).toBeInTheDocument();
+    expect(within(areas).getByText(/Completada/)).toBeInTheDocument();
+    expect(within(areas).getByRole("link", { name: "Ver ejecución" })).toHaveAttribute("href", "/produccion/ejecucion?id=100");
+    await user.click(within(areas).getByRole("button", { name: "PDF de avance" }));
     expect(generarPdfSeguimientoPedido).toHaveBeenCalledWith(expect.objectContaining({ numero: "PED-2026-0001" }), expect.objectContaining({ idId: 100 }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("Seguimiento_PED-2026-0001.pdf");
+  });
+
+  it("combina estado y riesgo, y «Quitar filtros» los limpia", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText("PED-2026-0001");
+    await user.click(screen.getByRole("button", { name: /^Pendientes/ }));
+    await user.click(screen.getByRole("button", { name: /^Riesgo crítico/ }));
+    expect(screen.getByText(/^1 pedido(?!s)/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Quitar filtros" }));
+    expect(screen.getByText(/^6 pedidos/)).toBeInTheDocument();
+  });
+
+  it("abre y cierra todos los pedidos", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole("button", { name: "Abrir todos" }));
+    expect(screen.getAllByRole("button", { name: "PDF del pedido" })).toHaveLength(6);
+    await user.click(screen.getByRole("button", { name: "Cerrar todos" }));
+    expect(screen.queryByRole("button", { name: "PDF del pedido" })).not.toBeInTheDocument();
+  });
+
+  it("crea la ruta de una orden que todavía no la tiene", async () => {
+    const user = userEvent.setup();
+    const datos = respuestaFixture();
+    datos.results.find(p => p.id === 3)!.productos[0].ids[0].fases = [];
+    obtenerCarteraCompleta.mockResolvedValue(datos);
+    crearRuta.mockResolvedValue({});
+    renderPage("/produccion/pedidos-ids/3");
+    await user.click(await screen.findByRole("button", { name: "Crear ruta" }));
+    expect(crearRuta).toHaveBeenCalledWith(datos.results.find(p => p.id === 3)!.productos[0].ids[0].id);
+    expect(await screen.findByRole("status")).toHaveTextContent("creada");
   });
 
   it("busca por número de ID", async () => {
@@ -97,7 +140,7 @@ describe("PedidosIdsPage (prototipo INCORE)", () => {
     await screen.findByText("PED-2026-0001");
     await user.type(screen.getByRole("searchbox", { name: /Buscar pedido/ }), "ID-104");
     expect(screen.getByText("PED-2026-0003")).toBeInTheDocument();
-    expect(screen.getByText("1–1 de 1 pedidos")).toBeInTheDocument();
+    expect(screen.getByText(/^1 pedido(?!s)/)).toBeInTheDocument();
   });
 
   it("envía el rango de fechas al backend al elegir un periodo", async () => {
@@ -114,8 +157,8 @@ describe("PedidosIdsPage (prototipo INCORE)", () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByText("PED-2026-0004");
-    const fila = screen.getByText("PED-2026-0004").closest("tr")!;
-    await user.click(within(fila).getByRole("button", { name: "+ ID" }));
+    await user.click(screen.getByRole("button", { name: /PED-2026-0004/ }));
+    await user.click(screen.getByRole("button", { name: "+ ID" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Agregar ID · PED-2026-0004")).toBeInTheDocument();
     expect(within(dialog).getByText("Bolsa natural con fuelle")).toBeInTheDocument();
@@ -126,8 +169,8 @@ describe("PedidosIdsPage (prototipo INCORE)", () => {
     vi.mocked(ordenesTrabajoApi.crearDesdePedido).mockResolvedValue({ exito: true, numero_orden: "OP-050", mensaje: "" });
     renderPage();
     await screen.findByText("PED-2026-0004");
-    const fila = screen.getByText("PED-2026-0004").closest("tr")!;
-    await user.click(within(fila).getByRole("button", { name: "+ ID" }));
+    await user.click(screen.getByRole("button", { name: /PED-2026-0004/ }));
+    await user.click(screen.getByRole("button", { name: "+ ID" }));
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: "Generar ID" }));
     expect(await within(dialog).findByRole("status")).toHaveTextContent("Se generó el ID OP-050");
@@ -170,6 +213,6 @@ describe("PedidosIdsPage (prototipo INCORE)", () => {
     expect(await screen.findByRole("heading", { name: "Detalle del pedido" })).toBeInTheDocument();
     expect(screen.getByText("PED-2026-0003")).toBeInTheDocument();
     expect(screen.queryByText("PED-2026-0001")).not.toBeInTheDocument();
-    expect(screen.getByText("1 ID · detalle del pedido")).toBeInTheDocument();
+    expect(screen.getAllByRole("region", { name: /^Orden / })).toHaveLength(1);
   });
 });

@@ -101,7 +101,7 @@ describe("indicadores", () => {
     expect(r.todos.pedidos).toBe(6);
     expect(r.en_curso.pedidos).toBe(2);
     expect(r.finalizado.ids).toBe(1);
-    expect(r.atrasado.kg).toBe(900);
+    expect(resumenPorRiesgo(carteraFixture).late.kg).toBe(900);
     expect(r.todos.importeParcial).toBe(true);
     expect(r.todos.kgParcial).toBe(true);
     expect(r.en_curso.importe).toBe(400 * 36 + 900 * 36);
