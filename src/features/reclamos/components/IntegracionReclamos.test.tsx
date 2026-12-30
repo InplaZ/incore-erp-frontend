@@ -53,7 +53,8 @@ describe("AgendaReclamo", () => {
     mostrar(<AgendaReclamo reclamo={reclamo({})} onListo={onListo} />);
     fireEvent.click(screen.getByRole("button", { name: "Agendar" }));
     fireEvent.change(screen.getByLabelText("¿Qué hay que hacer?"), { target: { value: " Pedir fotos " } });
-    fireEvent.change(screen.getByLabelText("¿Cuándo?"), { target: { value: "2099-01-01T10:00" } });
+    fireEvent.change(screen.getByLabelText("¿Qué día?"), { target: { value: "2099-01-01" } });
+    fireEvent.change(screen.getByLabelText(/^¿A qué hora/), { target: { value: "10:00" } });
     api.accion.mockRejectedValueOnce(new AppError("UNKNOWN_ERROR", "x", { details: { fecha_programada: ["Fecha pasada."] } }));
     const enviar = screen.getAllByRole("button", { name: "Agendar" }).at(-1)!;
     fireEvent.click(enviar);

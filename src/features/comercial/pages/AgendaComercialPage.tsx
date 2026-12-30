@@ -24,6 +24,7 @@ import ContactoModal from "../components/negociacion/ContactoModal";
 import DetalleSeguimientoModal from "../components/negociacion/DetalleSeguimientoModal";
 import MotivoCierre from "../components/ofertas/MotivoCierre";
 import TablaCliente from "../components/TablaCliente";
+import { useEstadoRegreso } from "../regreso";
 import { dinero, resumenDe, tareaDe, urgente } from "../negociacion.model";
 import { getActividadIcon, getActividadTipoLabel, getClientName } from "../utils/comercial.formatters";
 import { enlaceWhatsApp } from "../utils/datosContacto";
@@ -40,6 +41,7 @@ type Ventana = { tipo: "contacto"; item: ItemAgenda } | { tipo: "pedido"; oferta
 
 export default function AgendaComercialPage() {
   const [params, setParams] = useSearchParams();
+  const regreso = useEstadoRegreso();
   const [creando, setCreando] = useState(false);
   const [ventana, setVentana] = useState<Ventana | null>(null);
   const [aviso, setAviso] = useState<{ title: string; description?: string } | null>(null);
@@ -94,7 +96,7 @@ export default function AgendaComercialPage() {
           <button type="button" onClick={() => setCreando(true)} className="inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-md border border-border px-4 py-2.5 text-sm font-medium text-foreground hover:bg-secondary">
             <CalendarClock className="shrink-0 h-4 w-4" />Agendar seguimiento
           </button>
-          <Link to="/requerimientos" className="inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90">
+          <Link to="/requerimientos" state={regreso} className="inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90">
             <Plus className="shrink-0 h-4 w-4" />Nueva oferta
           </Link>
         </div>
@@ -189,7 +191,7 @@ export default function AgendaComercialPage() {
           onEditar={(actividad) => setVentana({ tipo: "editar", actividad })}
           onCancelada={(actividad) => setVentana({ tipo: "cancelada", actividad })}
           acciones={<>
-            <Link to={enlaceOferta(itemAbierto.oferta)} className={SECUNDARIO}>Ver oferta</Link>
+            <Link to={enlaceOferta(itemAbierto.oferta)} state={regreso} className={SECUNDARIO}>Ver oferta</Link>
             {puedeContactar(itemAbierto.oferta) && <button type="button" onClick={() => setVentana({ tipo: "contacto", item: itemAbierto })} className={PRIMARIO}><PhoneCall className="h-3.5 w-3.5 shrink-0" />Registrar contacto</button>}
           </>}
         />
@@ -289,6 +291,7 @@ function CeldasOferta({ item, ahora, pendientes, verEjecutivo, onAbrir, onContac
 }) {
   const { oferta, cliente } = item;
   const { version, cierre, pedido, proximo } = oferta;
+  const regreso = useEstadoRegreso();
   const activa = oferta.turno !== "terminada";
   const color = oferta.situacion === "aceptada" ? "bg-emerald-500/20" : oferta.turno === "cliente" ? "bg-sky-500/15" : "bg-amber-500/20";
   // En borrador se corrige en la misma oferta; si ya se envió, allí se prepara otra versión.
@@ -303,7 +306,7 @@ function CeldasOferta({ item, ahora, pendientes, verEjecutivo, onAbrir, onContac
       <td className={CELDA}>
         <Link to={`/clientes/${oferta.cuenta_comercial}`} className="break-words font-medium hover:text-primary hover:underline">{oferta.cliente}</Link>
         <p className="mt-0.5 text-xs text-muted-foreground">
-          <Link to={enlaceOferta(oferta)} className="font-medium text-primary hover:underline">{oferta.numero}</Link>
+          <Link to={enlaceOferta(oferta)} state={regreso} className="font-medium text-primary hover:underline">{oferta.numero}</Link>
           {version && ` · V${version.numero} · ${dinero(version.moneda, version.total)}`}
           {verEjecutivo && ` · ${oferta.ejecutivo || "Sin asignar"}`}
         </p>
@@ -327,7 +330,7 @@ function CeldasOferta({ item, ahora, pendientes, verEjecutivo, onAbrir, onContac
       <td className={`${CELDA} text-right`}>
         <div className="flex items-center justify-end gap-1">
           {puedeContactar(oferta) && (contactoSecundario ? <>
-            {porEnviar && <Link to={enlaceOferta(oferta)} className={PRIMARIO}>Preparar y enviar</Link>}
+            {porEnviar && <Link to={enlaceOferta(oferta)} state={regreso} className={PRIMARIO}>Preparar y enviar</Link>}
             <button type="button" onClick={onContacto} title="Registrar contacto" aria-label="Registrar contacto" className={ICONO}><PhoneCall className="h-4 w-4" /></button>
           </> : <button type="button" onClick={onContacto} className={PRIMARIO}><PhoneCall className="h-3.5 w-3.5 shrink-0" />Registrar contacto</button>)}
           {pedido && oferta.gestiona && <button type="button" onClick={onSeguimiento} className={SECUNDARIO}><CalendarClock className="h-3.5 w-3.5 shrink-0" />Agendar seguimiento</button>}
@@ -346,6 +349,7 @@ function CeldasActividad({ item, verEjecutivo, onContacto, onEditar, onCancelada
   onCancelada: () => void;
 }) {
   const { actividad, cliente, grupo, sobre } = item;
+  const regreso = useEstadoRegreso();
   const Icono = getActividadIcon(actividad.tipo);
   const pendiente = !TERMINADAS.has(grupo);
 
@@ -355,9 +359,9 @@ function CeldasActividad({ item, verEjecutivo, onContacto, onEditar, onCancelada
         <Link to={`/clientes/${actividad.cuenta_comercial}`} className="break-words font-medium hover:text-primary hover:underline">{cliente ? getClientName(cliente) : "Cliente"}</Link>
         <p className="mt-0.5 text-xs text-muted-foreground">
           {sobre?.pedido ? <Link to={`/pedido?pedido=${sobre.pedido.id}`} className="font-medium text-primary hover:underline">Pedido {sobre.pedido.numero}</Link>
-            : sobre ? <Link to={enlaceOferta(sobre)} className="font-medium text-primary hover:underline">{sobre.numero}</Link>
+            : sobre ? <Link to={enlaceOferta(sobre)} state={regreso} className="font-medium text-primary hover:underline">{sobre.numero}</Link>
               : "Sin oferta"}
-          {pendiente && !sobre && cliente?.puede_editar && <> · <Link to={`/requerimientos/?cliente=${actividad.cuenta_comercial}`} className="font-medium text-primary hover:underline">Crear oferta</Link></>}
+          {pendiente && !sobre && cliente?.puede_editar && <> · <Link to={`/requerimientos/?cliente=${actividad.cuenta_comercial}`} state={regreso} className="font-medium text-primary hover:underline">Crear oferta</Link></>}
           {verEjecutivo && ` · ${cliente?.ejecutivo_nombre || "Sin asignar"}`}
         </p>
       </td>

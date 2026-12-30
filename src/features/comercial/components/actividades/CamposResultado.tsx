@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 
 import { esRechazo, RESULTADOS } from "../../agenda.model";
+import { useEstadoRegreso } from "../../regreso";
 import CampoFechaRapida from "./CampoFechaRapida";
 import CampoRechazo, { ACEPTA, useOfertaPorRechazar, type Rechazo } from "./CampoRechazo";
 
@@ -18,6 +19,7 @@ export default function CamposResultado({ resultado, onResultado, proxima, onPro
   onRechazo: (valor: Rechazo) => void;
   disabled?: boolean;
 }) {
+  const regreso = useEstadoRegreso();
   const { cargando, sePuede } = useOfertaPorRechazar(solicitudId);
   return (
     <div className="space-y-4">
@@ -53,7 +55,7 @@ export default function CamposResultado({ resultado, onResultado, proxima, onPro
         ? <CampoRechazo solicitudId={solicitudId} valor={rechazo} onCambio={onRechazo} disabled={disabled} />
         : <Nota>La oferta #{solicitudId} no está enviada o ya terminó: solo se guardará el resultado de esta actividad.</Nota>)}
       {solicitudId && resultado === ACEPTA && (
-        <Nota>Para generar el pedido, registra la aceptación y su evidencia en la <Link to={`/requerimientos/${solicitudId}`} className="font-semibold text-primary hover:underline">oferta #{solicitudId}</Link>.</Nota>
+        <Nota>Para generar el pedido, registra la aceptación y su evidencia en la <Link to={`/requerimientos/${solicitudId}`} state={regreso} className="font-semibold text-primary hover:underline">oferta #{solicitudId}</Link>.</Nota>
       )}
       <div className="rounded-lg border border-border p-3">
         <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-foreground">

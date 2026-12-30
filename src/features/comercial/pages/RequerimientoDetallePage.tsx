@@ -42,6 +42,7 @@ import PdfPreviewModal from "@/features/productos/PDFPreViewModal";
 import Toast from "@/components/ui/Toast";
 import { revisionTecnicaQueryKeys, useRevisionTecnicaCotizacion } from "@/features/produccion/revision-tecnica.hooks";
 import { MotivosNoViable } from "@/features/viabilidad/requerimientos/ViabilidadPreviaPanel";
+import { useRegreso } from "../regreso";
 import { respuestaError } from "../utils/respuestaError";
 import { textoDocumento } from "../utils/datosContacto";
 import { cantidadConUnidad, dinero, esPorKg, nombreUnidades, numero, opcionesPedido, sumaKilos, unidadDelPedido, unidadesASalir, ventaPorSegunUnidad } from "../utils/peso";
@@ -67,6 +68,7 @@ interface LineaEdicionForm extends DatosPedido {
 export default function RequerimientoDetallePage() {
     const navigate = useNavigate();
     const location = useLocation();
+    const { regreso, estado: estadoRegreso } = useRegreso();
     const { id } = useParams<{ id: string }>();
     const [searchParams, setSearchParams] = useSearchParams();
     const queryClient = useQueryClient();
@@ -88,7 +90,7 @@ export default function RequerimientoDetallePage() {
     const setPestañaOferta = (tab: "productos" | "condiciones" | "seguimiento" | "versiones") => {
         const next = new URLSearchParams(searchParams);
         if (tab === "productos") next.delete("tab"); else next.set("tab", tab);
-        setSearchParams(next, { replace: true });
+        setSearchParams(next, { replace: true, state: estadoRegreso });
     };
     const versionSeleccionadaId = Number(searchParams.get("version") || searchParams.get("version_preparada") || 0) || null;
     const [mostrarCatalogo, setMostrarCatalogo] = useState(false);
@@ -122,7 +124,7 @@ export default function RequerimientoDetallePage() {
     const cerrarToast = () => {
         setToast(null);
         // Sin esto, el aviso volvería a salir al recargar la página.
-        if (location.state) navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+        if (location.state) navigate(`${location.pathname}${location.search}`, { replace: true, state: estadoRegreso });
     };
     const [accionOferta, setAccionOferta] = useState<"enviar" | "aceptar" | "rechazar" | "cerrar" | null>(null);
     const [medioEnvioOferta, setMedioEnvioOferta] = useState<MedioEnvioComercial>("whatsapp");
@@ -147,9 +149,9 @@ export default function RequerimientoDetallePage() {
             // Limpiar el parámetro para que no se reabra al navegar
             const next = new URLSearchParams(searchParams);
             next.delete("actividad");
-            setSearchParams(next, { replace: true });
+            setSearchParams(next, { replace: true, state: estadoRegreso });
         }
-    }, [searchParams, setSearchParams]);
+    }, [searchParams, setSearchParams, estadoRegreso]);
     const crearComunicacion = useCreateComunicacion();
     const cantidadPeso = formLinea?.cantidad;
     const unidadPeso = formLinea?.unidad_comercial;
@@ -336,7 +338,7 @@ export default function RequerimientoDetallePage() {
         return (
             <div className="mx-auto mt-10 max-w-lg rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
                 No se pudo cargar la versión seleccionada. Vuelve al historial y selecciona una versión disponible.
-                <button type="button" onClick={() => navigate(`/requerimientos/${solicitudId}`)} className="mt-3 block font-semibold underline">
+                <button type="button" onClick={() => navigate(`/requerimientos/${solicitudId}`, { state: estadoRegreso })} className="mt-3 block font-semibold underline">
                     Volver a la oferta
                 </button>
             </div>
@@ -571,7 +573,7 @@ export default function RequerimientoDetallePage() {
         next.set("version", String(versionId));
         next.delete("version_preparada");
         next.delete("tab");
-        setSearchParams(next, { replace: true });
+        setSearchParams(next, { replace: true, state: estadoRegreso });
         setLineaEditandoId(null);
     };
 
@@ -989,7 +991,8 @@ export default function RequerimientoDetallePage() {
                 seguimiento={<OfertaSeguimientoTimeline versionId={versionSeleccionada.id} solicitudId={solicitudId} />}
                 acciones={acciones}
                 evidenciaRegistrada={evidenciaActual}
-                onBack={() => navigate("/requerimientoListPage")}
+                volverA={regreso.nombre}
+                onBack={() => navigate(regreso.ruta)}
                 onAddProduct={() => { setErrorAgregarProducto(""); setMostrarCatalogo(true); }}
                 onSend={() => setAccionOferta("enviar")}
             >{productos}</OfertaComercialDetalle>

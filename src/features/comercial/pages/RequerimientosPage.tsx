@@ -51,6 +51,7 @@ import type { ProductoBase } from "@/features/productos/productos.types";
 import { MOTIVO_PRECIO, usePrecioCotizador } from "../utils/precioCotizador";
 import CostosCotizador from "../components/ofertas/CostosCotizador";
 import { PesoProductoCatalogo, PesoProductoNuevo, type PesosProductoResponse } from "../components/ofertas/PesoProducto";
+import { useRegreso } from "../regreso";
 import { respuestaError } from "../utils/respuestaError";
 import { lineaProductoSolicitado } from "@/features/comercial/utils/productoSolicitado";
 import { dinero, kilosDeLinea, sumaKilos, unidadDelPedido, ventaPorSegunUnidad } from "@/features/comercial/utils/peso";
@@ -172,6 +173,7 @@ function recordatorioInicial() {
 
 export default function RequerimientosPage() {
   const navigate = useNavigate();
+  const { regreso, estado: estadoRegreso } = useRegreso();
   const [searchParams] = useSearchParams();
   const cotizacionVersionId = Number(searchParams.get("cotizacion_version_id") || 0);
   const [vistaOferta, setVistaOferta] = useState<"seleccion_cliente" | "detalle_oferta">(cotizacionVersionId ? "detalle_oferta" : "seleccion_cliente");
@@ -691,7 +693,7 @@ export default function RequerimientosPage() {
       setVersionActivaId(resultado.cotizacion_version);
       setOfertaPersistida((actual) => actual ? { ...actual, version: resultado.version, estado: resultado.estado, cotizacion: resultado.cotizacion } : actual);
       setPestañaOferta("productos");
-      navigate(`/requerimientos/${solicitudIdDestino}?version=${resultado.cotizacion_version}`);
+      navigate(`/requerimientos/${solicitudIdDestino}?version=${resultado.cotizacion_version}`, { state: estadoRegreso });
     } catch (error: unknown) {
       const response = respuestaError(error);
       mostrarToast("No se pudo crear la versión", response?.mensaje || response?.detail || "La cotización no está disponible para versionado.");
@@ -1172,7 +1174,7 @@ export default function RequerimientosPage() {
       mostrarToast(archivoPendiente ? "Oferta guardada; falta el diseño" : resultado.pendiente_aprobacion_tecnica ? (envio ? "Envío bloqueado por revisión técnica" : "Borrador guardado") : envio ? "Envío comercial registrado" : "Borrador guardado", archivoPendiente ? `Cotización ${resultado.numero} guardada, pero no se pudo adjuntar uno o más archivos de diseño. Vuelve a cargarlo.` : resultado.pendiente_aprobacion_tecnica ? `Cotización ${resultado.numero} V${resultado.version} quedó como borrador. Pendientes: ${(resultado.productos_pendientes_tecnicos ?? []).join(", ") || "productos nuevos"}.` : envio ? `Cotización ${resultado.numero} V${resultado.version} registrada con estado ${resultado.estado}.${recordatorioRegistrado}` : `Cotización ${resultado.numero} V${resultado.version} quedó en estado ${resultado.estado}.`);
       if (resultado.solicitud_comercial && resultado.cotizacion_version) {
         navigate(`/requerimientos/${resultado.solicitud_comercial}?version=${resultado.cotizacion_version}`, {
-          state: { clienteAsignado: resultado.cliente_asignado === true },
+          state: { ...estadoRegreso, clienteAsignado: resultado.cliente_asignado === true },
         });
       }
     } catch (error: unknown) {
@@ -1499,7 +1501,7 @@ export default function RequerimientosPage() {
 
   return (
     <div className="space-y-6">
-      {vistaOferta === "seleccion_cliente" && <NuevaOfertaModal open cuentas={cuentas ?? []} cuentaId={cuentaComercialId} contactoId={contactoId} onSelect={(cuenta, contacto) => { setCuentaComercialId(cuenta); setContactoId(contacto); }} onContinue={iniciarPreparacionOferta} onCancel={() => navigate("/requerimientoListPage")} />}
+      {vistaOferta === "seleccion_cliente" && <NuevaOfertaModal open cuentas={cuentas ?? []} cuentaId={cuentaComercialId} contactoId={contactoId} onSelect={(cuenta, contacto) => { setCuentaComercialId(cuenta); setContactoId(contacto); }} onContinue={iniciarPreparacionOferta} onCancel={() => navigate(regreso.ruta)} />}
       <AvisoSinGuardar
         activo={ofertaSinGuardar}
         destino={destinoPendiente}
@@ -1561,7 +1563,8 @@ export default function RequerimientosPage() {
                   {Boolean(linea.motivos_no_viable?.length) && <MotivosNoViable motivos={linea.motivos_no_viable!} />}
                 </div>)
             : undefined}
-        onBack={() => (ofertaSinGuardar ? setDestinoPendiente("/requerimientoListPage") : navigate("/requerimientoListPage"))}
+        volverA={regreso.nombre}
+        onBack={() => (ofertaSinGuardar ? setDestinoPendiente(regreso.ruta) : navigate(regreso.ruta))}
         onAddProduct={() => setMostrarCatalogo(true)}
         onSend={() => { setErrorEnvio(""); setMostrarEnvioModal(true); }}
         canSend={!ofertaAjena && lineasCotizacion.length > 0 && !hayProductoNuevoSinViabilidadFavorable}

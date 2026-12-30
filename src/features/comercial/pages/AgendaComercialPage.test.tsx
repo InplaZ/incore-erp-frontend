@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { fechasRapidas, nombreDelDia } from "../agenda.model";
+import { aCampo, diasRapidos, nombreDelDia } from "../agenda.model";
 import type { ActividadComercial, MovimientoNegociacion, OfertaNegociacion } from "../comercial.types";
 
 const contactar = vi.fn();
@@ -110,8 +110,12 @@ describe("Mi agenda", () => {
     fireEvent.click(ventana.getByRole("button", { name: /^Hablar otro día/ }));
     expect(contactar).not.toHaveBeenCalled();
     fireEvent.click(ventana.getByRole("button", { name: "En 1 semana" }));
+    // El atajo pone solo el día: sin hora no se guarda.
+    expect((ventana.getByRole("button", { name: "Guardar fecha" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(ventana.getByLabelText(/^¿A qué hora/), { target: { value: "15:45" } });
     fireEvent.click(ventana.getByRole("button", { name: "Guardar fecha" }));
     await waitFor(() => expect(contactar).toHaveBeenCalled());
+    expect(aCampo(new Date(contactar.mock.calls[0][0].datos.fecha))).toMatch(/T15:45$/);
     expect(new Date(contactar.mock.calls[0][0].datos.fecha).getTime()).toBeGreaterThan(Date.now() + 5 * DIA);
   });
 
@@ -154,6 +158,23 @@ describe("Mi agenda", () => {
     fireEvent.click(within(screen.getByRole("table")).getByRole("button", { name: "Agendar seguimiento" }));
     const ventana = within(screen.getByRole("dialog", { name: "Agendar seguimiento" }));
     expect((ventana.getByLabelText(/^¿Es por un pedido u oferta/) as HTMLSelectElement).selectedOptions[0].text).toBe("PED-92 · Bolsa negra");
+  });
+
+  it("al editar, cambiar el día conserva la hora y la hora se puede cambiar", async () => {
+    actividades = [actividad(8, 0)];
+    ofertas = [];
+    abrir();
+    fireEvent.click(boton("Más acciones para Actividad 8"));
+    fireEvent.click(screen.getByText(/^Editar/));
+    const ventana = within(screen.getByRole("dialog", { name: "Editar actividad" }));
+    const hora = ventana.getByLabelText(/^¿A qué hora/) as HTMLInputElement;
+    const antes = hora.value;
+    fireEvent.click(ventana.getByRole("button", { name: "En 1 semana" }));
+    expect(hora.value).toBe(antes);
+    fireEvent.change(hora, { target: { value: "16:20" } });
+    fireEvent.click(ventana.getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(() => expect(actualizar).toHaveBeenCalled());
+    expect(aCampo(new Date(actualizar.mock.calls[0][0].data.fecha_programada))).toMatch(/T16:20$/);
   });
 
   it("las de otra ejecutiva se consultan sin registrar", () => {
@@ -251,9 +272,9 @@ describe("Fechas de la agenda", () => {
 
   it("los atajos evitan el fin de semana", () => {
     const viernes = new Date(2026, 11, 25, 17, 40);
-    const atajos = fechasRapidas(viernes);
-    expect(atajos[0].nombre).toBe("Lunes 9:00");
-    expect(atajos.every(({ fecha }) => fecha.getDay() !== 0 && fecha.getDay() !== 6)).toBe(true);
-    expect(fechasRapidas(new Date(2026, 11, 24, 9, 10))[0].nombre).toBe("Más tarde hoy");
+    const atajos = diasRapidos(viernes);
+    expect(atajos.map(({ nombre }) => nombre)).toEqual(["Hoy", "Lunes", "En 3 días", "En 1 semana"]);
+    expect(atajos.slice(1).every(({ fecha }) => fecha.getDay() !== 0 && fecha.getDay() !== 6)).toBe(true);
+    expect(diasRapidos(new Date(2026, 11, 24, 9, 10))[1].nombre).toBe("Mañana");
   });
 });

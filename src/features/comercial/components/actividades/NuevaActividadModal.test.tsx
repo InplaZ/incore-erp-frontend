@@ -31,6 +31,9 @@ const buscador = () => screen.getByLabelText("Cliente") as HTMLInputElement;
 const completar = () => {
   fireEvent.change(screen.getByLabelText("¿Qué hay que hacer?"), { target: { value: "Presentar la empresa" } });
   fireEvent.click(boton("En 1 semana"));
+  // Sin elegir la hora todavía no se puede agendar.
+  expect((boton("Agendar") as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(boton("15:00"));
 };
 
 describe("Agendar seguimiento", () => {
