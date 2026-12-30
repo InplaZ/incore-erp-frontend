@@ -19,6 +19,7 @@ import type {
   TipoComunicacion,
   TipoEvidenciaAceptacion,
   MotivoRechazoCotizacion,
+  ProductoCotizadoEnSolicitud,
 } from "../comercial.types";
 
 type AccionCotizacion = "ninguna" | "negociar" | "enviar" | "aceptar" | "rechazar" | "cerrar";
@@ -36,6 +37,9 @@ const fechaCorta = (iso: string) => iso.split("-").reverse().join("/");
 const claseEtiqueta = "block text-sm font-medium text-foreground";
 const claseControl = "mt-1 w-full rounded-lg border border-input bg-background px-3 py-2.5 text-sm font-normal text-foreground";
 const claseBloqueado = "mt-1 w-full cursor-default rounded-lg border border-border bg-muted px-3 py-2.5 text-sm font-normal text-foreground outline-none";
+
+const cantidadDeLinea = ({ cotizacionDetalle }: ProductoCotizadoEnSolicitud) =>
+  cantidadConUnidad(cotizacionDetalle.cantidad, cotizacionDetalle.unidad_comercial);
 
 interface RegistrarComunicacionModalProps {
   open: boolean;
@@ -686,19 +690,20 @@ export default function RegistrarComunicacionModal({
 
           {cotizacionVersionInicial && accionCotizacion === "aceptar" && (
             <div className="space-y-4">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="min-w-0 rounded-xl border border-border p-4"><p className={claseEtiqueta}>Cliente</p><p className="mt-2 break-words text-lg font-bold">{cuentaCliente ? getClientName(cuentaCliente) : "—"}</p></div>
-                <div className="rounded-xl border border-border p-4"><p className={claseEtiqueta}>Oferta / versión</p><p className="mt-2 text-lg font-bold">OF-{String(cotizacionVersion?.cotizacion ?? "—").padStart(4, "0")} / V{cotizacionVersion?.version ?? "—"}</p></div>
-                <div className="rounded-xl border border-border p-4"><p className={claseEtiqueta}>Total</p><p className="mt-2 text-lg font-bold">{monedaCotizacion} {totalCotizacion.toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p></div>
-              </div>
-              <section aria-label="Productos de la oferta" className="rounded-xl border border-border px-4 py-3">
-                <p className={claseEtiqueta}>{productosOferta.length > 1 ? `Productos (${productosOferta.length})` : "Producto"}</p>
-                {productosOferta.length ? <ol className={`mt-1 grid gap-x-6 ${productosOferta.length > 1 ? "sm:grid-cols-2" : ""}`}>
-                  {productosOferta.map((linea, indice) => <li key={linea.cotizacionDetalle.id} className="flex items-baseline justify-between gap-3 py-1 text-sm">
-                    <span className="min-w-0 break-words font-semibold">{productosOferta.length > 1 && `${indice + 1}. `}{nombreLineaCotizada(linea)}</span>
-                    <span className="shrink-0 text-muted-foreground">{cantidadConUnidad(linea.cotizacionDetalle.cantidad, linea.cotizacionDetalle.unidad_comercial)}</span>
-                  </li>)}
-                </ol> : <p className="mt-1 text-sm text-muted-foreground">{cargandoProductos ? "Cargando productos…" : "No se pudieron mostrar los productos."}</p>}
+              <section aria-label="Resumen de la oferta" className="rounded-xl border border-border px-4 py-3 text-sm">
+                <div className="flex flex-wrap justify-between gap-x-4 gap-y-2 sm:flex-nowrap">
+                  <div className="min-w-0"><p className="text-xs text-foreground/80">Cliente</p><p className="break-words font-semibold">{cuentaCliente ? getClientName(cuentaCliente) : "—"}</p></div>
+                  {productosOferta.length <= 1 && <div className="min-w-0"><p className="text-xs text-foreground/80">Producto</p>{productosOferta.length ? <p className="break-words font-semibold">{nombreLineaCotizada(productosOferta[0])}</p> : <p className="text-muted-foreground">{cargandoProductos ? "Cargando…" : "No se pudo mostrar"}</p>}</div>}
+                  {productosOferta.length === 1 && <div className="shrink-0"><p className="text-xs text-foreground/80">Cantidad</p><p className="font-semibold">{cantidadDeLinea(productosOferta[0])}</p></div>}
+                  <div className="shrink-0"><p className="text-xs text-foreground/80">Oferta / versión</p><p className="font-semibold">OF-{String(cotizacionVersion?.cotizacion ?? "—").padStart(4, "0")} / V{cotizacionVersion?.version ?? "—"}</p></div>
+                  <div className="shrink-0 sm:text-right"><p className="text-xs text-foreground/80">Total</p><p className="font-bold">{monedaCotizacion} {totalCotizacion.toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p></div>
+                </div>
+                {productosOferta.length > 1 && <div className="mt-2 border-t border-border pt-2">
+                  <p className="text-xs text-foreground/80">Productos ({productosOferta.length})</p>
+                  <ol className="mt-1 grid gap-x-6 gap-y-1 sm:grid-cols-2">
+                    {productosOferta.map((linea, indice) => <li key={linea.cotizacionDetalle.id}>{indice + 1}. <span className="break-words font-semibold">{nombreLineaCotizada(linea)}</span>{" "}<span className="inline-block whitespace-nowrap rounded-md bg-primary/10 px-2 font-semibold text-primary">{cantidadDeLinea(linea)}</span></li>)}
+                  </ol>
+                </div>}
               </section>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {puedeAgregarDocumento ? <>

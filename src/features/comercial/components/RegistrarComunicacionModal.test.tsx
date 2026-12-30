@@ -213,8 +213,9 @@ it.each([["Pagará contra entrega", "Pagará contra entrega"], ["", "Aceptación
 it("muestra arriba el cliente y solo los productos de la versión que se acepta", () => {
   abrir({ tipo_persona: "juridica", nombre_comercial: "El Cóndor" });
   expect(screen.getByText("El Cóndor")).toBeTruthy();
-  const productos = screen.getByRole("region", { name: "Productos de la oferta" });
-  expect(productos.textContent).toContain("BLS PEBD 20X50X30500 unidades");
+  const productos = screen.getByRole("region", { name: "Resumen de la oferta" });
+  expect(productos.textContent).toContain("BLS PEBD 20X50X30");
+  expect(productos.textContent).toContain("500 unidades");
   expect(productos.textContent).not.toContain("DE OTRA VERSIÓN");
   expect(screen.queryByText(/La API actual/)).toBeNull();
 });
