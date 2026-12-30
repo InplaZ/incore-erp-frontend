@@ -8,6 +8,8 @@ import type { Permission } from '@/features/admin/permisos/permissions.types';
 import { alVencerSesion, tokens } from '@/api/session';
 import { authApi } from '@/features/auth/auth.api';
 
+const CLAVE = 'insystem-auth';
+
 interface AuthState {
   user: User | null;
   roles: Role[];
@@ -116,7 +118,7 @@ export const useAuthStore = create<AuthState>()(
       },
     }),
     {
-      name: 'insystem-auth',
+      name: CLAVE,
     },
   ),
 );
@@ -127,4 +129,12 @@ alVencerSesion(() => {
   if (!isAuthenticated) return;
   logout();
   useAuthStore.setState({ sesionVencida: true });
+});
+
+// Las pestañas comparten la sesión: si en otra entra otro usuario, lo que se guarde aquí iría a su nombre.
+// Al recargar, esta muestra al usuario actual o el login.
+window.addEventListener('storage', ({ key, newValue }) => {
+  if (key !== CLAVE || !newValue) return;
+  const { state } = JSON.parse(newValue) as { state?: Partial<AuthState> };
+  if (state?.user?.id !== useAuthStore.getState().user?.id) window.location.reload();
 });
