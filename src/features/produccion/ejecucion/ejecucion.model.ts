@@ -132,7 +132,9 @@ export const etapasPrevias = (etapas: string[]) => (
 export function rutaCompleta(etapas: string[], procesos?: ProcesosRuta | null) {
   const despuesDe = (etapa: string, clave: keyof ProcesosRuta) => Boolean(procesos?.[clave]) && NOMBRE_PREVIA[procesos![clave] as EtapaPrevia] === etapa;
   return etapas.flatMap(etapa => [
-    { nombre: etapa, proceso: false },
+    ...(etapa === NOMBRE_PREVIA.flexografia && procesos?.rebobinado === "flexografia_cara_1"
+      ? [{ nombre: `${etapa}, cara 1`, proceso: false }, { nombre: "Rebobinado", proceso: true }, { nombre: `${etapa}, cara 2`, proceso: false }]
+      : [{ nombre: etapa, proceso: false }]),
     ...(despuesDe(etapa, "refilado") ? [{ nombre: "Refilado", proceso: true }] : []),
     ...(despuesDe(etapa, "rebobinado") ? [{ nombre: "Rebobinado", proceso: true }] : []),
   ]);

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -137,6 +137,27 @@ describe("OrdenTrabajoFormulario", () => {
     expect(screen.getByLabelText("Ruta de la orden").textContent).toBe("Ruta:Extrusión→Flexografía→Rebobinado");
     const { extrusion } = await generar();
     expect(extrusion).toEqual({ rebobinado_despues_de: "flexografia" });
+  });
+
+  it("con dos caras, el rebobinado puede ir entre una y otra", async () => {
+    const user = userEvent.setup();
+    const opcion = () => within(screen.getByLabelText("Rebobinado después de")).queryByRole("option", { name: "Flexografía, cara 1" });
+    const aRebobinado = async () => {
+      await user.click(screen.getByRole("button", { name: "Siguiente" }));
+      fireEvent.change(screen.getByLabelText("Rebobinado"), { target: { value: "SI" } });
+    };
+    const { unmount } = abrir();
+    await aRebobinado();
+    expect(opcion()).toBeNull();
+    unmount();
+
+    const especificacion = line.especificacion_snapshot;
+    abrir({ line: { ...line, especificacion_snapshot: { ...especificacion, version: { ...especificacion.version, cara_impresion: "dos_caras" } } } });
+    await aRebobinado();
+    expect(opcion()).not.toBeNull();
+    fireEvent.change(screen.getByLabelText("Rebobinado después de"), { target: { value: "flexografia_cara_1" } });
+    await user.click(screen.getByRole("button", { name: "Anterior" }));
+    expect(screen.getByLabelText("Ruta de la orden").textContent).toBe("Ruta:Extrusión→Flexografía, cara 1→Rebobinado→Flexografía, cara 2");
   });
 
   it("al corregir guarda todas las áreas modificadas, con los datos de la bobina", async () => {

@@ -121,11 +121,16 @@ export interface OperacionDetalle extends Operacion {
 
 /** Etapa después de la que va cada proceso; vacío si no va. Son procesos, no áreas. */
 export type EtapaPrevia = "extrusion" | "flexografia";
-export type ProcesosRuta = Record<"refilado" | "rebobinado", "" | EtapaPrevia>;
+export interface ProcesosRuta {
+  refilado: "" | EtapaPrevia;
+  /** Al imprimir dos caras, puede ir entre una y otra. */
+  rebobinado: "" | EtapaPrevia | "flexografia_cara_1";
+}
 
 export interface IdEjecucionDetalle extends Omit<IdEjecucion, "operaciones">, Permisos {
   /** null si la OT no tiene parámetros de Extrusión donde guardarlos. */
   procesos?: ProcesosRuta | null;
+  dos_caras?: boolean;
   operaciones: OperacionDetalle[];
 }
 

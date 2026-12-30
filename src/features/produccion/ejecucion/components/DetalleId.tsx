@@ -72,6 +72,7 @@ function AprobarRuta({ id: d, ocupado, onMaquina, onAprobar }: {
               <select className="pid-select" value={procesos[clave]} disabled={ocupado} onChange={e => setProcesos({ ...procesos, [clave]: e.target.value })}>
                 <option value="">No lleva</option>
                 {etapasPrevias(etapas).map(([etapa, texto]) => <option key={etapa} value={etapa}>Después de {texto}</option>)}
+                {clave === "rebobinado" && (d.dos_caras || d.procesos?.rebobinado === "flexografia_cara_1") && <option value="flexografia_cara_1">Entre cara 1 y cara 2 de Flexografía</option>}
               </select>
             </label>
           ))}

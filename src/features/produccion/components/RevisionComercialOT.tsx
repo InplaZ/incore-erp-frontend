@@ -26,7 +26,7 @@ const ESTADOS = {
 const OCULTOS = new Set(["id", "orden_produccion", "created_at", "updated_at"]);
 
 const ETIQUETAS: Record<string, string> = { nombre_diseno_a: "Nombre del diseño cara A", nombre_diseno_b: "Nombre del diseño cara B", refilado_despues_de: "Refilado después de", rebobinado_despues_de: "Rebobinado después de" };
-const VALORES: Record<string, string> = { extrusion: "Extrusión", flexografia: "Flexografía" };
+const VALORES: Record<string, string> = { extrusion: "Extrusión", flexografia: "Flexografía", flexografia_cara_1: "Flexografía, cara 1" };
 
 function etiqueta(campo: string) {
   if (ETIQUETAS[campo]) return ETIQUETAS[campo];

@@ -107,6 +107,22 @@ describe("EjecucionPage", () => {
     expect(api.aprobarRuta).toHaveBeenCalledWith(5, { refilado: "", rebobinado: "flexografia" });
   });
 
+  it("solo a dos caras se puede rebobinar entre una y otra", async () => {
+    const user = userEvent.setup();
+    const datos = {
+      paso: "aprobar" as const, procesos: { refilado: "" as const, rebobinado: "" as const },
+      operaciones: [operacion(), operacion({ id: 2, clave: "flexografia", etapa: "Flexografía" })],
+    };
+    const { unmount } = abrir(id(datos));
+    expect(await screen.findByLabelText("Rebobinado")).not.toHaveTextContent("Entre cara 1");
+    unmount();
+    abrir(id({ ...datos, dos_caras: true }));
+    await user.selectOptions(await screen.findByLabelText("Rebobinado"), "Entre cara 1 y cara 2 de Flexografía");
+    expect(screen.getByLabelText("Ruta")).toHaveTextContent("Extrusión→ Flexografía, cara 1→ Rebobinado→ Flexografía, cara 2");
+    await user.click(screen.getByRole("button", { name: "Aprobar ruta" }));
+    expect(api.aprobarRuta).toHaveBeenCalledWith(5, { refilado: "", rebobinado: "flexografia_cara_1" });
+  });
+
   it("con corte a medida, Refilado ya es una etapa y no se elige otra vez", async () => {
     abrir(id({
       paso: "aprobar", procesos: { refilado: "", rebobinado: "" },

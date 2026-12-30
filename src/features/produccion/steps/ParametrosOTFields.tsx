@@ -161,6 +161,8 @@ function useModoFuelle(izquierdo: string | null, derecho: string | null): ModoFu
 }
 
 type EtapaPrevia = "extrusion" | "flexografia";
+/** El rebobinado también puede ir entre la primera y la segunda cara impresa. */
+type PreviaRebobinado = EtapaPrevia | "flexografia_cara_1";
 const NOMBRE_ETAPA: Record<EtapaPrevia, string> = { extrusion: "Extrusión", flexografia: "Flexografía" };
 
 /** «SI», «Sí»… Una OT antigua puede tener otro texto, que se conserva. */
@@ -171,10 +173,17 @@ function rutaConProcesos(value: ParametrosExtrusionOT, conFlexografia: boolean, 
   const etapas: EtapaPrevia[] = conFlexografia ? ["extrusion", "flexografia"] : ["extrusion"];
   const lugar = (etapa: string) => (etapas.includes(etapa as EtapaPrevia) ? etapa : "extrusion");
   const refilado = esSi(value.refilado) && lugar(value.refilado_despues_de);
-  const rebobinado = value.rebobinado_despues_de && lugar(value.rebobinado_despues_de);
+  const entreCaras = conFlexografia && value.rebobinado_despues_de === "flexografia_cara_1";
+  const rebobinado = !entreCaras && value.rebobinado_despues_de && lugar(value.rebobinado_despues_de);
   return [
     ...etapas.flatMap((etapa) => [
-      { nombre: NOMBRE_ETAPA[etapa], proceso: false },
+      ...(entreCaras && etapa === "flexografia"
+        ? [
+          { nombre: "Flexografía, cara 1", proceso: false },
+          { nombre: "Rebobinado", proceso: true },
+          { nombre: "Flexografía, cara 2", proceso: false },
+        ]
+        : [{ nombre: NOMBRE_ETAPA[etapa], proceso: false }]),
       ...(refilado === etapa ? [{ nombre: "Refilado", proceso: true }] : []),
       ...(rebobinado === etapa ? [{ nombre: "Rebobinado", proceso: true }] : []),
     ]),
@@ -183,14 +192,16 @@ function rutaConProcesos(value: ParametrosExtrusionOT, conFlexografia: boolean, 
 }
 
 /** Sí o No y, si va, después de qué área. Solo se elige: no se escribe. */
-function ProcesoField({ nombre, lleva, despuesDe, conFlexografia, anterior, onChange }: {
+function ProcesoField({ nombre, lleva, despuesDe, conFlexografia, entreCaras = false, anterior, onChange }: {
   nombre: string;
   lleva: boolean;
   despuesDe: string;
   conFlexografia: boolean;
+  /** Se puede hacer entre la primera y la segunda cara impresa. */
+  entreCaras?: boolean;
   /** Texto de una OT antigua que no es sí ni no. */
   anterior?: string;
-  onChange: (lleva: boolean, despuesDe: "" | EtapaPrevia) => void;
+  onChange: (lleva: boolean, despuesDe: "" | PreviaRebobinado) => void;
 }) {
   return (
     <div className={lleva && conFlexografia ? "grid grid-cols-[5.5rem_1fr] gap-2" : ""}>
@@ -210,10 +221,11 @@ function ProcesoField({ nombre, lleva, despuesDe, conFlexografia, anterior, onCh
           <select
             aria-label={`${nombre} después de`}
             value={despuesDe || "extrusion"}
-            onChange={(event) => onChange(true, event.target.value as EtapaPrevia)}
+            onChange={(event) => onChange(true, event.target.value as PreviaRebobinado)}
             className="h-9 w-full rounded-md border border-slate-400 dark:border-border bg-background px-3"
           >
             <option value="extrusion">Extrusión</option>
+            {entreCaras && <option value="flexografia_cara_1">Flexografía, cara 1</option>}
             <option value="flexografia">Flexografía</option>
           </select>
         </Field>
@@ -223,8 +235,10 @@ function ProcesoField({ nombre, lleva, despuesDe, conFlexografia, anterior, onCh
 }
 
 /** El refilado se elige en Extrusión y también junto a la figura final, donde además va el rebobinado. */
-export function ProcesosOTFields({ value, onChange, conFlexografia, conRebobinado = false }: {
+export function ProcesosOTFields({ value, onChange, conFlexografia, conRebobinado = false, dosCaras = false }: {
   conRebobinado?: boolean;
+  /** El producto se imprime a dos caras. */
+  dosCaras?: boolean;
   value: ParametrosExtrusionOT;
   onChange: Change<ParametrosExtrusionOT>;
   conFlexografia: boolean;
@@ -248,6 +262,7 @@ export function ProcesosOTFields({ value, onChange, conFlexografia, conRebobinad
           lleva={Boolean(value.rebobinado_despues_de)}
           despuesDe={value.rebobinado_despues_de}
           conFlexografia={conFlexografia}
+          entreCaras={dosCaras || value.rebobinado_despues_de === "flexografia_cara_1"}
           onChange={(_, despuesDe) => onChange("rebobinado_despues_de", despuesDe)}
         />
       )}

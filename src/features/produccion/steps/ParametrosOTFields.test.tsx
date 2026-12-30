@@ -91,6 +91,11 @@ describe("ExtrusionOTFields: refilado", () => {
     expect(actual).toMatchObject({ refilado: "NO", refilado_despues_de: "", rebobinado_despues_de: "flexografia" });
   });
 
+  it("el rebobinado entre cara y cara parte Flexografía en dos", () => {
+    render(<Formulario conFlexografia inicial={{ refilado: "SI", refilado_despues_de: "flexografia", rebobinado_despues_de: "flexografia_cara_1" }} />);
+    expect(ruta()).toBe("Ruta:Extrusión→Flexografía, cara 1→Rebobinado→Flexografía, cara 2→Refilado→Confección");
+  });
+
   it("sin impresión no pregunta el lugar y conserva el texto de una OT antigua", () => {
     render(<Formulario inicial={{ refilado: "Un lado", refilado_despues_de: "", rebobinado_despues_de: "" }} />);
     expect(screen.getByLabelText("Refilado")).toHaveValue("Un lado");

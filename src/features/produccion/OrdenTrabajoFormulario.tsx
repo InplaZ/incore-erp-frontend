@@ -626,7 +626,7 @@ export default function OrdenTrabajoFormulario({
   };
 
   const procesosOT = parametrosExtrusion && (
-    <ProcesosOTFields conFlexografia conRebobinado value={parametrosExtrusion} onChange={(field, value) => handleExtrusionChange(field, value as string)} />
+    <ProcesosOTFields conFlexografia conRebobinado dosCaras={carasImpresion === "dos_caras"} value={parametrosExtrusion} onChange={(field, value) => handleExtrusionChange(field, value as string)} />
   );
 
   const handleFlexografiaChange = (

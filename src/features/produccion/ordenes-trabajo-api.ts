@@ -70,7 +70,7 @@ export interface ParametrosExtrusionOT {
   /** Vacío: después de Extrusión. */
   refilado_despues_de: "" | "extrusion" | "flexografia";
   /** Vacío: no lleva rebobinado. */
-  rebobinado_despues_de: "" | "extrusion" | "flexografia";
+  rebobinado_despues_de: "" | "extrusion" | "flexografia" | "flexografia_cara_1";
   laminado: string;
   medio: string;
   fuelle: boolean | null;
