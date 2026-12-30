@@ -92,7 +92,7 @@ async function geocodificar(consulta: google.maps.GeocoderRequest): Promise<goog
 }
 
 /** Toma de cada dato el primero disponible, en el orden en que Google lo entrega. */
-function leerDireccion(componentes: { texto: string | null; types: string[] }[], completa = ""): DatosDireccion {
+export function leerDireccion(componentes: { texto: string | null; types: string[] }[], completa = "", nombre = ""): DatosDireccion {
   const dato = (...tipos: string[]) => {
     for (const tipo of tipos) {
       const componente = componentes.find(({ types }) => types.includes(tipo));
@@ -100,11 +100,14 @@ function leerDireccion(componentes: { texto: string | null; types: string[] }[],
     }
     return "";
   };
-  const calle = [dato("route"), dato("street_number")].filter(Boolean).join(" ");
+  // Sin calle, el número no ubica nada; y Google manda «0» cuando no lo conoce.
+  const numero = dato("street_number");
+  const calle = dato("route") && [dato("route"), /^0*$/.test(numero) ? "" : numero].filter(Boolean).join(" ");
   const ciudad = dato("locality", "administrative_area_level_3");
-  // Muchos lugares no tienen calle registrada: sirve el inicio de la dirección, salvo un código como «F2X5+8Q».
+  // Muchos lugares no tienen calle registrada: sirve el inicio de la dirección, salvo un código como «F2X5+8Q»
+  // o un número suelto. Si tampoco hay, queda el nombre del lugar buscado.
   const inicio = completa.split(",")[0].trim();
-  const respaldo = inicio.includes("+") || inicio === ciudad ? "" : inicio;
+  const respaldo = inicio.includes("+") || inicio === ciudad || !/\p{L}/u.test(inicio) ? nombre : inicio;
   return {
     direccion: [calle, dato("neighborhood", "sublocality")].filter(Boolean).join(", ") || respaldo,
     ciudad,
@@ -127,7 +130,7 @@ async function buscar(texto: string): Promise<Lugar[]> {
   return places.flatMap(({ displayName, formattedAddress, location, addressComponents }) => location ? [{
     nombre: [...new Set([displayName, formattedAddress])].filter(Boolean).join(" · "),
     punto: location.toJSON(),
-    datos: leerDireccion((addressComponents ?? []).map(({ longText, types }) => ({ texto: longText, types })), formattedAddress ?? ""),
+    datos: leerDireccion((addressComponents ?? []).map(({ longText, types }) => ({ texto: longText, types })), formattedAddress ?? "", displayName ?? ""),
   }] : []);
 }
 
