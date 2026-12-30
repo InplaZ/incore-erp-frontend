@@ -33,6 +33,11 @@ export function fechaIso(fecha: Date): string {
   ].join("-");
 }
 
+/** El último día de vigencia todavía cuenta como vigente. */
+export function estaVencido(vigenciaHasta: string | null, hoy = new Date()): boolean {
+  return Boolean(vigenciaHasta && vigenciaHasta < fechaIso(hoy));
+}
+
 /** La oferta se cierra al tercer día del envío; el aviso se propone un día antes. */
 export function fechaRecordatorioEnvio(hoy = new Date()): string {
   const fecha = new Date(hoy);

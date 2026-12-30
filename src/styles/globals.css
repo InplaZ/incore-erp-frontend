@@ -86,6 +86,7 @@
   --color-accent-foreground: var(--accent-foreground);
 
   --color-border: var(--border);
+  --color-input: var(--input);
 
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
@@ -201,6 +202,8 @@
    */
 
   --border: #dbe4ee;
+  /* Borde de los campos de formulario */
+  --input: var(--border);
 
   /* Sidebar */
   --sidebar: #1f3b82;

@@ -3,14 +3,18 @@ import { X } from "lucide-react";
 
 import {
   useCreateComunicacion,
+  useCreateDocumentoCuentaComercial,
   useCuentaComercial,
   useCotizacionVersion,
   useDocumentosCuentaComercial,
+  useSolicitudComercial,
   useSolicitudesComerciales,
+  useUpdateCuentaComercial,
 } from "../comercial.hooks";
 
 import type {
   DireccionComunicacion,
+  DocumentoIdentidad,
   MedioComunicacion,
   TipoComunicacion,
   TipoEvidenciaAceptacion,
@@ -19,8 +23,19 @@ import type {
 
 type AccionCotizacion = "ninguna" | "negociar" | "enviar" | "aceptar" | "rechazar" | "cerrar";
 
-import { diasCreditoDeFormaPago } from "../utils/entrega";
-import { textoDocumento } from "../utils/datosContacto";
+import { diasCreditoDeFormaPago, estaVencido, fechaIso } from "../utils/entrega";
+import { errorDocumento, textoDocumento } from "../utils/datosContacto";
+import { cantidadConUnidad } from "../utils/peso";
+import { getClientName } from "../utils/comercial.formatters";
+import { nombreLineaCotizada } from "../utils/productoSolicitado";
+import { CampoComplemento, CampoDocumento } from "./CamposContacto";
+
+const MAX_BYTES_CONTRATO = 5 * 1024 * 1024;
+const CONTRATO_NUEVO = "nuevo";
+const fechaCorta = (iso: string) => iso.split("-").reverse().join("/");
+const claseEtiqueta = "block text-sm font-medium text-foreground";
+const claseControl = "mt-1 w-full rounded-lg border border-input bg-background px-3 py-2.5 text-sm font-normal text-foreground";
+const claseBloqueado = "mt-1 w-full cursor-default rounded-lg border border-border bg-muted px-3 py-2.5 text-sm font-normal text-foreground outline-none";
 
 interface RegistrarComunicacionModalProps {
   open: boolean;
@@ -46,6 +61,9 @@ export default function RegistrarComunicacionModal({
   onSuccess,
 }: RegistrarComunicacionModalProps) {
   const createComunicacion = useCreateComunicacion();
+  const actualizarCuenta = useUpdateCuentaComercial();
+  const crearDocumento = useCreateDocumentoCuentaComercial();
+  const guardando = createComunicacion.isPending || actualizarCuenta.isPending || crearDocumento.isPending;
   const { data: cotizacionVersion } = useCotizacionVersion(cotizacionVersionInicial ?? 0);
   const totalCotizacion = totalActual ?? Number(cotizacionVersion?.precio_total ?? 0);
   const monedaCotizacion = monedaActual ?? (
@@ -71,8 +89,16 @@ export default function RegistrarComunicacionModal({
 
   const cuentaComercialId = solicitudSeleccionada?.cuenta_comercial ?? 0;
   const { data: cuentaCliente } = useCuentaComercial(cuentaComercialId);
-  const { data: documentosCuenta = [] } = useDocumentosCuentaComercial(cuentaComercialId, false);
+  const { data: detalleSolicitud, isLoading: cargandoProductos } = useSolicitudComercial(
+    open && cotizacionVersionInicial ? solicitudInicial ?? 0 : 0,
+  );
+  const productosOferta = (detalleSolicitud?.productosCotizados ?? []).filter(
+    (linea) => linea.cotizacionVersion.id === cotizacionVersionInicial,
+  );
+  const { data: documentosCuenta = [], isLoading: cargandoDocumentos } = useDocumentosCuentaComercial(cuentaComercialId, false);
   const contratosCuenta = documentosCuenta.filter((documento) => documento.activo && documento.tipo === "contrato");
+  const contratosVigentes = contratosCuenta.filter((documento) => !estaVencido(documento.vigencia_hasta));
+  const contratosVencidos = contratosCuenta.filter((documento) => estaVencido(documento.vigencia_hasta));
 
   // ============================================================
   // ESTADOS DEL FORMULARIO
@@ -103,13 +129,20 @@ export default function RegistrarComunicacionModal({
   const [accionCotizacion, setAccionCotizacion] =
     useState<AccionCotizacion>("ninguna");
   const [codigoErp, setCodigoErp] = useState("");
+  // null: todavía no se eligió; se propone el tipo que ya tenga la cuenta.
+  const [tipoElegido, setTipoElegido] = useState<DocumentoIdentidad | "" | null>(null);
+  const [numeroDocumento, setNumeroDocumento] = useState("");
+  const [complemento, setComplemento] = useState("");
   const [tipoEvidencia, setTipoEvidencia] = useState<TipoEvidenciaAceptacion>("deposito");
   const [anticipo, setAnticipo] = useState("0");
+  const [porcentajeAnticipo, setPorcentajeAnticipo] = useState("0");
   const [diasCredito, setDiasCredito] = useState("0");
   const [referenciaPago, setReferenciaPago] = useState("");
+  // null: todavía no se eligió; se propone el contrato vigente del cliente.
+  const [contratoElegido, setContratoElegido] = useState<string | null>(null);
+  const [referenciaContrato, setReferenciaContrato] = useState("");
   const [vencimientoContrato, setVencimientoContrato] = useState("");
-  const [contratoExistente, setContratoExistente] = useState("");
-  const [detalleAceptacion, setDetalleAceptacion] = useState("");
+  const [archivoContrato, setArchivoContrato] = useState<File | null>(null);
   const [observacionesAceptacion, setObservacionesAceptacion] = useState("");
   const [confirmarAceptacion, setConfirmarAceptacion] = useState(false);
 
@@ -120,6 +153,16 @@ export default function RegistrarComunicacionModal({
   const esRechazo = accionCotizacion === "rechazar";
   const esNegociacion = accionCotizacion === "negociar";
   const muestraMotivoCierre = esCierre || esRechazo;
+
+  // El documento solo se agrega si falta; el registrado se corrige en la ficha del cliente.
+  const puedeAgregarDocumento = Boolean(cuentaCliente?.puede_editar && !cuentaCliente.numero_documento);
+  const conContrato = tipoEvidencia === "contrato";
+  const contratoPropuesto = cargandoDocumentos || contratosVigentes.length > 1
+    ? ""
+    : contratosVigentes.length === 1 ? String(contratosVigentes[0].id) : CONTRATO_NUEVO;
+  const contrato = contratoElegido ?? contratoPropuesto;
+  const contratoSeleccionado = contratosVigentes.find((documento) => String(documento.id) === contrato);
+  const tipoDocumento = tipoElegido ?? cuentaCliente?.documento_identidad ?? "";
 
   // ============================================================
   // SINCRONIZAR SOLICITUD INICIAL
@@ -141,14 +184,19 @@ export default function RegistrarComunicacionModal({
     setMotivoRechazo("");
     setObservacionRechazo("");
     setConfirmarAceptacion(false);
-    setDetalleAceptacion("");
     setObservacionesAceptacion("");
     setCodigoErp("");
+    setTipoElegido(null);
+    setNumeroDocumento("");
+    setComplemento("");
     setAnticipo("0");
+    setPorcentajeAnticipo("0");
     setDiasCredito("0");
     setReferenciaPago("");
+    setContratoElegido(null);
+    setReferenciaContrato("");
     setVencimientoContrato("");
-    setContratoExistente("");
+    setArchivoContrato(null);
   }, [open, accionInicial]);
 
   // El crédito parte de la forma de pago acordada en la oferta.
@@ -156,6 +204,23 @@ export default function RegistrarComunicacionModal({
   useEffect(() => {
     if (open) setDiasCredito(String(diasCreditoDeFormaPago(formaPagoOferta)));
   }, [open, accionInicial, formaPagoOferta]);
+
+  // El porcentaje y el monto se calculan entre sí; al backend va el monto.
+  const anticipoExcedido = totalCotizacion > 0 && Number(anticipo || 0) > totalCotizacion;
+  const cambiarPorcentajeAnticipo = (valor: string) => {
+    if (Number(valor) < 0) return;
+    setPorcentajeAnticipo(valor);
+    setAnticipo(valor === "" ? "" : (Math.round(totalCotizacion * Number(valor)) / 100).toFixed(2));
+  };
+  const cambiarMontoAnticipo = (valor: string) => {
+    if (Number(valor) < 0) return;
+    setAnticipo(valor);
+    setPorcentajeAnticipo(valor === "" || !totalCotizacion ? "" : String(Number((Number(valor) / totalCotizacion * 100).toFixed(2))));
+  };
+
+  const impedirSigno = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (["-", "+", "e", "E"].includes(event.key)) event.preventDefault();
+  };
 
   // ============================================================
   // CERRAR MODAL
@@ -177,7 +242,7 @@ export default function RegistrarComunicacionModal({
     const esCierreConMotivo = Boolean(cotizacionVersionInicial && esRechazo);
 
     const contenidoRegistro = esAceptacion
-      ? [detalleAceptacion.trim(), observacionesAceptacion.trim() && `Observaciones de aceptación / pago: ${observacionesAceptacion.trim()}`].filter(Boolean).join("\n") || `Aceptación del cliente registrada. Evidencia: ${tipoEvidencia}.`
+      ? observacionesAceptacion.trim() || `Aceptación del cliente registrada. Evidencia: ${tipoEvidencia}.`
       : esCierreConMotivo
         ? observacionRechazo.trim() || `Motivo de rechazo: ${motivoRechazo}`
         : esCierre
@@ -193,6 +258,51 @@ export default function RegistrarComunicacionModal({
       if (esAceptacion && Number(anticipo || 0) > totalCotizacion) {
         setErrorEnvio("El anticipo no puede superar el importe total de la oferta.");
       }
+      return;
+    }
+
+    const agregaDocumento = esAceptacion && puedeAgregarDocumento && Boolean(numeroDocumento);
+    if (agregaDocumento) {
+      const errorNumero = tipoDocumento ? errorDocumento(numeroDocumento) : "Selecciona el tipo de documento del cliente.";
+      if (errorNumero) {
+        setErrorEnvio(errorNumero);
+        return;
+      }
+    }
+    if (esAceptacion && conContrato && !contrato) {
+      setErrorEnvio("Selecciona el contrato que respalda la aceptación.");
+      return;
+    }
+    setErrorEnvio("");
+
+    let contratoId = esAceptacion && conContrato && contrato !== CONTRATO_NUEVO ? Number(contrato) : null;
+    try {
+      // El backend revisa permisos, formato y que el documento no pertenezca a otro cliente.
+      if (agregaDocumento && cuentaCliente) {
+        await actualizarCuenta.mutateAsync({
+          id: cuentaCliente.id,
+          data: {
+            documento_identidad: tipoDocumento || null,
+            numero_documento: numeroDocumento,
+            complemento_documento: tipoDocumento === "ci" ? complemento : "",
+          },
+        });
+      }
+      if (esAceptacion && conContrato && contrato === CONTRATO_NUEVO && archivoContrato) {
+        const documento = await crearDocumento.mutateAsync({
+          cuenta_comercial: cuentaComercialId,
+          tipo: "contrato",
+          referencia: referenciaContrato.trim(),
+          vigencia_hasta: vencimientoContrato,
+          activo: true,
+          archivo: archivoContrato,
+        });
+        contratoId = documento.id;
+        // Si la aceptación falla, al reintentar se usa este mismo contrato y no se sube otra vez.
+        setContratoElegido(String(documento.id));
+      }
+    } catch (error) {
+      setErrorEnvio(error instanceof Error ? error.message : "No se pudieron registrar los documentos del cliente.");
       return;
     }
 
@@ -214,9 +324,8 @@ export default function RegistrarComunicacionModal({
           codigo_erp: codigoErp.trim(),
           anticipo_recibido: anticipo || "0",
           dias_credito: Number(diasCredito || 0),
-          referencia_comprobante: referenciaPago.trim(),
-          fecha_vencimiento_contrato: vencimientoContrato || null,
-          documento_cuenta: contratoExistente ? Number(contratoExistente) : null,
+          referencia_comprobante: conContrato ? "" : referenciaPago.trim(),
+          documento_cuenta: contratoId,
         } : {}),
         accion_cotizacion: accionFinal,
       });
@@ -245,18 +354,13 @@ export default function RegistrarComunicacionModal({
       setAnticipo("0");
       setDiasCredito("0");
       setReferenciaPago("");
-      setVencimientoContrato("");
-      setContratoExistente("");
-      setDetalleAceptacion("");
       setObservacionesAceptacion("");
       setConfirmarAceptacion(false);
 
       onSuccess?.(accionFinal);
       onClose();
     } catch (error) {
-      const data = (error as { response?: { data?: { detail?: string; evidencia?: string[]; cotizacion?: string; motivo_rechazo?: string | string[] } } })?.response?.data;
-      const motivoError = Array.isArray(data?.motivo_rechazo) ? data.motivo_rechazo.join(" ") : data?.motivo_rechazo;
-      setErrorEnvio(data?.detail || data?.cotizacion || motivoError || data?.evidencia?.join(" ") || "No se pudo registrar la comunicación.");
+      setErrorEnvio(error instanceof Error ? error.message : "No se pudo registrar la comunicación.");
       console.error(
         "Error al registrar comunicación:",
         error,
@@ -298,7 +402,7 @@ export default function RegistrarComunicacionModal({
           <button
             type="button"
             onClick={onClose}
-            disabled={createComunicacion.isPending}
+            disabled={guardando}
             className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             aria-label="Cerrar"
           >
@@ -347,7 +451,7 @@ export default function RegistrarComunicacionModal({
                   setSolicitudComercial(e.target.value)
                 }
                 disabled={solicitudesLoading}
-                className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-1 focus:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-60"
+                className="w-full rounded-lg border border-input bg-background px-3 py-2.5 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-1 focus:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-60"
                 required
               >
                 <option value="">
@@ -389,7 +493,7 @@ export default function RegistrarComunicacionModal({
                     e.target.value as TipoComunicacion,
                   )
                 }
-                className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-1 focus:ring-primary/20"
+                className="w-full rounded-lg border border-input bg-background px-3 py-2.5 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-1 focus:ring-primary/20"
               >
                 <option value="llamada">
                   Llamada
@@ -431,7 +535,7 @@ export default function RegistrarComunicacionModal({
                     e.target.value as MedioComunicacion,
                   )
                 }
-                className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-1 focus:ring-primary/20"
+                className="w-full rounded-lg border border-input bg-background px-3 py-2.5 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-1 focus:ring-primary/20"
               >
                 <option value="telefono">
                   Teléfono
@@ -477,7 +581,7 @@ export default function RegistrarComunicacionModal({
                 )
               }
               disabled={esNegociacion}
-              className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-1 focus:ring-primary/20"
+              className="w-full rounded-lg border border-input bg-background px-3 py-2.5 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-1 focus:ring-primary/20"
             >
               <option value="saliente">
                 Ejecutivo → Cliente
@@ -519,7 +623,7 @@ export default function RegistrarComunicacionModal({
                     e.target.value as AccionCotizacion,
                   )
                 }
-                className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-1 focus:ring-primary/20"
+                className="w-full rounded-lg border border-input bg-background px-3 py-2.5 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-1 focus:ring-primary/20"
               >
                 <option value="ninguna">
                   Solo registrar comunicación
@@ -539,7 +643,7 @@ export default function RegistrarComunicacionModal({
               <p className="text-xs text-muted-foreground">
                 Cotización versión #{cotizacionVersionInicial}
               </p>
-              {accionCotizacion === "enviar" && <label className="block space-y-2 text-sm font-medium text-foreground">Adjuntar evidencia (opcional, máx. 1,5 MB)<input type="file" accept="image/png,image/jpeg,image/webp,application/pdf" onChange={(event) => { const file = event.target.files?.[0] ?? null; if (file && file.size > 1572864) { setErrorEnvio("El comprobante no puede superar 1,5 MB."); setArchivoEvidencia(null); event.target.value = ""; return; } setErrorEnvio(""); setArchivoEvidencia(file); }} className="block w-full rounded-lg border border-border bg-background p-2 text-xs" />{archivoEvidencia && <span className="block text-xs text-muted-foreground">{archivoEvidencia.name}</span>}</label>}
+              {accionCotizacion === "enviar" && <label className="block space-y-2 text-sm font-medium text-foreground">Adjuntar evidencia (opcional, máx. 1,5 MB)<input type="file" accept="image/png,image/jpeg,image/webp,application/pdf" onChange={(event) => { const file = event.target.files?.[0] ?? null; if (file && file.size > 1572864) { setErrorEnvio("El comprobante no puede superar 1,5 MB."); setArchivoEvidencia(null); event.target.value = ""; return; } setErrorEnvio(""); setArchivoEvidencia(file); }} className="block w-full rounded-lg border border-input bg-background p-2 text-xs" />{archivoEvidencia && <span className="block text-xs text-muted-foreground">{archivoEvidencia.name}</span>}</label>}
             </div>
           )}
 
@@ -552,7 +656,7 @@ export default function RegistrarComunicacionModal({
                 <select
                   value={motivoRechazo}
                   onChange={(e) => setMotivoRechazo(e.target.value as MotivoRechazoCotizacion)}
-                  className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-1 focus:ring-primary/20"
+                  className="w-full rounded-lg border border-input bg-background px-3 py-2.5 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-1 focus:ring-primary/20"
                   required
                 >
                   <option value="" disabled>Selecciona un motivo</option>
@@ -574,7 +678,7 @@ export default function RegistrarComunicacionModal({
                   onChange={(e) => setObservacionRechazo(e.target.value)}
                   rows={3}
                   placeholder="Agrega una observación (opcional)..."
-                  className="w-full resize-y rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-1 focus:ring-primary/20"
+                  className="w-full resize-y rounded-lg border border-input bg-background px-3 py-2.5 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-1 focus:ring-primary/20"
                 />
               </div>
             </div>
@@ -582,36 +686,62 @@ export default function RegistrarComunicacionModal({
 
           {cotizacionVersionInicial && accionCotizacion === "aceptar" && (
             <div className="space-y-4">
-              <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                La aceptación generará el pedido a partir de esta versión. La API actual lo crea como borrador; el envío a Producción es un paso posterior.
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="min-w-0 rounded-xl border border-border p-4"><p className={claseEtiqueta}>Cliente</p><p className="mt-2 break-words text-lg font-bold">{cuentaCliente ? getClientName(cuentaCliente) : "—"}</p></div>
+                <div className="rounded-xl border border-border p-4"><p className={claseEtiqueta}>Oferta / versión</p><p className="mt-2 text-lg font-bold">OF-{String(cotizacionVersion?.cotizacion ?? "—").padStart(4, "0")} / V{cotizacionVersion?.version ?? "—"}</p></div>
+                <div className="rounded-xl border border-border p-4"><p className={claseEtiqueta}>Total</p><p className="mt-2 text-lg font-bold">{monedaCotizacion} {totalCotizacion.toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p></div>
               </div>
+              <section aria-label="Productos de la oferta" className="rounded-xl border border-border px-4 py-3">
+                <p className={claseEtiqueta}>{productosOferta.length > 1 ? `Productos (${productosOferta.length})` : "Producto"}</p>
+                {productosOferta.length ? <ol className={`mt-1 grid gap-x-6 ${productosOferta.length > 1 ? "sm:grid-cols-2" : ""}`}>
+                  {productosOferta.map((linea, indice) => <li key={linea.cotizacionDetalle.id} className="flex items-baseline justify-between gap-3 py-1 text-sm">
+                    <span className="min-w-0 break-words font-semibold">{productosOferta.length > 1 && `${indice + 1}. `}{nombreLineaCotizada(linea)}</span>
+                    <span className="shrink-0 text-muted-foreground">{cantidadConUnidad(linea.cotizacionDetalle.cantidad, linea.cotizacionDetalle.unidad_comercial)}</span>
+                  </li>)}
+                </ol> : <p className="mt-1 text-sm text-muted-foreground">{cargandoProductos ? "Cargando productos…" : "No se pudieron mostrar los productos."}</p>}
+              </section>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="rounded-xl border border-border p-4"><p className="text-xs font-semibold text-muted-foreground">Oferta / versión</p><p className="mt-2 text-xl font-bold">OF-{String(cotizacionVersion?.cotizacion ?? "—").padStart(4, "0")} / V{cotizacionVersion?.version ?? "—"}</p></div>
-                <div className="rounded-xl border border-border p-4"><p className="text-xs font-semibold text-muted-foreground">Total</p><p className="mt-2 text-xl font-bold">{monedaCotizacion} {totalCotizacion.toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p></div>
-              </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <input
-                  readOnly
-                  value={cuentaCliente?.documento_identidad?.toUpperCase() ?? ""}
-                  placeholder="Sin documento registrado"
-                  className="w-full rounded-lg border border-slate-200 bg-slate-100 px-3 py-2.5 text-sm font-normal text-slate-500 cursor-default outline-none"
-                />
-                <label className="space-y-1 text-xs font-semibold text-muted-foreground">N.º documento cliente<input readOnly value={textoDocumento(cuentaCliente, false)} placeholder="Sin documento registrado en la cuenta" className="w-full rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-sm font-normal text-foreground" /></label>
-                <label className="space-y-1 text-xs font-semibold text-muted-foreground">Código ERP (obligatorio)<input required value={codigoErp} onChange={e => setCodigoErp(e.target.value)} className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-normal text-foreground" /></label>
-                <label className="space-y-1 text-xs font-semibold text-muted-foreground">Evidencia de aceptación<select value={tipoEvidencia} onChange={e => setTipoEvidencia(e.target.value as TipoEvidenciaAceptacion)} className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-normal text-foreground">{[["deposito", "Depósito"], ["contrato", "Contrato"], ["licitacion", "Licitación"], ["orden_compra", "Orden de compra"], ["email", "Correo"], ["whatsapp", "WhatsApp"], ["otro", "Otro"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-                <label className="space-y-1 text-xs font-semibold text-muted-foreground">Anticipo recibido ({monedaCotizacion})<input type="number" min="0" step="0.01" value={anticipo} onChange={e => setAnticipo(e.target.value)} className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-normal text-foreground" /></label>
-                <label className="space-y-1 text-xs font-semibold text-muted-foreground">Días de crédito{formaPagoOferta ? ` (oferta: ${formaPagoOferta})` : ""}<input type="number" min="0" value={diasCredito} onChange={e => setDiasCredito(e.target.value)} className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-normal text-foreground" /></label>
-                <label className="space-y-1 text-xs font-semibold text-muted-foreground">Referencia de comprobante / contrato<input value={referenciaPago} onChange={e => setReferenciaPago(e.target.value)} className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-normal text-foreground" /></label>
-                <label className="space-y-1 text-xs font-semibold text-muted-foreground">Fecha vencimiento del contrato<input type="date" value={vencimientoContrato} onChange={e => setVencimientoContrato(e.target.value)} className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-normal text-foreground" /></label>
+                {puedeAgregarDocumento ? <>
+                  <label className={claseEtiqueta}>Tipo de documento<select value={tipoDocumento} onChange={e => { setTipoElegido(e.target.value as DocumentoIdentidad | ""); if (e.target.value !== "ci") setComplemento(""); }} className={claseControl}><option value="">Seleccionar</option><option value="nit">NIT</option><option value="ci">CI</option><option value="ruce">RUCE</option><option value="otro">Otro</option></select></label>
+                  <div className="flex items-start gap-3">
+                    <div className="min-w-0 flex-1"><CampoDocumento etiqueta="N.º documento cliente" value={numeroDocumento} onChange={setNumeroDocumento} ayuda="Opcional. Se guardará en la ficha del cliente." claseEtiqueta={claseEtiqueta} claseControl={claseControl} /></div>
+                    {tipoDocumento === "ci" && <div className="w-28 shrink-0"><CampoComplemento value={complemento} onChange={setComplemento} claseEtiqueta={claseEtiqueta} claseControl={claseControl} /></div>}
+                  </div>
+                </> : <>
+                  <label className={claseEtiqueta}>Tipo de documento<input readOnly value={cuentaCliente?.documento_identidad?.toUpperCase() ?? ""} placeholder="Sin tipo registrado" className={claseBloqueado} /></label>
+                  <label className={claseEtiqueta}>N.º documento cliente<input readOnly value={textoDocumento(cuentaCliente, false)} placeholder="Sin documento registrado en la cuenta" className={claseBloqueado} /></label>
+                </>}
+                <label className={claseEtiqueta}>Evidencia de aceptación<select value={tipoEvidencia} onChange={e => setTipoEvidencia(e.target.value as TipoEvidenciaAceptacion)} className={claseControl}>{[["deposito", "Depósito"], ["contrato", "Contrato"], ["licitacion", "Licitación"], ["orden_compra", "Orden de compra"], ["email", "Correo"], ["whatsapp", "WhatsApp"], ["otro", "Otro"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+                <label className={claseEtiqueta}>¿Por dónde confirmó el cliente?<select value={medio} onChange={e => setMedio(e.target.value as MedioComunicacion)} className={claseControl}><option value="whatsapp">WhatsApp</option><option value="email">Correo electrónico</option><option value="telefono">Teléfono</option><option value="presencial">Presencial</option><option value="videollamada">Videollamada</option><option value="otro">Otro</option></select></label>
+                {conContrato && <div className="col-span-full grid grid-cols-1 gap-3 rounded-lg border border-border bg-muted/30 p-3 sm:grid-cols-2">
+                  <label className={claseEtiqueta}>Contrato del cliente<select required value={contrato} disabled={cargandoDocumentos} onChange={e => setContratoElegido(e.target.value)} className={claseControl}>
+                    <option value="" disabled>{cargandoDocumentos ? "Cargando contratos…" : "Selecciona un contrato"}</option>
+                    {contratosVigentes.map(documento => <option key={documento.id} value={documento.id}>{documento.referencia || documento.nombre_archivo}</option>)}
+                    {contratosVencidos.map(documento => <option key={documento.id} value={documento.id} disabled>{documento.referencia || documento.nombre_archivo} · Vencido el {fechaCorta(documento.vigencia_hasta ?? "")}</option>)}
+                    <option value={CONTRATO_NUEVO}>+ Registrar contrato nuevo</option>
+                  </select></label>
+                  {contrato === CONTRATO_NUEVO ? <>
+                    <label className={claseEtiqueta}>N.º o referencia del contrato<input required maxLength={200} value={referenciaContrato} onChange={e => setReferenciaContrato(e.target.value)} className={claseControl} /></label>
+                    <label className={claseEtiqueta}>Contrato vigente hasta<input required type="date" min={fechaIso(new Date())} value={vencimientoContrato} onChange={e => setVencimientoContrato(e.target.value)} className={claseControl} /></label>
+                    <label className={claseEtiqueta}>Archivo del contrato (PDF, PNG o JPG, máx. 5 MB)<input required type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" onChange={event => { const file = event.target.files?.[0] ?? null; const excede = Boolean(file && file.size > MAX_BYTES_CONTRATO); setErrorEnvio(excede ? "El contrato no puede superar 5 MB." : ""); setArchivoContrato(excede ? null : file); if (excede) event.target.value = ""; }} className={claseControl} /></label>
+                    <p className="col-span-full text-xs text-muted-foreground">Se guardará en Documentos del cliente para usarlo en sus próximos pedidos.</p>
+                  </> : <label className={claseEtiqueta}>Contrato vigente hasta<input readOnly value={contratoSeleccionado ? (contratoSeleccionado.vigencia_hasta ? fechaCorta(contratoSeleccionado.vigencia_hasta) : "Sin fecha de vencimiento") : ""} className={claseBloqueado} /></label>}
+                  {!contratosVigentes.length && contratosVencidos.length > 0 && <p role="status" className="col-span-full rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800">Este cliente no tiene un contrato vigente: el último venció el {fechaCorta(contratosVencidos.map(documento => documento.vigencia_hasta ?? "").sort().at(-1) ?? "")}. Registra el renovado o elige otra evidencia.</p>}
+                </div>}
+                <label className={claseEtiqueta}>Código ERP (obligatorio)<input required value={codigoErp} onChange={e => setCodigoErp(e.target.value)} className={claseControl} /></label>
+                <label className={claseEtiqueta}>Días de crédito{formaPagoOferta ? ` (oferta: ${formaPagoOferta})` : ""}<input type="number" min="0" value={diasCredito} onChange={e => setDiasCredito(e.target.value)} className={claseControl} /></label>
+                <div>
+                  <div className="flex items-start gap-3">
+                    <label className={`${claseEtiqueta} w-28 shrink-0`}>Anticipo (%)<input type="number" min="0" step="0.01" disabled={!totalCotizacion} value={porcentajeAnticipo} aria-invalid={anticipoExcedido} onKeyDown={impedirSigno} onChange={e => cambiarPorcentajeAnticipo(e.target.value)} onFocus={e => e.target.select()} className={claseControl} /></label>
+                    <label className={`${claseEtiqueta} min-w-0 flex-1`}>Anticipo recibido ({monedaCotizacion})<input type="number" min="0" step="0.01" value={anticipo} aria-invalid={anticipoExcedido} onKeyDown={impedirSigno} onChange={e => cambiarMontoAnticipo(e.target.value)} onFocus={e => e.target.select()} className={claseControl} /></label>
+                  </div>
+                  {anticipoExcedido && <p role="alert" className="mt-1 text-xs text-destructive">No puede ser mayor que el total de la oferta: {monedaCotizacion} {totalCotizacion.toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}.</p>}
+                </div>
+                {!conContrato && <label className={claseEtiqueta}>Referencia de comprobante<input value={referenciaPago} onChange={e => setReferenciaPago(e.target.value)} className={claseControl} /></label>}
+                <label className={`${claseEtiqueta} ${conContrato ? "" : "col-span-full"}`}>{conContrato ? "Otro respaldo, opcional (máx. 1,5 MB)" : "Adjuntar comprobante / captura (máx. 1,5 MB)"}<input type="file" accept="image/png,image/jpeg,image/webp,application/pdf" onChange={event => { const file = event.target.files?.[0] ?? null; if (file && file.size > 1572864) { setErrorEnvio("El comprobante no puede superar 1,5 MB."); setArchivoEvidencia(null); event.target.value = ""; return; } setErrorEnvio(""); setArchivoEvidencia(file); }} className={claseControl} /></label>
               </div>
               <div className="rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm">Anticipo: {totalCotizacion ? (Number(anticipo || 0) / totalCotizacion * 100).toFixed(2) : "0.00"}% del importe total · Saldo: {monedaCotizacion} {Math.max(0, totalCotizacion - Number(anticipo || 0)).toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-              <label className="block space-y-1 text-xs font-semibold text-muted-foreground">Contrato existente (si aplica; no subirlo otra vez)<select value={contratoExistente} onChange={e => { const id = e.target.value; setContratoExistente(id); const documento = contratosCuenta.find(item => item.id === Number(id)); setReferenciaPago(documento?.referencia ?? ""); setVencimientoContrato(documento?.vigencia_hasta ?? ""); }} className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-normal text-foreground"><option value="">Adjuntar nueva evidencia / no utilizar contrato existente</option>{contratosCuenta.map(documento => <option key={documento.id} value={documento.id}>{documento.referencia || documento.nombre_archivo}{documento.vigencia_hasta ? ` · vence ${documento.vigencia_hasta}` : ""}</option>)}</select></label>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label className="space-y-1 text-xs font-semibold text-muted-foreground">Medio / tipo de evidencia<select value={medio} onChange={e => setMedio(e.target.value as MedioComunicacion)} className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-normal text-foreground"><option value="whatsapp">WhatsApp</option><option value="email">Correo electrónico</option><option value="telefono">Teléfono</option><option value="presencial">Presencial</option><option value="videollamada">Videollamada</option><option value="otro">Otro</option></select></label>
-                <label className="space-y-1 text-xs font-semibold text-muted-foreground">Adjuntar comprobante / captura (máx. 1,5 MB)<input type="file" accept="image/png,image/jpeg,image/webp,application/pdf" onChange={event => { const file = event.target.files?.[0] ?? null; if (file && file.size > 1572864) { setErrorEnvio("El comprobante no puede superar 1,5 MB."); setArchivoEvidencia(null); event.target.value = ""; return; } setErrorEnvio(""); setArchivoEvidencia(file); }} className="block w-full rounded-lg border border-border bg-background p-2 text-xs font-normal text-foreground" /></label>
-              </div>
-              <label className="block space-y-1 text-xs font-semibold text-muted-foreground">Detalle del envío o confirmación<textarea value={detalleAceptacion} onChange={e => setDetalleAceptacion(e.target.value)} rows={3} placeholder="Ej. Confirmó la aceptación por WhatsApp..." className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-normal text-foreground" /></label>
-              <label className="block space-y-1 text-xs font-semibold text-muted-foreground">Observaciones de aceptación / pago<textarea value={observacionesAceptacion} onChange={e => setObservacionesAceptacion(e.target.value)} rows={3} className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-normal text-foreground" /></label>
+              <label className={claseEtiqueta}>Observaciones (opcional)<textarea value={observacionesAceptacion} onChange={e => setObservacionesAceptacion(e.target.value)} rows={3} placeholder="Ej. Confirmó por WhatsApp; pagará el saldo contra entrega." className={claseControl} /></label>
               <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={confirmarAceptacion} onChange={e => setConfirmarAceptacion(e.target.checked)} className="mt-1" /><span>Verifiqué la aceptación y autorizo registrar la aceptación y crear el pedido.</span></label>
             </div>
           )}
@@ -631,7 +761,7 @@ export default function RegistrarComunicacionModal({
                 setAsunto(e.target.value)
               }
               placeholder="Ej. Confirmación de medidas"
-              className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-1 focus:ring-primary/20"
+              className="w-full rounded-lg border border-input bg-background px-3 py-2.5 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-1 focus:ring-primary/20"
             />
           </div>}
 
@@ -651,7 +781,7 @@ export default function RegistrarComunicacionModal({
               }
               placeholder="Describe lo conversado con el cliente..."
               rows={5}
-              className="w-full resize-none rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-1 focus:ring-primary/20"
+              className="w-full resize-none rounded-lg border border-input bg-background px-3 py-2.5 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-1 focus:ring-primary/20"
               required
             />
           </div>}
@@ -677,7 +807,7 @@ export default function RegistrarComunicacionModal({
             <button
               type="button"
               onClick={onClose}
-              disabled={createComunicacion.isPending}
+              disabled={guardando}
               className="rounded-lg border border-border px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted"
             >
               Cancelar
@@ -686,7 +816,7 @@ export default function RegistrarComunicacionModal({
             <button
               type="submit"
               disabled={
-                createComunicacion.isPending ||
+                guardando ||
                 !solicitudComercial ||
                 (accionCotizacion === "aceptar"
                   ? !codigoErp.trim() || !confirmarAceptacion
@@ -696,7 +826,7 @@ export default function RegistrarComunicacionModal({
               }
               className="rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {createComunicacion.isPending
+              {guardando
                 ? "Guardando..."
                 : accionCotizacion === "aceptar"
                   ? "Registrar aceptación y generar pedido"

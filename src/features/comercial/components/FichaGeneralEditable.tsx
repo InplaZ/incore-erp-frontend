@@ -7,8 +7,8 @@ import { CampoComplemento, CampoCorreo, CampoDocumento, CampoTelefono } from "./
 import { primerError } from "../utils/datosContacto";
 import { ETAPAS } from "../clientes.model";
 import { getClientName } from "../utils/comercial.formatters";
-const control = "mt-1.5 w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15";
-const label = "block text-xs font-semibold text-muted-foreground";
+const control = "mt-1.5 w-full rounded-lg border border-input bg-background px-3 py-2.5 text-sm text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15";
+const label = "block text-sm font-medium text-foreground";
 
 function datosIniciales(cuenta: CuentaComercial): CuentaComercialUpdate {
   return {
@@ -94,7 +94,7 @@ export default function FichaGeneralEditable({ cuenta, onCerrar, onGuardado }: {
         <div className="min-h-0 flex-1 overflow-y-auto">
         <fieldset disabled={!cuenta.puede_editar} className="grid gap-x-4 gap-y-4 p-5 disabled:opacity-80 sm:grid-cols-2 lg:grid-cols-3 sm:p-6">
           <Grupo>Identificación</Grupo>
-          <label className={label}>Tipo de cliente<input className={`${control} cursor-not-allowed`} value={cuenta.tipo_persona === "juridica" ? "Empresa" : "Persona"} readOnly /></label>
+          <label className={label}>Tipo de cliente<input className={`${control} cursor-not-allowed border-border! bg-muted!`} value={cuenta.tipo_persona === "juridica" ? "Empresa" : "Persona"} readOnly /></label>
           <label className={label}>Tipo de documento<select className={control} value={form.documento_identidad ?? ""} onChange={e => {
             set("documento_identidad", (e.target.value || null) as CuentaComercialUpdate["documento_identidad"]);
             if (e.target.value !== "ci") set("complemento_documento", "");
@@ -114,7 +114,7 @@ export default function FichaGeneralEditable({ cuenta, onCerrar, onGuardado }: {
           <Grupo>Contacto</Grupo>
           <CampoTelefono etiqueta="Teléfono general" original={cuenta.telefono} value={form.telefono ?? ""} onChange={valor => set("telefono", valor)} claseEtiqueta={label} claseControl={control} />
           <CampoCorreo etiqueta="Correo general" original={cuenta.correo} value={form.correo ?? ""} onChange={valor => set("correo", valor)} claseEtiqueta={label} claseControl={control} />
-          <label className={`${label} sm:col-span-2 lg:col-span-1`}>Dirección general<input className={control} maxLength={300} value={form.direccion ?? ""} onChange={e => set("direccion", e.target.value)} /><span className="mt-1 block text-[11px] font-normal">Si la dejas vacía, se usa la dirección de entrega principal.</span></label>
+          <label className={`${label} sm:col-span-2 lg:col-span-1`}>Dirección general<input className={control} maxLength={300} value={form.direccion ?? ""} onChange={e => set("direccion", e.target.value)} /><span className="mt-1 block text-xs font-normal text-muted-foreground">Si la dejas vacía, se usa la dirección de entrega principal.</span></label>
           <Grupo>Gestión comercial</Grupo>
           <label className={label}>
             Ejecutivo comercial
@@ -153,7 +153,7 @@ export default function FichaGeneralEditable({ cuenta, onCerrar, onGuardado }: {
             >
               {ETAPAS.map(({ valor, nombre }) => <option key={valor} value={valor}>{nombre}</option>)}
             </select>
-            <span className="mt-1 block text-[11px] font-normal">
+            <span className="mt-1 block text-xs font-normal text-muted-foreground">
               Avanza sola con la primera oferta y el primer pedido.
             </span>
           </label>
@@ -173,7 +173,7 @@ export default function FichaGeneralEditable({ cuenta, onCerrar, onGuardado }: {
               }
               placeholder="Ej. 1010"
             />
-            <span className="mt-1 block text-[11px] font-normal">
+            <span className="mt-1 block text-xs font-normal text-muted-foreground">
               Código asignado por el sistema de ventas de INPLAZ.
             </span>
           </label>

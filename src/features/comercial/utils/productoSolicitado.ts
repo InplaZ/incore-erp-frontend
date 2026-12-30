@@ -1,4 +1,5 @@
 import type { DatosCantidadProducto, ProductoComercialCreate } from "@/features/productos/productos.types";
+import type { ProductoCotizadoEnSolicitud } from "../comercial.types";
 import { ventaPorSegunUnidad } from "./peso";
 
 /**
@@ -21,3 +22,24 @@ export function lineaProductoSolicitado(request: ProductoComercialCreate, pedido
 }
 
 export type LineaProductoSolicitado = NonNullable<ReturnType<typeof lineaProductoSolicitado>>;
+
+/** Nombre del catálogo, o uno armado con sus características si el producto todavía es nuevo. */
+export function nombreLineaCotizada(linea: ProductoCotizadoEnSolicitud): string {
+  if (linea.producto?.nombre) return linea.producto.nombre;
+  const version = linea.especificacionProductoSolicitadoVersion;
+  if (!version) return "Producto solicitado";
+
+  const { especificacionBolsa: bolsa, especificacionBobina: bobina } = version;
+  const dimension = (valor: unknown) => {
+    if (valor === null || valor === undefined || valor === "") return "";
+    const numero = Number(valor);
+    return Number.isFinite(numero) ? String(numero) : String(valor);
+  };
+  const medidas = bolsa
+    ? [bolsa.ancho_desdoblado, version.micraje, bolsa.largo_desdoblado]
+    : [bobina?.ancho_desdoblado ?? bobina?.ancho_doblado, version.micraje, bobina?.longitud];
+  return [bolsa ? "BLS" : "BOB", version.material, version.color_bolsa, medidas.map(dimension).filter(Boolean).join("X")]
+    .filter(Boolean)
+    .join(" ")
+    .toUpperCase();
+}

@@ -44,7 +44,7 @@ import { useRevisionTecnicaCotizacion } from "@/features/produccion/revision-tec
 import { respuestaError } from "../utils/respuestaError";
 import { textoDocumento } from "../utils/datosContacto";
 import { cantidadConUnidad, dinero, esPorKg, nombreUnidades, numero, opcionesPedido, sumaKilos, unidadDelPedido, unidadesASalir, ventaPorSegunUnidad } from "../utils/peso";
-import { lineaProductoSolicitado, type LineaProductoSolicitado } from "../utils/productoSolicitado";
+import { lineaProductoSolicitado, nombreLineaCotizada, type LineaProductoSolicitado } from "../utils/productoSolicitado";
 
 function obtenerNumeroOfertaVisible(numero: string) {
     const coincidencia = numero.match(/^COT-\d{8}-(\d+)(-\d+)?$/i);
@@ -867,53 +867,7 @@ export default function RequerimientoDetallePage() {
             {errorAgregarProducto && !productoPendiente && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{errorAgregarProducto}</p>}
             {!lineasVersionSeleccionada.length ? <p className="py-12 text-center text-sm text-slate-500">Esta versión no tiene productos registrados.</p> : <ListaProductos precio="Precio por kg">{lineasVersionSeleccionada.map((linea, indice) => {
                 const detalle = linea.cotizacionDetalle;
-                const nombreProducto = (() => {
-                    // Si existe un producto del catálogo, conservar su nombre.
-                    if (linea.producto?.nombre) {
-                        return linea.producto.nombre;
-                    }
-
-                    const versionTecnica = linea.especificacionProductoSolicitadoVersion;
-                    if (!versionTecnica) {
-                        return `Producto solicitado · especificación #${linea.especificacionProductoSolicitadoVersion?.id ?? "—"}`;
-                    }
-
-                    const bolsa = versionTecnica.especificacionBolsa;
-                    const bobina = versionTecnica.especificacionBobina;
-
-                    const dimension = (valor: unknown) => {
-                        if (valor === null || valor === undefined || valor === "") return "";
-                        const numero = Number(valor);
-                        return Number.isFinite(numero) ? String(numero) : String(valor);
-                    };
-
-                    const medidas = bolsa
-                        ? [
-                            bolsa.ancho_desdoblado,
-                            versionTecnica.micraje,
-                            bolsa.largo_desdoblado,
-                        ]
-                        : [
-                            bobina?.ancho_desdoblado ?? bobina?.ancho_doblado,
-                            versionTecnica.micraje,
-                            bobina?.longitud,
-                        ];
-
-                    const dimensiones = medidas
-                        .map(dimension)
-                        .filter(Boolean)
-                        .join("X");
-
-                    return [
-                        bolsa ? "BLS" : "BOB",
-                        versionTecnica.material,
-                        versionTecnica.color_bolsa,
-                        dimensiones,
-                    ]
-                        .filter(Boolean)
-                        .join(" ")
-                        .toUpperCase();
-                })();
+                const nombreProducto = nombreLineaCotizada(linea);
                 const especificacion = linea.especificacionProductoSolicitadoVersion;
                 // Lo homologado no cambia de características: para eso se crea otro producto.
                 const caracteristicasFijas = !especificacion || especificacion.homologado;
