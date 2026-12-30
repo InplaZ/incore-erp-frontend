@@ -193,15 +193,86 @@ describe("EjecucionPage", () => {
     expect(api.finalizar).toHaveBeenCalledWith(1, "Se acabó la mezcla");
   });
 
-  it("la calidad final exige motivo si no se aprueba", async () => {
+  const enCalidad = (extra: Partial<OperacionDetalle> = {}, wip = {}) => {
+    const base = operacion({ estado: "completada", paso: "calidad", registros: 1, ...extra });
+    return id({ paso: "calidad", operacion_actual: 1, operaciones: [{ ...base, wip: { ...base.wip, por_entregar: "100.00", puede_agregar: ["Refilado", "Rebobinado"], ...wip } }] });
+  };
+
+  it("¿Salió bien? Sí: pasa normal", async () => {
     const user = userEvent.setup();
-    abrir(id({ paso: "calidad", operacion_actual: 1, operaciones: [operacion({ estado: "completada", paso: "calidad", registros: 1 })] }));
-    await user.click(await screen.findByRole("button", { name: "Rechazada" }));
+    abrir(enCalidad());
+    await user.click(await screen.findByRole("button", { name: "Guardar revisión" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Elige si salió bien.");
+    await user.click(screen.getByRole("button", { name: "Sí" }));
     await user.click(screen.getByRole("button", { name: "Guardar revisión" }));
-    expect(api.calidadFinal).not.toHaveBeenCalled();
-    await user.type(screen.getByLabelText("¿Qué encontraste?"), "Micraje");
+    expect(api.calidadFinal).toHaveBeenCalledWith(1, { resultado: "aprobado", observaciones: "" });
+  });
+
+  it("¿Salió bien? No: rebobina solo la bobina suelta, con su motivo", async () => {
+    const user = userEvent.setup();
+    abrir(enCalidad({ bobinas: [{ id: 7, numero: "1", kg: "60.00" }, { id: 8, numero: "2", kg: "40.00" }] }));
+    await user.click(await screen.findByRole("button", { name: "No" }));
+    await user.click(screen.getByRole("button", { name: "Rebobinar" }));
+    const mandar = screen.getByRole("button", { name: "Mandar a Rebobinado" });
+    await user.click(mandar);
+    expect(screen.getByRole("alert")).toHaveTextContent("Marca las que van a Rebobinado.");
+    await user.click(screen.getByLabelText(/Bobina 2/));
+    expect(screen.getByText(/Las demás van directo a Confección/)).toBeInTheDocument();
+    await user.click(mandar);
+    expect(screen.getByRole("alert")).toHaveTextContent("motivo");
+    await user.click(screen.getByRole("button", { name: "Está suelta" }));
+    await user.click(mandar);
+    expect(api.calidadFinal).toHaveBeenCalledWith(1, { resultado: "aprobado", observaciones: "Está suelta", proceso: "rebobinado", bobinas: [8] });
+  });
+
+  it("sin bobinas anotadas, manda a refilar por kilos", async () => {
+    const user = userEvent.setup();
+    abrir(enCalidad());
+    await user.click(await screen.findByRole("button", { name: "No" }));
+    await user.click(screen.getByRole("button", { name: "Refilar" }));
+    const kg = screen.getByLabelText("Kg que van a Refilado");
+    await user.clear(kg);
+    await user.type(kg, "120");
+    await user.click(screen.getByRole("button", { name: "Borde con defecto" }));
+    await user.click(screen.getByRole("button", { name: "Mandar a Refilado" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("hasta 100,00");
+    await user.clear(kg);
+    await user.type(kg, "30");
+    await user.click(screen.getByRole("button", { name: "Mandar a Refilado" }));
+    expect(api.calidadFinal).toHaveBeenCalledWith(1, { resultado: "aprobado", observaciones: "Borde con defecto", proceso: "refilado", kg: "30.00" });
+  });
+
+  it("«Otro» detiene la etapa; en Confección es la única opción", async () => {
+    const user = userEvent.setup();
+    abrir(enCalidad({ etapa: "Confección" }, { puede_agregar: [], destino: "Almacenes" }));
+    await user.click(await screen.findByRole("button", { name: "No" }));
+    expect(screen.queryByRole("button", { name: "Rebobinar" })).not.toBeInTheDocument();
+    expect(screen.getByText(/Nada pasa a Almacenes hasta que Confección lo corrija/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Otro motivo" }));
+    await user.type(screen.getByLabelText("Escribe el motivo"), "Micraje");
     await user.click(screen.getByRole("button", { name: "Guardar revisión" }));
     expect(api.calidadFinal).toHaveBeenCalledWith(1, { resultado: "rechazado", observaciones: "Micraje" });
+  });
+
+  it("no ofrece el proceso que la orden ya pide", async () => {
+    const user = userEvent.setup();
+    abrir(enCalidad({}, { destino: "Refilado", es_proceso: true, puede_agregar: ["Rebobinado"] }));
+    await user.click(await screen.findByRole("button", { name: "No" }));
+    expect(screen.queryByRole("button", { name: "Refilar" })).not.toBeInTheDocument();
+    expect(screen.getByText(/ya va a Refilado, como pide la orden de trabajo/)).toBeInTheDocument();
+  });
+
+  it("si van juntos, el Jefe elige cuál va primero", async () => {
+    const user = userEvent.setup();
+    abrir(id({
+      paso: "aprobar", procesos: { refilado: "extrusion", rebobinado: "extrusion", rebobinado_primero: false },
+      operaciones: [operacion(), operacion({ id: 2, clave: "confeccion", etapa: "Confección" })],
+    }));
+    expect(await screen.findByLabelText("Ruta")).toHaveTextContent("Extrusión→ Refilado→ Rebobinado→ Confección");
+    await user.click(within(screen.getByRole("group", { name: "¿Cuál va primero?" })).getByRole("button", { name: "Rebobinado" }));
+    expect(screen.getByLabelText("Ruta")).toHaveTextContent("Extrusión→ Rebobinado→ Refilado→ Confección");
+    await user.click(screen.getByRole("button", { name: "Aprobar ruta" }));
+    expect(api.aprobarRuta).toHaveBeenCalledWith(5, { refilado: "extrusion", rebobinado: "extrusion", rebobinado_primero: true });
   });
 
   it("el jefe reabre una etapa rechazada con motivo", async () => {

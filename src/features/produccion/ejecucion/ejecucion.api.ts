@@ -5,7 +5,7 @@ import type {
   ProcesosRuta,
   RegistroMerma,
   Respuesta,
-  ResultadoCalidad,
+  RevisionCalidad,
 } from "./ejecucion.types";
 
 const ORDENES = "/produccion/ordenes-produccion/";
@@ -26,7 +26,7 @@ export const ejecucionApi = {
     api.post<Respuesta>(`${OPERACIONES}${operacionId}/registrar-merma/`, datos),
   finalizar: (operacionId: number, motivo: string) =>
     api.post<Respuesta>(`${OPERACIONES}${operacionId}/finalizar/`, { motivo }),
-  calidadFinal: (operacionId: number, datos: { resultado: ResultadoCalidad; observaciones: string }) =>
+  calidadFinal: (operacionId: number, datos: RevisionCalidad) =>
     api.post<Respuesta>(`${OPERACIONES}${operacionId}/calidad-final/`, datos),
   reabrir: (operacionId: number, motivo: string) =>
     api.post<Respuesta>(`${OPERACIONES}${operacionId}/reabrir/`, { motivo }),

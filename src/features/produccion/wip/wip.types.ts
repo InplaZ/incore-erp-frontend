@@ -28,9 +28,11 @@ export interface Listo {
   destinos?: Area[];
   /** `destino` es un refilado o rebobinado que pide la OT: no hace falta el visto bueno. */
   es_proceso?: boolean;
-  /** Lo que viene si no se hace ese proceso. Solo le llega al Jefe de Producción, que lo decide. */
+  /** Lo que viene, o Almacenes, si no se hace lo que falta. Solo le llega al Jefe de Producción, que lo decide. */
   salta?: string;
-  /** Sale de un proceso que pide la OT, donde se corta o se cambia de rollo. */
+  /** Los procesos que quedarían sin hacer. */
+  sin_hacer?: string[];
+  /** Sale de un proceso, donde se corta o se cambia de rollo. */
   de_proceso?: boolean;
   /** Área de paso de la que sale; null si sale de su propia etapa. */
   area_origen?: number | null;
@@ -65,6 +67,8 @@ export interface Entrega {
   motivo_desvio: string;
   /** Va a un proceso que pide la OT. */
   es_proceso?: boolean;
+  /** Va a refilado o rebobinado por un defecto; `motivo_desvio` dice cuál. */
+  proceso_agregado?: boolean;
   kg: string;
   /** Rollos o paquetes; null si no se anotó. */
   bultos: number | null;
@@ -288,6 +292,8 @@ export interface Parada {
   de_paso: boolean;
   /** Lo pedía la OT. */
   en_ruta?: boolean;
+  /** Refilado o rebobinado que mandó el Jefe: el defecto que se corrige. */
+  agregado_por?: string;
   saldo: string | null;
   kg_recibio: string | null;
   recibio: Traspaso[];
@@ -325,6 +331,12 @@ export interface DatosEntrega {
   area_origen?: number;
   sin_procesar?: boolean;
   kg_merma?: string;
+}
+
+export interface DatosSaltar {
+  operacion: number;
+  area_origen?: number;
+  motivo: string;
 }
 
 export interface DatosMermaDePaso {

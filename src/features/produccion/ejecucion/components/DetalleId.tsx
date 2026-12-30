@@ -6,7 +6,7 @@ import { Barra } from "../../registro/Barra";
 import { mayuscula } from "../../registro/registro.model";
 import { ejecucionApi } from "../ejecucion.api";
 import { useAccionEjecucion, useIdEjecucion } from "../ejecucion.hooks";
-import { etapasPrevias, kilosDelId, leToca, nombreProducto, nombresEtapas, rutaCompleta, tareaDe, TONO_GRUPO } from "../ejecucion.model";
+import { etapasPrevias, kilosDelId, leToca, nombreProducto, nombresEtapas, procesosJuntos, rutaCompleta, tareaDe, TONO_GRUPO } from "../ejecucion.model";
 import type { IdEjecucionDetalle, OperacionDetalle, ProcesosRuta, Respuesta } from "../ejecucion.types";
 import { AvisoBloqueo } from "./AvisoBloqueo";
 import { Datos } from "./Datos";
@@ -59,7 +59,9 @@ function AprobarRuta({ id: d, ocupado, onMaquina, onAprobar }: {
   const etapas = nombresEtapas(d);
   // Con corte a medida, Refilado ya es una etapa.
   const elegibles = ([["refilado", "Refilado"], ["rebobinado", "Rebobinado"]] as const).filter(([, nombre]) => !etapas.includes(nombre));
-  const cambio = elegibles.some(([clave]) => procesos?.[clave] !== d.procesos?.[clave]);
+  const juntos = elegibles.length === 2 && procesosJuntos(procesos);
+  const cambio = elegibles.some(([clave]) => procesos?.[clave] !== d.procesos?.[clave])
+    || (juntos && Boolean(procesos?.rebobinado_primero) !== Boolean(d.procesos?.rebobinado_primero));
   return (
     <>
       <p>Mira si la ruta y las máquinas están bien. Si algo no va, cámbialo aquí.</p>
@@ -76,6 +78,17 @@ function AprobarRuta({ id: d, ocupado, onMaquina, onAprobar }: {
               </select>
             </label>
           ))}
+        </div>
+      )}
+      {procesos && juntos && (
+        <div className="reg-pregunta" role="group" aria-label="¿Cuál va primero?">
+          <span>¿Cuál va primero?</span>
+          <div className="reg-chips">
+            {([["Refilado", false], ["Rebobinado", true]] as const).map(([nombre, primero]) => {
+              const elegido = Boolean(procesos.rebobinado_primero) === primero;
+              return <button key={nombre} type="button" className={`reg-chip${elegido ? " sel" : ""}`} aria-pressed={elegido} disabled={ocupado} onClick={() => setProcesos({ ...procesos, rebobinado_primero: primero })}>{nombre}</button>;
+            })}
+          </div>
         </div>
       )}
       {cambio && <p className="reg-nota">Al aprobar, la orden de trabajo se actualiza con esta ruta.</p>}
@@ -192,7 +205,7 @@ export function DetalleId({ id, onVolver, onReporte }: { id: number; onVolver: (
       ))}
       {d.operaciones.flatMap(o => o.wip.de_paso.map(p => (
         <p key={`${o.id}-${p.area.id}-${p.sin_procesar}`} className="eje-atencion">
-          {fmt(p.kg, 2)} kg de {o.etapa} están {p.previsto ? `en ${p.area.nombre}, como pide la ruta` : `fuera de la ruta, en ${p.area.nombre}: ${p.motivo}`}. <Link className="pid-link" to="/produccion/wip">Ver en WIP</Link>
+          {fmt(p.kg, 2)} kg de {o.etapa} están {p.previsto ? `en ${p.area.nombre}, como pide la ruta` : p.agregado ? `en ${p.area.nombre}: ${p.motivo}` : `fuera de la ruta, en ${p.area.nombre}: ${p.motivo}`}. <Link className="pid-link" to="/produccion/wip">Ver en WIP</Link>
         </p>
       )))}
       {d.sin_kg_objetivo && <p className="eje-atencion">El producto no tiene peso: el avance de las etapas en kg se muestra como «—» hasta que se cargue.</p>}

@@ -1,5 +1,6 @@
 /** Tipos de la API /produccion/ejecucion/ y de las acciones de ruta y etapas. */
 import type { IdBasico, Maquina } from "../programacion/programacion.types";
+import type { Bobina } from "../wip/wip.types";
 
 export type PasoId = "crear_ruta" | "aprobar" | "iniciar" | "producir" | "calidad" | "entregar" | "recibir" | "completada";
 /** Lo que toca hacer en una etapa; «esperar» es que la anterior aún no entregó nada. */
@@ -49,6 +50,8 @@ export interface Operacion {
     a_almacenes: boolean;
     /** `destino` es un refilado o rebobinado que pide la OT. */
     es_proceso?: boolean;
+    /** Refilado y rebobinado a los que se puede mandar lo que salió con un defecto. */
+    puede_agregar?: string[];
     /** Kg que Almacenes aceptó y kg que faltaron al recibir, sin aclarar. */
     aceptado: string;
     por_aclarar: string;
@@ -65,8 +68,8 @@ export interface Operacion {
     requiere_visto_bueno: boolean;
     /** Terminado y sin entregar todo a Almacenes: lo anotado todavía se puede corregir. */
     puede_corregir?: boolean;
-    /** Material de la etapa que está en otra área: en un proceso de la OT (`previsto`) o fuera de la ruta. */
-    de_paso: Array<{ area: { id: number; nombre: string }; sin_procesar: boolean; kg: string; motivo: string; previsto?: boolean }>;
+    /** Material de la etapa que está en otra área: en un proceso de la OT (`previsto`), en uno que mandó el Jefe por un defecto (`agregado`) o fuera de la ruta. */
+    de_paso: Array<{ area: { id: number; nombre: string }; sin_procesar: boolean; kg: string; motivo: string; previsto?: boolean; agregado?: boolean }>;
   };
   /** Última inspección vigente; null si aún no hay o si ese rechazo ya se reabrió. */
   calidad_final: { resultado: ResultadoCalidad; observaciones: string; usuario: string; fecha: string } | null;
@@ -97,7 +100,18 @@ export interface EjecucionListado extends Permisos {
   ids: IdEjecucion[];
 }
 
+/** Lo que decide quien revisa. Con `proceso`, las bobinas o los kg indicados se refilan o rebobinan antes de seguir. */
+export interface RevisionCalidad {
+  resultado: ResultadoCalidad;
+  observaciones: string;
+  proceso?: "refilado" | "rebobinado";
+  bobinas?: number[];
+  kg?: string;
+}
+
 export interface OperacionDetalle extends Operacion {
+  /** Las que siguen en la etapa, al revisar la calidad. Vacío: se manda por kilos. */
+  bobinas?: Bobina[];
   resultados: Array<{
     id: number;
     lote: string;
@@ -127,6 +141,8 @@ export interface ProcesosRuta {
   refilado: "" | EtapaPrevia;
   /** Al imprimir dos caras, puede ir entre una y otra. */
   rebobinado: "" | EtapaPrevia | "flexografia_cara_1";
+  /** Si los dos van después de la misma etapa, se rebobina antes de refilar. */
+  rebobinado_primero?: boolean;
 }
 
 export interface IdEjecucionDetalle extends Omit<IdEjecucion, "operaciones">, Permisos {

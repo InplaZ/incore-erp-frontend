@@ -128,15 +128,18 @@ export const etapasPrevias = (etapas: string[]) => (
   (Object.entries(NOMBRE_PREVIA) as Array<[EtapaPrevia, string]>).filter(([, nombre]) => etapas.includes(nombre))
 );
 
-/** La ruta con el refilado y el rebobinado en su lugar; juntos, primero se refila. */
+/** Los dos procesos van después de la misma etapa: hay que saber cuál se hace primero. */
+export const procesosJuntos = (procesos?: ProcesosRuta | null) => Boolean(procesos?.refilado) && procesos!.refilado === procesos!.rebobinado;
+
+/** La ruta con el refilado y el rebobinado en su lugar; juntos, primero se refila, salvo que el Jefe lo cambie. */
 export function rutaCompleta(etapas: string[], procesos?: ProcesosRuta | null) {
-  const despuesDe = (etapa: string, clave: keyof ProcesosRuta) => Boolean(procesos?.[clave]) && NOMBRE_PREVIA[procesos![clave] as EtapaPrevia] === etapa;
+  const orden = [["refilado", "Refilado"], ["rebobinado", "Rebobinado"]] as const;
+  const enOrden = procesos?.rebobinado_primero ? [...orden].reverse() : orden;
   return etapas.flatMap(etapa => [
     ...(etapa === NOMBRE_PREVIA.flexografia && procesos?.rebobinado === "flexografia_cara_1"
       ? [{ nombre: `${etapa}, cara 1`, proceso: false }, { nombre: "Rebobinado", proceso: true }, { nombre: `${etapa}, cara 2`, proceso: false }]
       : [{ nombre: etapa, proceso: false }]),
-    ...(despuesDe(etapa, "refilado") ? [{ nombre: "Refilado", proceso: true }] : []),
-    ...(despuesDe(etapa, "rebobinado") ? [{ nombre: "Rebobinado", proceso: true }] : []),
+    ...enOrden.filter(([clave]) => procesos?.[clave] && NOMBRE_PREVIA[procesos[clave] as EtapaPrevia] === etapa).map(([, nombre]) => ({ nombre, proceso: true })),
   ]);
 }
 

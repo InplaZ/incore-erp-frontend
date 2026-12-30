@@ -39,7 +39,7 @@ function Area({ parada: p, onVer }: { parada: Parada; onVer: (entrega: number) =
   return (
     <section className="pid-card mat-tarjeta dia-maquina" aria-label={p.area}>
       <div className="reg-linea"><h2>{p.area}</h2><span className="pid-badge en_curso">{p.saldo === null ? "Hay registros sin peso" : `Tiene ${conKg(p.saldo)}`}</span></div>
-      {p.de_paso && <p className="reg-nota">{p.en_ruta ? "Proceso que pide la orden de trabajo." : "Fuera de la ruta."}</p>}
+      {p.de_paso && <p className="reg-nota">{p.agregado_por ? `Se agregó por: ${p.agregado_por}.` : p.en_ruta ? "Proceso que pide la orden de trabajo." : "Fuera de la ruta."}</p>}
       {nada && <p className="reg-nota">Todavía no tiene nada de este ID.</p>}
       {p.recibio.length > 0 && <Bloque titulo="Recibió" total={p.kg_recibio}><Traspasos lista={p.recibio} onVer={onVer} /></Bloque>}
       {p.produjo.length > 0 && <Bloque titulo="Produjo" total={p.kg_produjo}>{p.produjo.map((l, i) => <li key={i}><span>Lote {l.lote}</span><span>{conKg(l.kg)}</span></li>)}</Bloque>}
