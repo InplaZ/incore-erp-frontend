@@ -8,6 +8,7 @@ import { useAccionReclamo, useCorregirSolucion, usePersonas, useResponsables } f
 import { hoy, SOLUCIONES } from "../reclamos.model";
 import type { Reclamo, TareaReclamo } from "../reclamos.types";
 import DatosSolucion from "./DatosSolucion";
+import Etapa from "./Etapa";
 import { ETIQUETA, PRIMARIO, SECUNDARIO } from "./estilos";
 import VentanaCampos, { type DefinicionCampo, type Valores } from "./VentanaCampos";
 
@@ -31,6 +32,7 @@ export default function SolucionReclamo({ reclamo, onListo }: { reclamo: Reclamo
 
   const actua = solucion?.estado === "pendiente" && !reclamo.en_espera && reclamo.estado === "en_solucion";
   const pendientes = solucion?.acciones.filter((tarea) => tarea.estado === "pendiente").length ?? 0;
+  const tengoTarea = actua && solucion.responsable !== usuario && solucion.acciones.some((tarea) => tarea.estado === "pendiente" && tarea.responsable === usuario);
   const terminar = (texto: string) => { setVentana(null); onListo(texto); };
   const enviar = (ruta: string, texto: string) => async (valores: Valores) => {
     await accion.mutateAsync({ id: reclamo.id, ruta, datos: valores });
@@ -48,13 +50,13 @@ export default function SolucionReclamo({ reclamo, onListo }: { reclamo: Reclamo
   ];
 
   return (
-    <section className="rounded-xl border border-border bg-card">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-4">
-        <h2 className="text-base font-semibold text-foreground">Solución</h2>
-        {solucion && <p className="text-sm text-muted-foreground">{solucion.estado_label}</p>}
-      </header>
-      <div className="space-y-4 p-5">
-        {solucion ? <DatosSolucion solucion={solucion} /> : <p className="text-sm text-muted-foreground">{descartadas.length > 0 ? "Todavía no se propuso otra solución." : "Todavía no se propuso una solución."}</p>}
+    <>
+      <Etapa
+        reclamo={reclamo} etapa="solucion" titulo="Solución" abierta={reclamo.turno === undefined}
+        resumen={solucion ? `${solucion.tipo_label} · ${solucion.estado_label} · ${solucion.responsable_nombre}` : "Sin proponer"}
+        aviso={tengoTarea ? "Tienes una tarea pendiente" : undefined}
+      >
+        {solucion ? <DatosSolucion solucion={solucion} /> : <p className="text-sm text-muted-foreground">{descartadas.length > 0 ? "Falta definir otra solución: qué se hará por el cliente, quién se encarga y para cuándo." : "Falta definir qué se hará por el cliente, quién se encarga y para cuándo."}</p>}
 
         {solucion && (solucion.acciones.length > 0 || puede.includes("crear_tarea")) && (
           <div className="border-t border-border pt-4">
@@ -99,7 +101,7 @@ export default function SolucionReclamo({ reclamo, onListo }: { reclamo: Reclamo
             <div className="mt-3 space-y-4">{descartadas.map((item) => <DatosSolucion key={item.id} solucion={item} />)}</div>
           </details>
         )}
-      </div>
+      </Etapa>
 
       {ventana?.tipo === "proponer" && (
         <VentanaCampos titulo="Proponer solución" guardar="Proponer solución" campos={camposSolucion} onGuardar={enviar("solucion", "Solución propuesta")} onClose={() => setVentana(null)} />
@@ -148,6 +150,6 @@ export default function SolucionReclamo({ reclamo, onListo }: { reclamo: Reclamo
           onGuardar={enviar(`acciones/${ventana.tarea.id}/cancelar`, "Tarea cancelada")}
         />
       )}
-    </section>
+    </>
   );
 }

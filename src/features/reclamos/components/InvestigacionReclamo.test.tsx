@@ -60,7 +60,8 @@ describe("InvestigacionReclamo", () => {
   it("reasignar exige persona y motivo, y no ofrece a quien ya investiga", async () => {
     api.asignables.mockResolvedValue([persona(3, "Carlos Rojas"), persona(4, "Eva Rios")]);
     abrir({ estado: "en_investigacion", investigaciones: [investigacion()], acciones_permitidas: ["reasignar_investigador"] });
-    pulsar("Reasignar");
+    pulsar("Más opciones");
+    pulsar("Reasignar investigación");
     expect(await screen.findByRole("option", { name: /Eva Rios/ })).toBeTruthy();
     expect(screen.queryByRole("option", { name: /Carlos Rojas/ })).toBeNull();
     const guardar = screen.getAllByRole("button", { name: "Reasignar" }).at(-1)!;
@@ -89,6 +90,7 @@ describe("InvestigacionReclamo", () => {
 
   it("quien investiga declara su propio conflicto", async () => {
     abrir({ estado: "registrado", acciones_permitidas: ["declarar_conflicto"] });
+    pulsar("Más opciones");
     pulsar("Tengo un conflicto de interés");
     cambiar("¿Cuál es el conflicto?", "Aprobé el lote");
     pulsar("Declarar conflicto");
@@ -114,18 +116,18 @@ describe("InvestigacionReclamo", () => {
       investigaciones: [investigacion({ estado: "concluida", causa: "uso_cliente", causa_label: "Uso del cliente", conclusion: "Sobrepeso", procede: false, fecha_conclusion: "2026-12-28T13:00:00Z" })],
     });
     expect(screen.getByText("El reclamo no procede")).toBeTruthy();
-    pulsar("Declarar que no procede");
+    pulsar("Avisar al cliente y terminar");
     cambiar("¿Qué se le explicó al cliente?", "Sobrepeso");
     cambiar("¿Cuándo se le informó?", "2026-12-28");
     cambiar("¿Por qué medio?", "telefono");
-    fireEvent.click(screen.getAllByRole("button", { name: "Declarar que no procede" }).at(-1)!);
+    pulsar("Terminar reclamo");
     await waitFor(() => expect(api.accion).toHaveBeenCalledWith(9, "no-procede", { motivo: "Sobrepeso", cliente_informado_en: "2026-12-28", cliente_informado_medio: "telefono" }));
   });
 
-  it("en espera muestra el motivo y permite reanudar", async () => {
-    abrir({ estado: "en_investigacion", en_espera: true, espera_motivo: "Falta la muestra", espera_desde: "2026-12-28T12:00:00Z", investigaciones: [investigacion()], acciones_permitidas: ["reanudar"] });
-    expect(screen.getByRole("status").textContent).toContain("Falta la muestra");
-    pulsar("Reanudar");
-    await waitFor(() => expect(api.accion).toHaveBeenCalledWith(9, "reanudar", {}));
+  it("con un conflicto, designar a otra persona es la acción principal", async () => {
+    abrir({ estado: "en_investigacion", requiere_gerencia: true, investigaciones: [investigacion()], acciones_permitidas: ["reasignar_investigador"] });
+    expect(boton("Más opciones")).toBeNull();
+    pulsar("Designar a otra persona");
+    expect(screen.getByLabelText("¿Quién investiga ahora?")).toBeTruthy();
   });
 });

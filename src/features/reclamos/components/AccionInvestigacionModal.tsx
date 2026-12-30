@@ -35,7 +35,7 @@ const ACCIONES: Record<TipoAccion, Textos> = {
     motivo: "¿Por qué se reasigna?", ejemplo: "Ej. Aprobó el lote reclamado",
   },
   observar: {
-    ruta: "observar", titulo: "Observar investigación", guardar: "Devolver a quien investigó", listo: "Investigación observada",
+    ruta: "observar", titulo: "Devolver para revisar", guardar: "Devolver a quien investigó", listo: "Investigación devuelta",
     descripcion: "La conclusión actual queda en el historial.", motivo: "¿Qué falta o qué hay que revisar?", ejemplo: "Ej. Falta indicar el lote",
   },
   esperar: {
@@ -43,8 +43,8 @@ const ACCIONES: Record<TipoAccion, Textos> = {
     descripcion: "No se podrá avanzar hasta reanudarlo.", motivo: "¿Qué se espera?", ejemplo: "Ej. Que el cliente envíe una muestra",
   },
   no_procede: {
-    ruta: "no-procede", titulo: "Declarar que no procede", guardar: "Declarar que no procede", listo: "El reclamo terminó: no procede",
-    descripcion: "El reclamo termina aquí. Primero hay que informar al cliente.", motivo: "¿Qué se le explicó al cliente?",
+    ruta: "no-procede", titulo: "Avisar al cliente y terminar", guardar: "Terminar reclamo", listo: "El reclamo terminó: no procede",
+    descripcion: "El reclamo termina como «No procede». Primero hay que informar al cliente.", motivo: "¿Qué se le explicó al cliente?",
     ejemplo: "Ej. La bolsa se usó con un peso mayor al indicado",
   },
   involucrar: {

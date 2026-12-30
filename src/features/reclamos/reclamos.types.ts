@@ -20,6 +20,17 @@ export type TipoSolucion = "reposicion" | "reproceso" | "devolucion" | "descuent
 export type CausaReclamo =
   | "materia_prima" | "maquina" | "operacion" | "diseno" | "transporte" | "comunicacion" | "uso_cliente" | "no_determinada" | "otra";
 
+/** Qué falta hacer para que el reclamo avance. */
+export type PasoReclamo =
+  | "designar" | "iniciar" | "investigar" | "avisar" | "proponer" | "ejecutar" | "consultar" | "decidir" | "cerrar";
+
+export interface TurnoReclamo {
+  paso: PasoReclamo;
+  /** null: no es una persona en particular (Gerencia, o cualquier ejecutiva si el cliente no tiene). */
+  usuario: number | null;
+  persona: string;
+}
+
 export interface ReclamoLista {
   id: number;
   numero: string;
@@ -38,6 +49,8 @@ export interface ReclamoLista {
   ciclo: number;
   /** Solo mientras se investiga. */
   investigador_nombre: string | null;
+  /** Qué sigue y a quién le toca; null si terminó. */
+  turno: TurnoReclamo | null;
   /** Día en que reclamó el cliente, AAAA-MM-DD. */
   fecha_reclamo: string;
   registrado_por: number;

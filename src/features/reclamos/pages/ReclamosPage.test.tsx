@@ -8,7 +8,7 @@ let permiso = true;
 let resultados: Partial<ReclamoLista>[] = [];
 const consultas = vi.fn();
 vi.mock("@/app/store/auth.store", () => ({
-  useAuthStore: (selector: (estado: unknown) => unknown) => selector({ hasPermission: (codigo: string) => permiso && codigo === "add_reclamo" }),
+  useAuthStore: (selector: (estado: unknown) => unknown) => selector({ user: { id: 2 }, hasPermission: (codigo: string) => permiso && codigo === "add_reclamo" }),
 }));
 vi.mock("../reclamos.hooks", () => ({
   useReclamos: (params: Record<string, unknown>) => {
@@ -37,6 +37,7 @@ describe("ReclamosPage", () => {
     resultados = [{
       id: 3, numero: "REC-00003", cuenta_comercial: 1, cliente_nombre: "El Ceibo", ejecutiva_a_cargo: null, pedido: null, pedido_numero: null,
       producto_nombre: null, motivo_label: "Entrega", prioridad: "urgente", estado: "registrado", estado_label: "Registrado", fecha_reclamo: "2026-12-20",
+      turno: { paso: "iniciar", usuario: null, persona: "Cualquier ejecutiva comercial" },
     }];
   });
   afterEach(() => { cleanup(); vi.useRealTimers(); });
@@ -46,6 +47,19 @@ describe("ReclamosPage", () => {
     expect(ultima()).toMatchObject({ por_atender: "true", page: 1 });
     expect(screen.getByText("Sin asignar")).toBeTruthy();
     expect(screen.getByText("20/12/2026", { exact: false })).toBeTruthy();
+  });
+
+  it("dice a quién le toca y qué debe hacer", () => {
+    const [uno] = resultados;
+    resultados = [
+      { ...uno, turno: { paso: "proponer", usuario: 2, persona: "Juana Pérez" } },
+      { ...uno, id: 4, turno: { paso: "investigar", usuario: 3, persona: "Carlos Rojas" }, investigador_nombre: "Carlos Rojas" },
+      { ...uno, id: 5, turno: null },
+    ];
+    abrir();
+    expect(screen.getByText("Ti").parentElement?.textContent).toBe("TiProponer una solución");
+    expect(screen.getByText("Carlos Rojas").parentElement?.textContent).toBe("Carlos RojasInvestigar qué pasó");
+    expect(screen.getByText("Terminado")).toBeTruthy();
   });
 
   it("quien no registra reclamos solo consulta", () => {

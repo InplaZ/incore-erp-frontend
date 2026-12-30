@@ -16,7 +16,7 @@ import { PRIMARIO, SECUNDARIO } from "../components/estilos";
 import { EtiquetaEstado, EtiquetaPrioridad } from "../components/Etiquetas";
 import ReclamoModal from "../components/ReclamoModal";
 import { useReclamos } from "../reclamos.hooks";
-import { MOTIVOS, PRIORIDADES } from "../reclamos.model";
+import { MOTIVOS, PASOS, PRIORIDADES } from "../reclamos.model";
 import type { Reclamo } from "../reclamos.types";
 
 const POR_PAGINA = 10;
@@ -34,6 +34,7 @@ export default function ReclamosPage() {
   const [params, setParams] = useSearchParams();
   const puedeRegistrar = useAuthStore((state) => state.hasPermission("add_reclamo"));
   const atiende = useAuthStore((state) => ATIENDEN.some((permiso) => state.hasPermission(permiso)));
+  const usuario = useAuthStore((state) => state.user?.id ?? null);
   const [creando, setCreando] = useState(false);
   const [registrado, setRegistrado] = useState<Reclamo | null>(null);
 
@@ -103,7 +104,7 @@ export default function ReclamosPage() {
         ) : (
           <div className={isPlaceholderData ? "opacity-60" : undefined}>
             <TablaCliente
-              columnas={["Reclamo", "Cliente", "Producto o pedido", "Estado", "A cargo de"]}
+              columnas={["Reclamo", "Cliente", "Producto o pedido", "Estado", "Le toca a", "A cargo de"]}
               items={reclamos}
               cargando={isLoading}
               porPagina={POR_PAGINA}
@@ -138,8 +139,14 @@ export default function ReclamosPage() {
                   </td>
                   <td className={CELDA}><span className="flex flex-wrap gap-1"><EtiquetaEstado reclamo={item} /><EtiquetaPrioridad reclamo={item} /></span></td>
                   <td className={CELDA}>
+                    {item.turno ? <>
+                      <strong className="font-semibold">{item.turno.usuario !== null && item.turno.usuario === usuario ? "Ti" : item.turno.persona}</strong>
+                      <p className="mt-0.5 text-xs text-muted-foreground">{item.en_espera ? "Al reanudarlo" : PASOS[item.turno.paso].texto}</p>
+                    </> : <span className="text-muted-foreground">Terminado</span>}
+                  </td>
+                  <td className={CELDA}>
                     {item.ejecutiva_a_cargo?.nombre ?? <span className="text-muted-foreground">Sin asignar</span>}
-                    {item.investigador_nombre && <p className="mt-0.5 text-xs text-muted-foreground">Investiga: {item.investigador_nombre}</p>}
+                    {item.investigador_nombre && item.investigador_nombre !== item.turno?.persona && <p className="mt-0.5 text-xs text-muted-foreground">Investiga: {item.investigador_nombre}</p>}
                   </td>
                 </>
               )}

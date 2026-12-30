@@ -18,7 +18,7 @@ export default function DatosSolucion({ solucion }: { solucion: SolucionReclamo 
 }
 
 export function RespuestaDelCliente({ solucion }: { solucion: SolucionReclamo }) {
-  if (solucion.conformidad === "pendiente") return <p className="text-sm text-muted-foreground">Todavía no se registró la respuesta del cliente.</p>;
+  if (solucion.conformidad === "pendiente") return <p className="text-sm text-muted-foreground">Hay que preguntarle si la solución resolvió su problema y anotar lo que responda.</p>;
   return (
     <div className="space-y-1 text-sm text-foreground">
       <p><strong>{solucion.conformidad_label}</strong>{solucion.conformidad_fecha && ` · ${formatDate(solucion.conformidad_fecha)}`}{solucion.conformidad_medio && ` · ${CANALES[solucion.conformidad_medio]}`}</p>

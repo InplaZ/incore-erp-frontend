@@ -4,6 +4,7 @@ import { useAccionReclamo } from "../reclamos.hooks";
 import { CANALES, hoy } from "../reclamos.model";
 import type { Reclamo } from "../reclamos.types";
 import { RespuestaDelCliente } from "./DatosSolucion";
+import Etapa from "./Etapa";
 import { PRIMARIO, SECUNDARIO } from "./estilos";
 import VentanaCampos, { type DefinicionCampo, type Valores } from "./VentanaCampos";
 
@@ -33,9 +34,8 @@ export default function VerificacionReclamo({ reclamo, onListo }: { reclamo: Rec
   ];
 
   return (
-    <section className="rounded-xl border border-border bg-card">
-      <h2 className="border-b border-border px-5 py-4 text-base font-semibold text-foreground">{solucion ? "Respuesta del cliente" : "Reabrir"}</h2>
-      <div className="space-y-4 p-5">
+    <>
+      <Etapa reclamo={reclamo} etapa="verificacion" titulo={solucion ? "Respuesta del cliente" : "Reabrir"} resumen={respondio ? solucion.conformidad_label : undefined} abierta={!reclamo.turno}>
         {solucion && <RespuestaDelCliente solucion={solucion} />}
         {responde && !respondio && <p className="text-xs text-muted-foreground">Intentos de contacto anotados: {intentos}. {falta && <>Si el cliente no responde: {falta.charAt(0).toLowerCase() + falta.slice(1)}</>}</p>}
         {responde && respondio && reclamo.decide_gerencia && !puede.includes("cerrar") && <p role="status" className="text-sm text-foreground">Falta que Gerencia lo cierre, porque la ejecutiva a cargo está involucrada.</p>}
@@ -46,7 +46,7 @@ export default function VerificacionReclamo({ reclamo, onListo }: { reclamo: Rec
           {responde && !respondio && <button type="button" onClick={() => setVentana("intento")} className={SECUNDARIO}>Anotar intento de contacto</button>}
           {puede.includes("reabrir") && <button type="button" onClick={() => setVentana("reabrir")} className={noConforme && reclamo.estado === "en_verificacion" ? PRIMARIO : SECUNDARIO}>{reclamo.estado === "en_verificacion" ? "Buscar otra solución" : "Reabrir"}</button>}
         </div>
-      </div>
+      </Etapa>
 
       {ventana === "respuesta" && (
         <VentanaCampos
@@ -87,6 +87,6 @@ export default function VerificacionReclamo({ reclamo, onListo }: { reclamo: Rec
           onGuardar={enviar("reabrir", "Reclamo reabierto")}
         />
       )}
-    </section>
+    </>
   );
 }

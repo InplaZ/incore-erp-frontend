@@ -1,11 +1,13 @@
 import { Check } from "lucide-react";
 
-import { ETAPAS, etapaActual } from "../reclamos.model";
-import type { EstadoReclamo } from "../reclamos.types";
+import { ETAPAS, etapaActual, PASOS } from "../reclamos.model";
+import type { Reclamo } from "../reclamos.types";
 
 /** En qué punto del recorrido está. No se muestra si terminó sin completarlo. */
-export default function EtapasReclamo({ estado }: { estado: EstadoReclamo }) {
-  const actual = etapaActual(estado);
+export default function EtapasReclamo({ reclamo: { estado, turno } }: { reclamo: Reclamo }) {
+  const deEstado = etapaActual(estado);
+  // Con la investigación concluida ya toca la solución, aunque el estado cambie recién al proponerla.
+  const actual = turno?.paso === "proponer" ? ETAPAS.findIndex((etapa) => etapa.valor === PASOS.proponer.etapa) : deEstado;
   if (actual < 0) return null;
   const cerrado = estado === "cerrado";
   return (

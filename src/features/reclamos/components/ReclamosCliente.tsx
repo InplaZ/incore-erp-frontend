@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 
 import { useReclamos } from "../reclamos.hooks";
+import { nombreEstado } from "../reclamos.model";
 import RegistrarReclamoBoton from "./RegistrarReclamoBoton";
 
 const A_LA_VISTA = 3;
@@ -14,7 +15,7 @@ export default function ReclamosCliente({ clienteId }: { clienteId: number }) {
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
         <strong>{isError ? "No se pudieron cargar los reclamos" : !data ? "Reclamos" : total === 0 ? "Sin reclamos abiertos" : total === 1 ? "1 reclamo abierto" : `${total} reclamos abiertos`}</strong>
         {data?.results.map((reclamo) => (
-          <span key={reclamo.id}><Link to={`/reclamos/${reclamo.id}`} className="font-medium text-primary hover:underline">{reclamo.numero}</Link> · {reclamo.motivo_label} · {reclamo.estado_label}</span>
+          <span key={reclamo.id}><Link to={`/reclamos/${reclamo.id}`} className="font-medium text-primary hover:underline">{reclamo.numero}</Link> · {reclamo.motivo_label} · {nombreEstado(reclamo)}</span>
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-4 font-medium text-primary">

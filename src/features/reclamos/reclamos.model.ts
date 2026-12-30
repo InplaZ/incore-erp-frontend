@@ -1,5 +1,5 @@
 import type {
-  CanalReclamo, CausaReclamo, EstadoReclamo, EtapaReclamo, MotivoReclamo, PrioridadReclamo, TipoSolucion, UnidadReclamo,
+  AccionReclamo, CanalReclamo, CausaReclamo, EstadoReclamo, EtapaReclamo, MotivoReclamo, PasoReclamo, PrioridadReclamo, Reclamo, ReclamoLista, TipoSolucion, UnidadReclamo,
 } from "./reclamos.types";
 
 /** Textos y reglas de pantalla de los reclamos. Las opciones son las mismas del backend. */
@@ -26,13 +26,41 @@ export const UNIDADES: Record<UnidadReclamo, string> = { bolsas: "Bolsas", bobin
 
 export const ETAPAS: { valor: EtapaReclamo; nombre: string }[] = [
   { valor: "registro", nombre: "Registro" }, { valor: "investigacion", nombre: "Investigación" },
-  { valor: "solucion", nombre: "Solución" }, { valor: "verificacion", nombre: "Verificación" }, { valor: "cierre", nombre: "Cierre" },
+  { valor: "solucion", nombre: "Solución" }, { valor: "verificacion", nombre: "Respuesta del cliente" }, { valor: "cierre", nombre: "Cierre" },
 ];
 const ETAPA_DE: Partial<Record<EstadoReclamo, EtapaReclamo>> = {
   registrado: "registro", en_investigacion: "investigacion", en_solucion: "solucion", en_verificacion: "verificacion", cerrado: "cierre",
 };
 /** Posición en ETAPAS; -1 si terminó sin completar el recorrido. */
 export const etapaActual = (estado: EstadoReclamo) => ETAPAS.findIndex((etapa) => etapa.valor === ETAPA_DE[estado]);
+
+/** «En verificación» no dice qué se espera. */
+export const nombreEstado = (reclamo: Pick<ReclamoLista, "estado" | "estado_label">) =>
+  reclamo.estado === "en_verificacion" ? "Respuesta del cliente" : reclamo.estado_label;
+
+/** Cada paso: en qué etapa se hace, cómo se le dice al usuario y con qué acciones se cumple. */
+export const PASOS: Record<PasoReclamo, { etapa: EtapaReclamo; texto: string; acciones: AccionReclamo[] }> = {
+  designar: { etapa: "investigacion", texto: "Designar a quien investiga", acciones: ["iniciar_investigacion", "reasignar_investigador"] },
+  iniciar: { etapa: "investigacion", texto: "Iniciar la investigación", acciones: ["iniciar_investigacion"] },
+  investigar: { etapa: "investigacion", texto: "Investigar qué pasó", acciones: ["investigar"] },
+  avisar: { etapa: "investigacion", texto: "Avisar al cliente que no procede", acciones: ["no_procede"] },
+  proponer: { etapa: "solucion", texto: "Proponer una solución", acciones: ["proponer_solucion"] },
+  ejecutar: { etapa: "solucion", texto: "Cumplir la solución", acciones: ["ejecutar_solucion"] },
+  consultar: { etapa: "verificacion", texto: "Preguntar al cliente si quedó conforme", acciones: ["registrar_respuesta"] },
+  decidir: { etapa: "verificacion", texto: "Buscar otra solución o cerrar", acciones: ["reabrir", "cerrar"] },
+  cerrar: { etapa: "verificacion", texto: "Cerrar el reclamo", acciones: ["cerrar"] },
+};
+
+/** De quién es el turno, dicho a quien mira la pantalla. */
+export function deQuienEs({ turno, en_espera, acciones_permitidas }: Pick<Reclamo, "turno" | "en_espera" | "acciones_permitidas">, usuario: number | null) {
+  if (!turno) return { texto: "", mio: false };
+  if (en_espera) return { texto: `En espera · Después le toca a ${turno.persona}`, mio: false };
+  const puede = PASOS[turno.paso].acciones.some((accion) => acciones_permitidas.includes(accion));
+  if (puede && (turno.usuario === null || turno.usuario === usuario)) return { texto: "Te toca a ti", mio: true };
+  return puede
+    ? { texto: `Le toca a ${turno.persona}, pero también puedes hacerlo tú`, mio: true }
+    : { texto: `Esperando a ${turno.persona}`, mio: false };
+}
 
 export const COLOR_ESTADO: Record<EstadoReclamo, string> = {
   registrado: "bg-amber-500/20", en_investigacion: "bg-sky-500/15", en_solucion: "bg-sky-500/15", en_verificacion: "bg-sky-500/15",
