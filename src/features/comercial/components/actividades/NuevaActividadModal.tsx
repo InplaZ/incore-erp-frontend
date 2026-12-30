@@ -10,7 +10,7 @@ import {
 } from "../../comercial.hooks";
 import type { ActividadComercial, TipoActividad } from "../../comercial.types";
 import { resumenDe } from "../../negociacion.model";
-import { getActividadIcon } from "../../utils/comercial.formatters";
+import { getActividadIcon, getClientName } from "../../utils/comercial.formatters";
 import BuscadorCliente from "../BuscadorCliente";
 import CampoFechaHora from "./CampoFechaHora";
 import { rechazoIncompleto, SIN_RECHAZO, useOfertaPorRechazar } from "./CampoRechazo";
@@ -84,6 +84,8 @@ function Formulario({
     () => clientes.filter((item) => item.id === cliente || (item.puede_editar && item.estado !== "inactivo")),
     [clientes, cliente],
   );
+  const clienteActual = clientes.find((item) => item.id === cliente);
+
   const guardar = async () => {
     if (!cliente) return;
     setError("");
@@ -141,7 +143,13 @@ function Formulario({
       onClose={onClose}
       onSubmit={() => void guardar()}
     >
-      {!cuentaComercialInicial && (
+      {actividad ? (
+        // Al editar no se cambia de cliente: así no se pierde por error de quién era.
+        <div>
+          <p className={etiqueta}>Cliente</p>
+          <p className="text-base font-semibold text-foreground">{clienteActual ? getClientName(clienteActual) : cargandoClientes ? "Cargando…" : "Cliente no disponible"}</p>
+        </div>
+      ) : !cuentaComercialInicial && (
         <div>
           <label className={etiqueta} htmlFor="actividad-cliente">Cliente</label>
           <BuscadorCliente id="actividad-cliente" clientes={elegibles} valor={cliente} cargando={cargandoClientes} disabled={guardando} onCambio={(id) => { setCliente(id); setOfertaElegida(null); }} />

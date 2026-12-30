@@ -98,10 +98,13 @@ describe("Agendar seguimiento", () => {
   });
 
   it("editar sin tocar la oferta la conserva", async () => {
-    abrir({ cuentaComercialInicial: 1, actividad: {
+    abrir({ actividad: {
       id: 9, cuenta_comercial: 1, solicitud_comercial: 104, cotizacion_version: 39, cotizaciones_relacionadas: [4], tipo: "seguimiento", descripcion: "Revisar",
       fecha_programada: "2027-01-05T10:00:00Z", estado: "pendiente", resultado: null, observaciones_privadas: "",
     } });
+    // El cliente se ve, pero no se puede quitar ni cambiar.
+    expect(screen.getByText("Panadería Victoria")).toBeTruthy();
+    expect(screen.queryByLabelText("Cliente")).toBeNull();
     fireEvent.click(boton("Guardar cambios"));
     await waitFor(() => expect(actualizar).toHaveBeenCalledOnce());
     expect(actualizar.mock.calls[0][0].data).not.toHaveProperty("solicitud_comercial");
