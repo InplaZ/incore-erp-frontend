@@ -170,34 +170,6 @@ button.reg-cifra.sel {
   min-height: 96px;
 }
 
-.reg-cambiar {
-  display: flex;
-  gap: 8px;
-  margin: 0 -4px 12px;
-  padding: 4px;
-  overflow-x: auto;
-  scrollbar-width: thin;
-}
-
-.reg-cambiar .reg-opcion {
-  flex: 1 0 auto;
-  width: auto;
-  gap: 8px;
-}
-
-.reg-punto {
-  width: 11px;
-  height: 11px;
-  border: 1px solid #fff;
-  border-radius: 50%;
-  background: var(--pid-gray);
-}
-
-.reg-punto.finalizado { background: var(--pid-green); }
-.reg-punto.parada { background: var(--pid-red); }
-.reg-punto.pendiente { background: var(--pid-yellow); }
-.reg-punto.en_curso { background: #2563eb; }
-
 .reg-suyo {
   display: flex;
   align-items: center;

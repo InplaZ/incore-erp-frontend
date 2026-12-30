@@ -567,15 +567,14 @@ describe("tarjetas de máquinas", () => {
     expect(screen.getByText(/Ninguna máquina ni ID coincide/)).toBeInTheDocument();
   });
 
-  it("abierta una máquina, se cambia a otra, a su siguiente trabajo o se vuelve a todas", async () => {
+  it("abierta una máquina, se pasa a su siguiente trabajo o se vuelve a todas", async () => {
     const user = userEvent.setup();
     abrirMuchas();
     await user.click(await screen.findByRole("button", { name: "Abrir EXT-05" }));
     expect(screen.getByRole("heading", { level: 1, name: "EXT-05" })).toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: /^OT-30/ }));
     expect(await screen.findByRole("heading", { name: /OT-30/ })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "EXT-03, Parada" }));
-    expect(await screen.findByRole("heading", { name: /OT-3$/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /EXT-03/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "‹ Máquinas" }));
     expect(await tarjetas()).toContain("EXT-05");
   });

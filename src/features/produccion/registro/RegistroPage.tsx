@@ -1,6 +1,6 @@
 /**
  * Anotar producción: la hoja de trabajo que llena el operador en Extrusión, Flexografía, Refilado y Confección.
- * Se entra por las máquinas del área; al abrir una se ve solo su trabajo, con las demás máquinas arriba para cambiar.
+ * Se entra por las máquinas del área; al abrir una se ve solo su trabajo.
  * A Flexografía solo llegan los ID con impresión y a Refilado los que se cortan a medida: así lo decide su ruta.
  */
 import { useMemo, useState } from "react";
@@ -13,7 +13,7 @@ import { useEjecucion } from "../ejecucion/ejecucion.hooks";
 import { mensajeError } from "../programacion/programacion.model";
 import { HojaTrabajo } from "./HojaTrabajo";
 import { useTurno } from "./registro.api";
-import { AREAS, estadoDe, hora, tarjetasDe, trabajosDe, type Trabajo } from "./registro.model";
+import { AREAS, hora, tarjetasDe, trabajosDe, type Trabajo } from "./registro.model";
 import { Tarjetas } from "./Tarjetas";
 import { guardarUltima, leerUltima } from "./ultima";
 import "../pedidos-ids/pedidos-ids.css";
@@ -45,7 +45,6 @@ export default function RegistroPage() {
   const volver = () => setParams({ area: area.clave });
   const maquinasDe = (clave: typeof area.clave) => tarjetasDe(trabajosDe(ids, clave), turno?.areas[clave] ?? []);
   const maquinas = maquinasDe(area.clave);
-  const conTrabajo = maquinas.filter(m => m.trabajos.length > 0);
   const chipTurno = turno && <span className="reg-turno"><b>Turno {turno.turno === "diurno" ? "de día" : "de noche"}</b>, hasta las {hora(turno.fin)}</span>;
 
   return (
@@ -58,24 +57,8 @@ export default function RegistroPage() {
       {q.error && <div className="pid-banner error" role="alert">{mensajeError(q.error)}</div>}
 
       {abierta ? (
-        <>
-          {conTrabajo.length > 1 && (
-            <nav className="reg-cambiar" aria-label={`Máquinas de ${area.nombre} con trabajo`}>
-              {conTrabajo.map(m => {
-                const sel = m.codigo === abierta.equipo.codigo;
-                const estado = estadoDe(m.trabajos[0]);
-                return (
-                  <button key={m.codigo} ref={sel ? el => el?.scrollIntoView?.({ block: "nearest", inline: "center" }) : undefined} type="button" className={`reg-opcion${sel ? " sel" : ""}`} aria-pressed={sel}
-                    aria-label={`${m.codigo}, ${estado.label}`} onClick={() => elegir(m.trabajos[0])}>
-                    <i className={`reg-punto ${estado.tono}`} aria-hidden="true" />{m.codigo}
-                  </button>
-                );
-              })}
-            </nav>
-          )}
-          <HojaTrabajo key={abierta.id} etapa={abierta.id} area={area.clave} onVolver={volver} onElegir={elegir}
-            siguientes={trabajos.filter(t => t.etapa.equipo.codigo === abierta.equipo.codigo && t.etapa.id !== abierta.id)} />
-        </>
+        <HojaTrabajo key={abierta.id} etapa={abierta.id} area={area.clave} onVolver={volver} onElegir={elegir}
+          siguientes={trabajos.filter(t => t.etapa.equipo.codigo === abierta.equipo.codigo && t.etapa.id !== abierta.id)} />
       ) : (
         <>
           <nav className="prg-tabs" aria-label="Áreas de producción">
