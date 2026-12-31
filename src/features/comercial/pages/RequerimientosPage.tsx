@@ -664,8 +664,11 @@ export default function RequerimientosPage() {
   const [previos, setDescuentosPrevios] = useState<Record<string, string> | null>(null);
   // Si entra o sale un producto, ya no es el mismo grupo y no hay nada que deshacer.
   const descuentosPrevios = previos && Object.keys(previos).length === lineasCotizacion.length && lineasCotizacion.every(({ key }) => key in previos) ? previos : null;
+  // El general sigue vigente mientras nadie cambie el descuento de un producto por separado.
+  const descuentoComun = Number(lineasCotizacion[0]?.descuento_porcentaje) || 0;
+  const mismoDescuento = lineasCotizacion.every((linea) => (Number(linea.descuento_porcentaje) || 0) === descuentoComun);
   const descontarATodas = (descuento_porcentaje: string) => {
-    setDescuentosPrevios(descuentosPrevios ?? Object.fromEntries(lineasCotizacion.map((linea) => [linea.key, linea.descuento_porcentaje ?? "0"])));
+    setDescuentosPrevios((mismoDescuento && descuentosPrevios) || Object.fromEntries(lineasCotizacion.map((linea) => [linea.key, linea.descuento_porcentaje ?? "0"])));
     cambiarTodas({ descuento_porcentaje });
   };
   const deshacerDescuento = () => {
@@ -1662,7 +1665,7 @@ export default function RequerimientosPage() {
             </LineaCarrito>;
           })}
         </ListaProductos>
-        {paraTodos && descuentosPrevios && <p role="status" className="inline-flex items-center gap-3 rounded-md border border-blue-300 bg-blue-50 px-3 py-1.5 text-xs text-blue-800">El descuento del total se aplicó a los {lineasCotizacion.length} productos.<button type="button" onClick={deshacerDescuento} className="font-semibold underline">Deshacer</button></p>}</>}
+        {paraTodos && descuentosPrevios && mismoDescuento && descuentoComun > 0 && <p role="status" className="inline-flex items-center gap-3 rounded-md border border-blue-300 bg-blue-50 px-3 py-1.5 text-xs text-blue-800">El descuento del total se aplicó a los {lineasCotizacion.length} productos.<button type="button" onClick={deshacerDescuento} className="font-semibold underline">Deshacer</button></p>}</>}
       </OfertaComercialDetalle>}
       {Boolean(accionComercial && idVersionConsultada && solicitudEnEdicion) && <RegistrarComunicacionModal
         open
