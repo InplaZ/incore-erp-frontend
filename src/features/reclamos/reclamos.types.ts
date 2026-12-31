@@ -12,6 +12,8 @@ export interface OpcionReclamo {
   nombre: string;
   /** false: es por el pedido entero, así que no se pide producto ni cantidad. */
   afecta_producto: boolean;
+  /** false: no se pregunta de qué pedido es. */
+  pide_pedido: boolean;
   activa: boolean;
 }
 
@@ -71,6 +73,7 @@ export interface ReclamoLista {
   dirigido_a: DirigidoA | null;
   /** Si corresponde indicar producto y cantidad. */
   afecta_producto: boolean;
+  pide_pedido: boolean;
   prioridad: PrioridadReclamo;
   estado: EstadoReclamo;
   estado_label: string;

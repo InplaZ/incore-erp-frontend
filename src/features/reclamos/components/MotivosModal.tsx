@@ -68,7 +68,7 @@ export default function MotivosModal({ onClose }: { onClose: () => void }) {
                   <ul className="space-y-2">
                     {categoria.opciones.map((opcion) => (
                       <li key={opcion.id} className="flex items-center justify-between gap-3 text-sm">
-                        <span className={`min-w-0 break-words ${opcion.activa ? "text-foreground" : APAGADO}`}>{opcion.nombre}{!opcion.afecta_producto && <span className="ml-1.5 text-xs text-muted-foreground">(todo el pedido)</span>}</span>
+                        <span className={`min-w-0 break-words ${opcion.activa ? "text-foreground" : APAGADO}`}>{opcion.nombre}{!opcion.afecta_producto && <span className="ml-1.5 text-xs text-muted-foreground">(sin producto ni cantidad)</span>}</span>
                         <Alternar nombre={opcion.nombre} activa={opcion.activa} disabled={cambiar.isPending} onClick={() => void guardar((api) => api.activarOpcion(categoria.id, opcion.id, !opcion.activa))} />
                       </li>
                     ))}

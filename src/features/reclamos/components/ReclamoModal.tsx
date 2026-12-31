@@ -77,7 +77,10 @@ export default function ReclamoModal({ reclamo, clienteInicial, pedidoInicial, o
   const categoria = categorias.find((item) => item.id === categoriaTocada)
     ?? categorias.find((item) => categoriaTocada === null && item.opciones.some((una) => una.id === opcion));
   /** Por el pedido entero («Llegó tarde») o contra una persona no se pide producto ni cantidad. */
-  const sinProducto = contraPersona || categoria?.opciones.find((item) => item.id === opcion)?.afecta_producto === false;
+  const elegida = categoria?.opciones.find((item) => item.id === opcion);
+  const sinProducto = contraPersona || elegida?.afecta_producto === false;
+  // Si se registra desde un pedido, o ya lo tenía, se conserva aunque el motivo no lo pregunte.
+  const pidePedido = (!contraPersona && elegida?.pide_pedido !== false) || pedidoFijado !== undefined;
   // La cantidad es de algo: primero hay que decir de qué pedido o producto.
   const pideCantidad = !sinProducto && (pedido !== null || producto !== null || Boolean(cantidad));
   // Uno anterior a las categorías conserva su motivo mientras no se elija otro.
@@ -111,7 +114,7 @@ export default function ReclamoModal({ reclamo, clienteInicial, pedidoInicial, o
     if (!cliente || !canal || (!opcion && !motivoAnterior)) return;
     setErrores({ general: "", campos: {} });
     const datos: DatosReclamo = {
-      opcion, descripcion: descripcion.trim(), fecha_reclamo: fecha, canal, pedido,
+      opcion, descripcion: descripcion.trim(), fecha_reclamo: fecha, canal, pedido: pidePedido ? pedido : null,
       pedido_detalle: pedido && !sinProducto ? detalleElegido : null,
       producto: pedido || sinProducto ? null : producto?.id ?? null,
       contacto, prioridad, cantidad_afectada: pideCantidad ? cantidad.trim() || null : null, unidad_afectada: pideCantidad ? unidad : "",
@@ -202,7 +205,7 @@ export default function ReclamoModal({ reclamo, clienteInicial, pedidoInicial, o
         </Campo>
       </div>
 
-      <Campo id="reclamo-pedido" etiqueta="Pedido (opcional)" error={campos.pedido}>
+      {pidePedido && (<Campo id="reclamo-pedido" etiqueta="Pedido (opcional)" error={campos.pedido}>
         <select
           id="reclamo-pedido" value={pedido ?? ""} disabled={guardando || !cliente || cargandoPedidos} className={CONTROL}
           onChange={(event) => { setPedido(event.target.value ? Number(event.target.value) : null); setDetalle(undefined); }}
@@ -217,7 +220,7 @@ export default function ReclamoModal({ reclamo, clienteInicial, pedidoInicial, o
             {repetidos.map((item, indice) => <span key={item.id}>{indice > 0 && ", "}<Link to={`/reclamos/${item.id}`} target="_blank" className="font-semibold underline underline-offset-2">{item.numero}</Link></span>)}. Revisa que no sea el mismo.
           </p>
         )}
-      </Campo>
+      </Campo>)}
       {!sinProducto && pedido !== null && detalles.length > 0 && (
         <Campo id="reclamo-detalle" etiqueta="Producto del pedido (opcional)" error={campos.pedido_detalle}>
           <select id="reclamo-detalle" value={detalleElegido ?? ""} onChange={(event) => setDetalle(event.target.value ? Number(event.target.value) : null)} disabled={guardando} className={CONTROL}>

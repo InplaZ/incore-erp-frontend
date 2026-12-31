@@ -16,11 +16,11 @@ const cliente = (id: number, nombre: string, ejecutivo: string | null) => ({
 const linea = (id: number, nombre: string, es_historico = false) => ({ id, es_historico, producto_version: { nombre } });
 let lineas = [linea(71, "Bolsa negra"), linea(72, "Bobina"), linea(70, "Versión anterior", true)];
 let abiertos: unknown[] = [];
-const opcion = (id: number, nombre: string, activa = true, afecta_producto = true) => ({ id, nombre, activa, afecta_producto });
+const opcion = (id: number, nombre: string, activa = true, afecta_producto = true, pide_pedido = true) => ({ id, nombre, activa, afecta_producto, pide_pedido });
 const CATEGORIAS = [
   { id: 1, dirigido_a: "producto", nombre: "Confección", investiga: "produccion", activa: true, opciones: [opcion(11, "Sello abierto"), opcion(12, "Mal troquelado"), opcion(13, "En desuso", false)] },
   { id: 2, dirigido_a: "producto", nombre: "Desactivada", investiga: "produccion", activa: false, opciones: [opcion(21, "Otro")] },
-  { id: 4, dirigido_a: "producto", nombre: "Entrega", investiga: "produccion", activa: true, opciones: [opcion(41, "Llegó tarde", true, false)] },
+  { id: 4, dirigido_a: "producto", nombre: "Entrega", investiga: "produccion", activa: true, opciones: [opcion(41, "Llegó tarde", true, false), opcion(42, "Llegó otro producto", true, false, false)] },
   { id: 3, dirigido_a: "persona", nombre: "Atención", investiga: "ventas", activa: true, opciones: [opcion(31, "Mal trato")] },
 ];
 
@@ -167,13 +167,12 @@ describe("ReclamoModal", () => {
     expect(guardar()).toHaveProperty("disabled", true);
     expect(opciones("Categoría")).toEqual(["Atención"]);
     elegirMotivo("Una persona", "3", "31");
-    expect(screen.queryByLabelText("Producto del pedido (opcional)")).toBeNull();
-    expect(screen.queryByLabelText("Cantidad afectada")).toBeNull();
+    ["Pedido (opcional)", "Producto del pedido (opcional)", "Producto del catálogo (opcional)", "Cantidad afectada", "Unidad"].forEach((campo) => expect(screen.queryByLabelText(campo)).toBeNull());
     expect(screen.getByText(/se entiende que es Juana Pérez/)).toBeTruthy();
     cambiar("¿Contra quién?", "7");
     fireEvent.click(guardar());
     await waitFor(() => expect(registrar).toHaveBeenCalledWith(expect.objectContaining({
-      opcion: 31, involucrado: 7, pedido: 45, pedido_detalle: null, producto: null, cantidad_afectada: null, unidad_afectada: "",
+      opcion: 31, involucrado: 7, pedido: null, pedido_detalle: null, producto: null, cantidad_afectada: null, unidad_afectada: "",
     })));
   });
 
@@ -201,6 +200,28 @@ describe("ReclamoModal", () => {
     await waitFor(() => expect(registrar).toHaveBeenCalledWith(expect.objectContaining({
       opcion: 41, pedido: 45, pedido_detalle: null, producto: null, cantidad_afectada: null, unidad_afectada: "",
     })));
+  });
+
+  it("si llegó otro producto no pide pedido, producto ni cantidad", async () => {
+    abrir();
+    llenar();
+    cambiar("Pedido (opcional)", "45");
+    cambiar("Producto del pedido (opcional)", "72");
+    cambiar("Categoría", "4");
+    cambiar("Motivo", "42");
+    fireEvent.click(screen.getByRole("button", { name: "Agregar contacto o prioridad" }));
+    ["Pedido (opcional)", "Producto del pedido (opcional)", "Producto del catálogo (opcional)", "Cantidad afectada", "Unidad"].forEach((campo) => expect(screen.queryByLabelText(campo)).toBeNull());
+    fireEvent.click(guardar());
+    await waitFor(() => expect(registrar).toHaveBeenCalledWith(expect.objectContaining({ opcion: 42, pedido: null, pedido_detalle: null, producto: null, cantidad_afectada: null })));
+  });
+
+  it("desde un pedido lo conserva aunque el motivo no lo pregunte", async () => {
+    render(<MemoryRouter><ReclamoModal clienteInicial={1} pedidoInicial={{ id: 12, numero: "PED-12" }} onClose={vi.fn()} onGuardado={onGuardado} /></MemoryRouter>);
+    elegirMotivo("Un producto", "4", "42");
+    cambiar("¿Qué pasó?", "x");
+    cambiar("¿Por dónde se comunicó?", "whatsapp");
+    fireEvent.click(guardar());
+    await waitFor(() => expect(registrar).toHaveBeenCalledWith(expect.objectContaining({ pedido: 12, pedido_detalle: null })));
   });
 
   it("uno anterior a las categorías se corrige sin obligar a clasificarlo", async () => {
