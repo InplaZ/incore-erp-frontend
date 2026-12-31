@@ -3,7 +3,7 @@ import { totalesDeLineas } from "../../utils/peso";
 import { describe, expect, it, vi } from "vitest";
 import CamposPedido, { precioDelPedido } from "./CamposPedido";
 import CostosCotizador from "./CostosCotizador";
-import FilaProducto, { ListaProductos } from "./FilaProducto";
+import FilaProducto, { DetalleProducto, ListaProductos, textoImpresion } from "./FilaProducto";
 
 vi.mock("@/features/cotizador/cotizador.hooks", () => ({}));
 
@@ -11,8 +11,39 @@ describe("FilaProducto", () => {
   it("muestra el número si nadie dice que está completo", () => {
     render(<ListaProductos totales={totalesDeLineas([])}><FilaProducto posicion={3} nombre="BLS" codigo="B-1" detalles={<p>Medidas</p>}><td>500</td></FilaProducto></ListaProductos>);
     expect(screen.getByText("3. BLS")).toBeTruthy();
-    fireEvent.click(screen.getByText("Detalles"));
+    fireEvent.click(screen.getByText("Ver detalle"));
     expect(screen.getByText("Medidas").closest("tr")!.className).not.toContain("hidden");
+  });
+});
+
+describe("oferta guardada", () => {
+  const linea = { cantidad: "500", unidad_comercial: "unidad", peso_kg: "10", peso_unitario_kg: "0.02", precio_lista: "40", descuento_porcentaje: "10" };
+  it("muestra el descuento en el detalle y no en columnas", () => {
+    const totales = totalesDeLineas([{ ...linea, tipo: "bolsa" }]);
+    const onActualizar = vi.fn();
+    render(<ListaProductos totales={totales}><FilaProducto posicion={1} nombre="BLS" codigo="B-1" onActualizar={onActualizar} onQuitar={() => {}} detalles={<DetalleProducto tipo="bolsa" moneda="Bs" linea={linea} producto={{ impresion: true, cara_impresion: "dos_caras", colores_cara_a: 1, colores_cara_b: 2, color_impresion: ["rojo", "azul"] }} />}><td>500</td></FilaProducto></ListaProductos>);
+    expect(screen.queryByText("Desc. %")).toBeNull();
+    expect(screen.getByText("Descuento (10%)")).toBeTruthy();
+    expect(screen.getByText("− Bs 40,00")).toBeTruthy();
+    expect(screen.getByText("Bs 360,00")).toBeTruthy();
+    expect(screen.getByText("2 caras: 1 y 2 colores (rojo, azul)")).toBeTruthy();
+    expect(screen.queryByText("Imagen del producto")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Actualizar BLS" }));
+    expect(onActualizar).toHaveBeenCalled();
+  });
+  it("sin descuento solo muestra el importe", () => {
+    render(<DetalleProducto tipo="bolsa" moneda="Bs" linea={{ ...linea, descuento_porcentaje: "0" }} producto={{ impresion: false }} />);
+    expect(screen.getByText("Sin impresión")).toBeTruthy();
+    expect(screen.queryByText("Subtotal")).toBeNull();
+    expect(screen.queryByText(/Descuento/)).toBeNull();
+  });
+});
+
+describe("textoImpresion", () => {
+  it("lee las caras y los colores como se guardan", () => {
+    expect(textoImpresion({ impresion: true, cara_impresion: "una_cara", colores_cara_a: 2 })).toBe("1 cara, 2 colores");
+    expect(textoImpresion({ impresion: true, cara_impresion: "dos_caras", color_impresion: ["rojo"] })).toBe("2 caras, 1 color (rojo)");
+    expect(textoImpresion({ impresion: false, colores_cara_a: 2 })).toBe("Sin impresión");
   });
 });
 

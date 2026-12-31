@@ -10,7 +10,6 @@ export default function OfertaComercialDetalle({
   estado,
   cantidad,
   total,
-  precioPromedioPorKg,
   moneda = "Bs",
   children,
   condiciones,
@@ -26,7 +25,6 @@ export default function OfertaComercialDetalle({
   onBack,
   volverA = "Ofertas comerciales",
   onAddProduct,
-  descuento,
   onSend,
   onSaveDraft,
   canSend = true,
@@ -44,7 +42,6 @@ export default function OfertaComercialDetalle({
   cantidad: number;
   /** Suma de los kilos; sin dato mientras falte el peso de algún producto. */
   total: string;
-  precioPromedioPorKg?: string | null;
   moneda?: string;
   children: ReactNode;
   condiciones?: ReactNode;
@@ -63,8 +60,6 @@ export default function OfertaComercialDetalle({
   /** Nombre de la pantalla a la que lleva `onBack`. */
   volverA?: string;
   onAddProduct: () => void;
-  /** Botón que muestra u oculta las casillas de descuento; sin él no aparece. */
-  descuento?: { visible: boolean; onCambio: () => void };
   onSend: () => void;
   onSaveDraft?: () => void;
   canSend?: boolean;
@@ -88,7 +83,6 @@ export default function OfertaComercialDetalle({
       <section className="min-w-0 space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         {pestañaActiva === "condiciones" ? condiciones : pestañaActiva === "seguimiento" ? seguimiento : pestañaActiva === "versiones" ? versiones : <>
           <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-bold text-slate-900">Carrito de productos</h2>{!cantidad && <p className="mt-2 text-xs text-slate-500">Agrega los productos que pide el cliente</p>}</div><div className="flex flex-wrap items-center gap-2">
-            {descuento && <button type="button" aria-pressed={descuento.visible} onClick={descuento.onCambio} className="rounded-lg border border-blue-300 bg-white px-3 py-2.5 text-xs font-semibold text-blue-800 hover:bg-blue-50">{descuento.visible ? "Ocultar descuento" : "+ Descuento"}</button>}
             <button type="button" onClick={onAddProduct} disabled={!allowAddProduct} className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-4 py-2.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"><PackagePlus className="h-4 w-4" /> Agregar producto</button>
           </div></div>
           {children}
@@ -96,20 +90,7 @@ export default function OfertaComercialDetalle({
       </section>
       <aside className="min-w-0 xl:sticky xl:top-20 space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         <h2 className="border-b border-slate-200 pb-4 font-bold text-slate-900">Acciones y estado</h2>
-        <div className="min-w-0 border-b border-slate-200 pb-4"><p className="text-xs text-slate-500">Valor actual</p><p className="mt-1 break-words text-2xl font-bold text-slate-900 sm:text-3xl">{moneda} {total}</p>{accionPrincipal && <div className="mt-4">{accionPrincipal}</div>}</div>
-        {precioPromedioPorKg != null && (
-          <div className="border-b border-slate-200 pb-4">
-            <p className="text-xs text-slate-500">
-              Precio promedio por kg
-            </p>
-            <p className="mt-1 text-xl font-bold text-slate-900">
-              {moneda} {Number(precioPromedioPorKg).toLocaleString("es-BO", {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })}
-            </p>
-          </div>
-        )}
+        <div className="min-w-0 border-b border-slate-200 pb-4"><p className="text-xs text-slate-500">{numero ? "Total de la oferta" : "Valor actual"}</p><p className="mt-1 break-words text-2xl font-bold text-slate-900 sm:text-3xl">{moneda} {total}</p>{accionPrincipal && <div className="mt-4">{accionPrincipal}</div>}</div>
         {evidenciaRegistrada && <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-[10px] text-emerald-900"><p className="font-semibold">Evidencia: {evidenciaRegistrada.medio}{evidenciaRegistrada.archivo ? ` · ${evidenciaRegistrada.archivo}` : ""}</p><p className="mt-1 break-words">{evidenciaRegistrada.detalle}</p></div>}
         {acciones ?? (pestañaActiva === "seguimiento" ? accionesSeguimiento : pestañaActiva === "versiones" ? accionesVersiones : <>
           {canSend && <button type="button" onClick={onSend} disabled={!cantidad} className="w-full rounded-lg bg-blue-700 px-4 py-3 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">✓ Guardar y registrar envío</button>}

@@ -24,7 +24,7 @@ import { usePrecioCotizador } from "../utils/precioCotizador";
 import { PesoProductoCatalogo, PesoProductoNuevo, type PesosProductoResponse } from "../components/ofertas/PesoProducto";
 import { resolverMaterialCotizador } from "@/features/productos/productos.model";
 import CamposPedido, { precioDelPedido, type DatosPedido } from "../components/ofertas/CamposPedido";
-import FilaProducto, { ACCION, CELDA, CeldaDescuento, CeldaSubtotal, ListaProductos, PesosLinea, PRINCIPAL, PrecioUnidad } from "../components/ofertas/FilaProducto";
+import FilaProducto, { CELDA, DetalleProducto, ListaProductos, PesosLinea, PRINCIPAL } from "../components/ofertas/FilaProducto";
 import VentanaActividad from "../components/actividades/VentanaActividad";
 import CatalogoOfertaModal from "../components/ofertas/CatalogoOfertaModal";
 import { DetalleCierre } from "../components/ofertas/MotivoCierre";
@@ -45,7 +45,7 @@ import { MotivosNoViable } from "@/features/viabilidad/requerimientos/Viabilidad
 import { useRegreso } from "../regreso";
 import { respuestaError } from "../utils/respuestaError";
 import { textoDocumento } from "../utils/datosContacto";
-import { cantidadConUnidad, dinero, esPorKg, nombreUnidades, numero, opcionesPedido, totalesDeLineas, unidadDelPedido, unidadesASalir, ventaPorSegunUnidad } from "../utils/peso";
+import { cantidadConUnidad, dinero, numero, opcionesPedido, totalesDeLineas, unidadDelPedido, ventaPorSegunUnidad } from "../utils/peso";
 import { lineaProductoSolicitado, nombreLineaCotizada, type LineaProductoSolicitado } from "../utils/productoSolicitado";
 
 function obtenerNumeroOfertaVisible(numero: string) {
@@ -822,8 +822,8 @@ export default function RequerimientoDetallePage() {
             {solicitud.cierre && <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3"><DetalleCierre cierre={solicitud.cierre} /></div>}
             {errorAccionOferta && !mostrarReapertura && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{errorAccionOferta}</p>}
             {!gestiona && <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">Solo consulta. {cuentaComercial?.ejecutivo_asignado ? `Las ofertas de este cliente las gestiona ${cuentaComercial.ejecutivo_nombre || "otro ejecutivo"}.` : "Las ofertas las gestiona un ejecutivo comercial."}</p>}
+            {esBorrador && !envioBloqueadoPorRevision && <button type="button" onClick={() => { setErrorAccionOferta(""); setAccionOferta("enviar"); }} disabled={!lineasVersionSeleccionada.length} className="w-full rounded-lg bg-blue-700 px-3 py-2.5 text-xs font-semibold text-white disabled:opacity-50">Registrar envío</button>}
             <button type="button" onClick={() => void descargarPdfVersion()} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-700">Ver PDF V{versionSeleccionada.version}</button>
-            {esBorrador && !envioBloqueadoPorRevision && <button type="button" onClick={() => { setErrorAccionOferta(""); setAccionOferta("enviar"); }} disabled={!lineasVersionSeleccionada.length} className="w-full rounded-lg bg-blue-700 px-3 py-2.5 text-xs font-semibold text-white disabled:opacity-50">✓ Guardar y registrar envío</button>}
             {(esBorrador || esEnviada) && lineasSinPeso.length > 0 && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Falta el peso en kg de: {lineasSinPeso.map((linea) => linea.producto?.nombre || `Producto nuevo (${linea.cotizacionDetalle.id})`).join(", ")}. Sin peso no hay precio: {esBorrador ? "completa el material, el micraje y las medidas para poder enviar la oferta." : "prepara una nueva versión con el material, el micraje y las medidas completos antes de registrar la aceptación."}</p>}
             {esBorrador && lineasSinEvaluacionViabilidad.length > 0 && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">El envío está bloqueado porque falta la evaluación automática de viabilidad de: {lineasSinEvaluacionViabilidad.map((linea) => linea.producto?.nombre || `Producto nuevo (${linea.cotizacionDetalle.id})`).join(", ")}.</p>}
             {esBorrador && productosSinAprobacionTecnica.length > 0 && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">El envío está bloqueado hasta que Producción apruebe o corrijas: {productosSinAprobacionTecnica.map((linea) => linea.producto?.nombre || `Producto nuevo (${linea.cotizacionDetalle.id})`).join(", ")}.</p>}
@@ -880,7 +880,6 @@ export default function RequerimientoDetallePage() {
                 const editing = lineaEditandoId === detalle.id && formLinea;
                 const enRevision = productosSinAprobacionTecnica.includes(linea) ? revisionTecnica?.productos.find((item) => item.cotizacion_detalle === detalle.id) : undefined;
                 const esBobinaLinea = esBobina(linea);
-                const salen = unidadesASalir(detalle.peso_kg, detalle.peso_unitario_kg);
                 const pendiente = !esBorrador ? "" : !(Number(detalle.peso_kg) > 0) ? "Falta el peso" : !(Number(detalle.precio_lista) > 0) ? "Falta el precio" : "";
                 const subtotal = Number(detalle.peso_kg || 0) * Number(detalle.precio_lista || 0);
                 const importe = subtotal * (1 - Number(detalle.descuento_porcentaje || 0) / 100);
@@ -892,19 +891,15 @@ export default function RequerimientoDetallePage() {
                         codigo={linea.producto?.codigo || "Producto nuevo"}
                         pendiente={pendiente}
                         reciente={detalle.id === lineaReciente}
-                        miniatura={especificacion?.archivo_color_impresion && <EnlaceDiseno archivo={especificacion.archivo_color_impresion} medida="h-9 w-9" />}
-                        acciones={esBorrador && <button type="button" onClick={() => iniciarEdicionLinea(linea)} aria-label={`Actualizar ${nombreProducto}`} className={ACCION}>{enRevision ? "Corregir producto" : "Actualizar"}</button>}
+                        onActualizar={esBorrador ? () => iniciarEdicionLinea(linea) : undefined}
+                        tituloActualizar={enRevision ? "Corregir producto" : "Actualizar"}
                         onQuitar={esBorrador ? () => void eliminarLinea(detalle.id) : undefined}
-                        detalles={<>
-                    <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-600"><span>{esPorKg(detalle.unidad_comercial) ? `Unidades a salir: ${salen === null ? "no disponible" : `≈ ${numero(salen, 0)} ${nombreUnidades(esBobinaLinea ? "bobina" : "bolsa")}`}` : `Peso total: ${detalle.peso_kg ? `${numero(detalle.peso_kg)} kg` : "No disponible"}`}</span>{especificacion && <span>Especificación técnica V{especificacion.version}{especificacion.especificacionBolsa ? ` · Bolsa ${especificacion.especificacionBolsa.ancho_doblado} × ${especificacion.especificacionBolsa.largo_doblado} cm` : especificacion.especificacionBobina ? ` · Bobina ${especificacion.especificacionBobina.ancho_desdoblado || especificacion.especificacionBobina.ancho_doblado} cm` : ""}</span>}{linea.productoVersion && <span>Versión de catálogo V{linea.productoVersion.numero_version}</span>}</div>
-                    {especificacion?.otras_caracteristicas && <p className="whitespace-pre-wrap text-xs text-slate-500">{especificacion.otras_caracteristicas}</p>}
-                    {(especificacion?.archivo_color_impresion || especificacion?.referencia_diseno) && <div className="flex items-center gap-3 text-xs text-slate-600">
-                        {especificacion.archivo_color_impresion && <div className="flex flex-wrap gap-2">
-                            {[especificacion.archivo_color_impresion, ...(especificacion.disenos_adicionales ?? [])].map((archivo) => <EnlaceDiseno key={archivo} archivo={archivo} medida="h-16 w-16" />)}
-                        </div>}
-                        <div className="min-w-0"><p className="font-semibold text-slate-700">Diseño de referencia</p>{especificacion.referencia_diseno && <p className="whitespace-pre-wrap">{especificacion.referencia_diseno}</p>}</div>
-                    </div>}
-                        </>}
+                        detalles={<DetalleProducto
+                            tipo={esBobinaLinea ? "bobina" : "bolsa"} moneda={monedaVisible} linea={detalle}
+                            producto={especificacion ?? linea.productoVersion}
+                            imagen={especificacion?.archivo_color_impresion && [especificacion.archivo_color_impresion, ...(especificacion.disenos_adicionales ?? [])].map((archivo) => <EnlaceDiseno key={archivo} archivo={archivo} medida="h-28 w-28" />)}
+                            notas={[["Referencia del diseño", especificacion?.referencia_diseno], ["Otras características", especificacion?.otras_caracteristicas]]}
+                        />}
                         nota={enRevision && <div className="space-y-1 border-t border-amber-200 bg-amber-50 px-3 py-2 text-amber-950">
                             <p className="whitespace-pre-wrap text-sm"><b>{enRevision.estado === "observado" ? "Producción pide corregir: " : "En revisión de Producción."}</b>{enRevision.estado === "observado" && enRevision.observacion_tecnica}</p>
                             {Boolean(enRevision.motivos_no_viable?.length) && <MotivosNoViable motivos={enRevision.motivos_no_viable!} />}
@@ -912,12 +907,9 @@ export default function RequerimientoDetallePage() {
                     >
                         <td className={CELDA}><p className={PRINCIPAL}>{cantidadConUnidad(detalle.cantidad, detalle.unidad_comercial)}</p></td>
                         <PesosLinea tipo={esBobinaLinea ? "bobina" : "bolsa"} unidad={detalle.unidad_comercial} kilos={Number(detalle.peso_kg) || 0} pesoUnitario={detalle.peso_unitario_kg} />
-                        <td className={CELDA}><p className={`${PRINCIPAL} justify-end`}>{dinero(Number(detalle.precio_lista))}</p></td>
-                        <CeldaSubtotal valor={subtotal} />
-                        <CeldaDescuento porcentaje={<span>{numero(detalle.descuento_porcentaje, 2)}</span>} monto={<span>{dinero(subtotal - importe)}</span>} />
+                        <td className={CELDA}><p className={`${PRINCIPAL} justify-end`}>{dinero(Number(detalle.precio_lista || 0) * (1 - Number(detalle.descuento_porcentaje || 0) / 100))}</p></td>
                         <td className={`${CELDA} text-right`}>
                             <p className={`${PRINCIPAL} justify-end font-bold`}>{dinero(importe)}</p>
-                            <PrecioUnidad tipo={esBobinaLinea ? "bobina" : "bolsa"} linea={detalle} />
                         </td>
                     </FilaProducto>
                     {editing && <VentanaActividad
@@ -983,7 +975,6 @@ export default function RequerimientoDetallePage() {
                 estado={estadoEtiqueta[versionSeleccionada.estado] || versionSeleccionada.estado}
                 cantidad={lineasVersionSeleccionada.length}
                 total={totalProductos}
-                precioPromedioPorKg={versionSeleccionada.precio_promedio_por_kg}
                 moneda={versionSeleccionada.moneda === "BOB" ? "Bs" : versionSeleccionada.moneda}
                 versionCount={versionesCotizacion.length}
                 allowAddProduct={esBorrador}

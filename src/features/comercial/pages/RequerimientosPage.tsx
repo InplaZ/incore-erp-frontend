@@ -50,6 +50,7 @@ import type { MotivoVersion, ProductType } from "@/features/comercial/comercial.
 import type { ProductoBase } from "@/features/productos/productos.types";
 import { MOTIVO_PRECIO, usePrecioCotizador } from "../utils/precioCotizador";
 import CostosCotizador from "../components/ofertas/CostosCotizador";
+import { VistaArchivos } from "@/features/productos/VistaArchivo";
 import { PesoProductoCatalogo, PesoProductoNuevo, type PesosProductoResponse } from "../components/ofertas/PesoProducto";
 import { useRegreso } from "../regreso";
 import { respuestaError } from "../utils/respuestaError";
@@ -641,11 +642,6 @@ export default function RequerimientosPage() {
     [lineasCotizacion],
   );
   const totalesLineas = totalesDeLineas(lineasCotizacion.map((linea) => ({ ...linea, tipo: linea.tipo_producto })));
-  const [verDescuento, setVerDescuento] = useState(false);
-  // Queda a la vista aunque vuelva a 0 mientras se escribe.
-  if (totalesLineas.conDescuento && !verDescuento) setVerDescuento(true);
-  const puedeDescontar = lineasCotizacion.length > 0 && !totalesLineas.conDescuento
-    && (versionEnEdicion?.estado ?? ofertaPersistida?.estado ?? "borrador") === "borrador";
   // Solo se puede registrar el envío directamente cuando todos los productos
   // nuevos tienen una evaluación automática favorable. Los no_viables (o sin
   // resultado) deben guardarse como borrador para revisión de Producción.
@@ -1582,13 +1578,12 @@ export default function RequerimientosPage() {
         volverA={regreso.nombre}
         onBack={() => (ofertaSinGuardar ? setDestinoPendiente(regreso.ruta) : navigate(regreso.ruta))}
         onAddProduct={() => setMostrarCatalogo(true)}
-        descuento={puedeDescontar ? { visible: verDescuento, onCambio: () => setVerDescuento(!verDescuento) } : undefined}
         onSend={() => { setErrorEnvio(""); setMostrarEnvioModal(true); }}
         canSend={!ofertaAjena && lineasCotizacion.length > 0 && !hayProductoNuevoSinViabilidadFavorable}
         onSaveDraft={!ofertaAjena && lineasCotizacion.some((linea) => !linea.persistida) ? () => void guardarCotizacion() : undefined}
         onPdf={idVersionConsultada ? () => void descargarPdf(idVersionConsultada) : undefined}
       >
-        {!lineasCotizacion.length ? <div className="py-12 text-center text-sm text-slate-500">Agrega un producto homologado o crea uno comercial nuevo.</div> : <ListaProductos verDescuento={verDescuento} totales={totalesLineas}>
+        {!lineasCotizacion.length ? <div className="py-12 text-center text-sm text-slate-500">Agrega un producto homologado o crea uno comercial nuevo.</div> : <ListaProductos totales={totalesLineas}>
           {lineasCotizacion.map((linea, indice) => {
             const subtotal = importeLineaCotizacion(linea);
             const { motivo, desglose } = calcularPrecio(linea.especificacion, linea);
@@ -1610,18 +1605,21 @@ export default function RequerimientosPage() {
               bloqueada={bloqueada}
               ocupada={formalizarCotizacion.isPending}
               reciente={linea.key === lineaReciente}
+              imagen={linea.disenos?.length ? <VistaArchivos archivos={linea.disenos} grandes /> : undefined}
+              precio={<>
+                <CostosCotizador valor={linea} margenes={margenesCotizador} faltaMargen={!linea.cotizador_margen_id && !(Number(linea.precio_lista) > 0)} manoObra={cotizador.manoObra} costosIndirectos={cotizador.costosIndirectos} desglose={desglose} descuento={linea.descuento_porcentaje} bloqueada={bloqueada} onCambio={(cambios) => cambiarLinea(linea.key, cambios)} />
+                {motivoPrecioPendiente && !bloqueada && <p className="text-xs text-slate-600">{motivoPrecioPendiente}</p>}
+              </>}
               onCambio={(cambios) => cambiarLinea(linea.key, cambios)}
               onQuitar={() => void quitarLinea(linea)}
               onActualizar={linea.persistida ? () => void actualizarLinea(linea) : undefined}
             >
-              <CostosCotizador valor={linea} margenes={margenesCotizador} faltaMargen={!linea.cotizador_margen_id && !(Number(linea.precio_lista) > 0)} manoObra={cotizador.manoObra} costosIndirectos={cotizador.costosIndirectos} desglose={desglose} descuento={linea.descuento_porcentaje} bloqueada={bloqueada} onCambio={(cambios) => cambiarLinea(linea.key, cambios)} />
               {/* Aquí se calcula el peso, que ya se ve en la fila; solo aparece si falta, para decir por qué. */}
               <div hidden={Number(linea.peso_unitario_kg) > 0}>{linea.producto_version_id ? <PesoProductoCatalogo
                   productoVersionId={linea.producto_version_id}
                   cantidad={linea.cantidad} unidad={linea.unidad_comercial} tipoProducto={linea.tipo_producto}
                   lineaKey={linea.key} onPesosChange={actualizarPesosLinea} /> : linea.especificacion ?
                   <PesoProductoNuevo tipoProducto={linea.tipo_producto} cantidad={linea.cantidad} unidad={linea.unidad_comercial} especificacion={linea.especificacion} especificacionBolsa={linea.especificacion_bolsa} especificacionBobina={linea.especificacion_bobina} lineaKey={linea.key} onPesosChange={actualizarPesosLinea} /> : null}</div>
-              {motivoPrecioPendiente && !bloqueada && <p className="text-xs text-slate-600">{motivoPrecioPendiente}</p>}
             </LineaCarrito>;
           })}
         </ListaProductos>}

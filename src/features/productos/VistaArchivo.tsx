@@ -20,7 +20,7 @@ function problemaDe(archivo: File) {
 
 const mismo = (a: File, b: File) => a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
 
-function Miniatura({ archivo, onQuitar }: { archivo: File; onQuitar?: () => void }) {
+function Miniatura({ archivo, grande, onQuitar }: { archivo: File; grande?: boolean; onQuitar?: () => void }) {
   const [url, setUrl] = useState("");
   const [ampliado, setAmpliado] = useState(false);
   const esImagen = archivo.type.startsWith("image/");
@@ -31,8 +31,8 @@ function Miniatura({ archivo, onQuitar }: { archivo: File; onQuitar?: () => void
   }, [archivo]);
 
   return (
-    <li className="relative min-w-0 rounded-lg border border-slate-200 bg-slate-50 p-1.5">
-      <button type="button" onClick={() => setAmpliado(true)} aria-label={`Ver ${archivo.name} en grande`} title="Ver en grande" className="relative flex h-16 w-full cursor-zoom-in items-center justify-center overflow-hidden rounded-md border border-slate-200 bg-white text-slate-400">
+    <li className={`relative min-w-0 rounded-lg border border-slate-200 bg-slate-50 p-1.5 ${grande ? "w-36" : ""}`}>
+      <button type="button" onClick={() => setAmpliado(true)} aria-label={`Ver ${archivo.name} en grande`} title="Ver en grande" className={`relative flex w-full cursor-zoom-in items-center justify-center overflow-hidden rounded-md border border-slate-200 bg-white text-slate-400 ${grande ? "h-28" : "h-16"}`}>
         {/* Si el navegador no puede dibujar el PDF, queda el ícono de atrás. */}
         <FileText className="h-7 w-7" />
         {url && (esImagen
@@ -65,8 +65,8 @@ export function EnlaceDiseno({ archivo, medida }: { archivo: string; medida: str
 
 const REJILLA = "grid grid-cols-3 gap-2 sm:grid-cols-4";
 
-export function VistaArchivos({ archivos }: { archivos: File[] }) {
-  return <ul aria-label="Diseños de referencia" className={REJILLA}>{archivos.map((archivo) => <Miniatura key={`${archivo.name}-${archivo.lastModified}-${archivo.size}`} archivo={archivo} />)}</ul>;
+export function VistaArchivos({ archivos, grandes }: { archivos: File[]; grandes?: boolean }) {
+  return <ul aria-label="Diseños de referencia" className={grandes ? "flex flex-wrap gap-2" : REJILLA}>{archivos.map((archivo) => <Miniatura key={`${archivo.name}-${archivo.lastModified}-${archivo.size}`} archivo={archivo} grande={grandes} />)}</ul>;
 }
 
 export function CampoArchivos({ etiqueta, archivos, onCambio }: { etiqueta: string; archivos: File[]; onCambio: (archivos: File[]) => void }) {
