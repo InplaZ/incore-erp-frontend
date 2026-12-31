@@ -25,7 +25,9 @@ describe("calcularPrecioKg", () => {
     expect((149.04 * Number(precio)).toFixed(2)).toBe("5789.76");
   });
   it("suma la factura y los costos ajustados en la línea", () => {
-    expect(calcularPrecioKg(blanco, { ...margen, cotizador_factura: true }, tablas).precio).toBe("53.819360");
+    const conFactura = calcularPrecioKg(blanco, { ...margen, cotizador_factura: true }, tablas);
+    expect(conFactura.precio).toBe("53.819360");
+    expect(conFactura.desglose?.porcentajeFactura).toBeCloseTo(16, 6);
     expect(calcularPrecioKg(blanco, { ...margen, cotizador_mano_obra_kg: "7" }, tablas).precio).toBe("47.586000");
   });
   it("suma la tarifa de cada cara impresa", () => {

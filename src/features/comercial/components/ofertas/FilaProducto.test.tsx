@@ -51,11 +51,12 @@ describe("totalesDeLineas", () => {
   const linea = { tipo: "bolsa" as const, unidad_comercial: "unidad", cantidad: "500", peso_kg: "10", peso_unitario_kg: "0.02", precio_lista: "40", descuento_porcentaje: "10" };
   it("suma kilos, bolsas, subtotal e importe", () => {
     const porKg = { ...linea, unidad_comercial: "kg", cantidad: "5", peso_kg: "5", descuento_porcentaje: "0" };
-    expect(totalesDeLineas([linea, porKg])).toEqual({ kilos: 15, unidades: "750 bolsas", conDescuento: true, subtotal: 600, importe: 560 });
+    expect(totalesDeLineas([linea, porKg])).toEqual({ kilos: 15, unidades: ["≈ 750 bolsas"], conDescuento: true, subtotal: 600, importe: 560 });
   });
-  it("no mezcla bolsas con rollos ni da kilos si falta un peso", () => {
+  it("suma aparte bolsas y rollos, y no da kilos si falta un peso", () => {
     const rollo = { ...linea, tipo: "bobina" as const, unidad_comercial: "bobina", peso_kg: null };
-    expect(totalesDeLineas([linea, rollo])).toMatchObject({ kilos: undefined, unidades: undefined, subtotal: 400 });
+    expect(totalesDeLineas([linea, rollo])).toMatchObject({ kilos: undefined, unidades: ["500 bolsas", "500 rollos"], subtotal: 400 });
+    expect(totalesDeLineas([linea, { ...rollo, unidad_comercial: "kg", peso_unitario_kg: null }]).unidades).toEqual(["500 bolsas"]);
   });
 });
 
@@ -93,9 +94,11 @@ describe("CostosCotizador", () => {
     expect(screen.getByText("Impresión: 1 cara, 2 colores").nextSibling!.textContent).toBe("2,15");
     expect(screen.getByText("35,93")).toBeTruthy();
     expect(screen.getByText("Precio por kg").nextSibling!.textContent).toBe("—");
-    rerender(<CostosCotizador {...base} faltaMargen={false} desglose={{ ...costo, margen: { porcentaje: 25, monto: 8.9825 }, factura: 7.186, precio: 52.0985 }} />);
+    rerender(<CostosCotizador {...base} faltaMargen={false} desglose={{ ...costo, margen: { porcentaje: 25, monto: 8.9825 }, factura: 7.186, porcentajeFactura: 16, precio: 52.0985 }} />);
     expect(screen.getByText("+ 8,98")).toBeTruthy();
     expect(screen.getByText("+ 7,19")).toBeTruthy();
+    expect(screen.getByLabelText("Incluir factura (16 %)")).toBeTruthy();
+    expect(screen.getByText("Precio sin factura").nextSibling!.textContent).toBe("44,91");
     expect(screen.getByText("Precio por kg").nextSibling!.textContent).toBe("52,10");
   });
   const mostrar = (valor = {}) => {

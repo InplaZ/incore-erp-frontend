@@ -1,11 +1,13 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, Pencil, Trash2 } from "lucide-react";
 import { cn } from "@/utils";
-import { dinero, esPorKg, kilosDeLinea, nombreUnidades, numero, precioPorUnidad, unidadesASalir, type totalesDeLineas } from "../../utils/peso";
+import { dinero, esPorKg, kilosDeLinea, nombreUnidades, numero, precioPorUnidad, redondearUnidades, unidadesASalir, type totalesDeLineas } from "../../utils/peso";
 
-const TITULO = "px-1 py-2 font-semibold";
+const TITULO = "px-1 py-2 font-semibold @[54rem]:px-2.5";
 /** Celda de la tabla: arriba el dato principal y debajo el secundario, a la misma altura en todas las columnas. */
-export const CELDA = "px-1 py-2 align-top";
+export const CELDA = "px-1 py-2 align-top @[54rem]:px-2.5";
+/** Líneas suaves entre las columnas de datos; la de acciones no lleva. */
+const DIVISORES = "[&_tr>:not(:first-child):not(:last-child)]:border-l [&_tr>:not(:first-child):not(:last-child)]:border-slate-300/60";
 const DESCUENTO = "grid grid-cols-[4fr_5fr] gap-1 text-right";
 export const PRINCIPAL = "flex min-h-8 items-center text-[13px] text-slate-900 @[54rem]:text-sm";
 export const SECUNDARIO = "mt-0.5 text-xs leading-4 text-slate-600 @[54rem]:text-[13px]";
@@ -15,36 +17,39 @@ export const ACCION = "text-xs font-semibold text-blue-700 hover:underline disab
 const VerDescuento = createContext(false);
 
 /** Tabla de productos de una oferta, en preparación o ya guardada. */
-export function ListaProductos({ moneda = "Bs", verDescuento = false, cifras = 0, totales, children }: { moneda?: string; /** Sin él, el descuento se ve en el detalle. */ verDescuento?: boolean; /** Las de la cantidad más larga: con ellas crece su columna. */ cifras?: number; totales: ReturnType<typeof totalesDeLineas>; children: ReactNode }) {
-  const anchoCantidad = verDescuento ? 17 + Math.min(Math.max(cifras - 5, 0), 5) : 19 + Math.min(Math.max(cifras - 6, 0), 5) * 1.2;
+export function ListaProductos({ moneda = "Bs", verDescuento = false, cifras = 0, descuentoGeneral, totales, children }: { moneda?: string; /** Sin él, el descuento se ve en el detalle. */ verDescuento?: boolean; /** Las de la cantidad más larga: con ellas crece su columna. */ cifras?: number; /** Casillas del descuento para todos, en la fila del total. */ descuentoGeneral?: ReactNode; totales: ReturnType<typeof totalesDeLineas>; children: ReactNode }) {
+  const anchoCantidad = verDescuento ? 17 + Math.min(Math.max(cifras - 5, 0), 5) : 21.5 + Math.min(Math.max(cifras - 6, 0), 5) * 1.2;
   return <VerDescuento value={verDescuento}>{/* La letra crece cuando la tabla tiene espacio. */}<div className="@container overflow-x-auto rounded-lg border border-slate-200">
-    <table className="w-full min-w-[690px] table-fixed border-collapse text-sm tabular-nums">
+    <table className={cn("w-full min-w-[690px] table-fixed border-collapse text-sm tabular-nums", DIVISORES)}>
       <thead className="border-b border-slate-200 bg-slate-100 text-left text-xs text-slate-700 @[54rem]:text-[13px]">
         <tr>
-          <th scope="col" className={cn(TITULO, "pl-3")}>Producto</th>
+          <th scope="col" className={cn(TITULO, "pl-3 @[54rem]:pl-3")}>Producto</th>
           <th scope="col" className={TITULO} style={{ width: `${anchoCantidad}%` }}>Cantidad y unidad</th>
-          <th scope="col" className={cn(TITULO, "text-right", verDescuento ? "w-[11.5%]" : "w-[14%]")}>Peso</th>
+          <th scope="col" className={cn(TITULO, "text-right", verDescuento ? "w-[11.5%]" : "w-[13%]")}>Peso</th>
           <th scope="col" className={cn(TITULO, "text-right", verDescuento ? "w-[12%]" : "w-[13%]")}>{moneda}/kg</th>
           {verDescuento && <>
             <th scope="col" className={cn(TITULO, "w-[10%] text-right")}>Subtotal</th>
             <th scope="col" className={cn(TITULO, "w-[13%]")}><div className={cn(DESCUENTO, "whitespace-nowrap text-[11px] @[54rem]:text-[13px]")}><span>Desc. %</span><span>Desc. {moneda}</span></div></th>
           </>}
-          <th scope="col" className={cn(TITULO, "text-right", verDescuento ? "w-[11%]" : "w-[14%]")}>Importe {moneda}</th>
-          <th scope="col" className={verDescuento ? "w-[7.5%]" : "w-[10%]"}><span className="sr-only">Acciones</span></th>
+          <th scope="col" className={cn(TITULO, "text-right", verDescuento ? "w-[11%]" : "w-[13%]")}>Importe {moneda}</th>
+          <th scope="col" className={verDescuento ? "w-[7.5%]" : "w-[9.5%]"}><span className="sr-only">Acciones</span></th>
         </tr>
       </thead>
       {children}
-      <tfoot className="border-t border-slate-300 bg-slate-50 whitespace-nowrap text-right text-[13px] font-semibold text-slate-900 @[54rem]:text-sm">
+      <tfoot className="[&_td]:px-1 @[54rem]:[&_td]:px-2.5 border-t border-slate-300 bg-slate-50 whitespace-nowrap text-right text-[13px] font-semibold text-slate-900 @[54rem]:text-sm">
         <tr>
-          <th scope="row" className="px-1 py-2.5 pl-3 text-left font-semibold">Total</th>
-          <td className="px-1 text-left">{totales.unidades}</td>
-          <td className="px-1">{totales.kilos ? `${numero(totales.kilos)} kg` : "—"}</td>
+          <th scope="row" className="px-1 py-2.5 pl-3 text-left font-semibold">Total{verDescuento && descuentoGeneral && <span className="block whitespace-normal text-xs font-normal leading-4 text-slate-600">Este descuento va a todos</span>}</th>
+          <td className="py-2.5 text-left">
+            {/* En una línea si entran; al bajar de línea, la barra que los separa queda recortada a la izquierda. */}
+            <div className="overflow-hidden"><div className="-ml-[9px] flex flex-wrap gap-x-2">{totales.unidades.map((texto) => <p key={texto} className="border-l border-slate-400 pl-2 leading-5">{texto}</p>)}</div></div>
+          </td>
+          <td>{totales.kilos ? `${numero(totales.kilos)} kg` : "—"}</td>
           <td />
           {verDescuento && <>
-            <td className="px-1">{dinero(totales.subtotal)}</td>
-            <td className="px-1">{totales.subtotal > totales.importe && `−${dinero(totales.subtotal - totales.importe)}`}</td>
+            <td>{dinero(totales.subtotal)}</td>
+            <td>{descuentoGeneral ? <div className={DESCUENTO}>{descuentoGeneral}</div> : totales.subtotal > totales.importe && `−${dinero(totales.subtotal - totales.importe)}`}</td>
           </>}
-          <td className="px-1">{dinero(totales.importe)}</td>
+          <td>{dinero(totales.importe)}</td>
           <td />
         </tr>
       </tfoot>
@@ -61,13 +66,25 @@ export function CeldasDescuento({ subtotal, porcentaje, monto }: { subtotal: num
   </>;
 }
 
-/** Celda con el peso total y el de cada unidad; si el cliente pide por kilos, también las unidades que salen. */
-export function PesosLinea({ tipo, unidad, kilos, pesoUnitario }: { tipo: "bolsa" | "bobina"; unidad?: string | null; kilos: number; pesoUnitario?: string | number | null }) {
+/** Si el cliente pide por kilos, cuántas unidades son más o menos: va debajo de la cantidad y al señalarlo dice de qué número salió. */
+export function UnidadesAproximadas({ tipo, unidad, kilos, pesoUnitario }: { tipo: "bolsa" | "bobina"; unidad?: string | null; kilos: number; pesoUnitario?: string | number | null }) {
   const salen = esPorKg(unidad) ? unidadesASalir(kilos, pesoUnitario) : null;
+  if (!salen) return null;
+  const redondeadas = redondearUnidades(salen);
+  const texto = `≈ ${numero(redondeadas, 0)} ${nombreUnidades(tipo)}`;
+  if (redondeadas === salen) return <p className={SECUNDARIO}>{texto}</p>;
+  return <p className={cn(SECUNDARIO, "whitespace-nowrap")}>
+    <span tabIndex={0} className="group relative inline-block cursor-help underline decoration-dotted underline-offset-2">{texto}
+      <span role="tooltip" className="pointer-events-none invisible absolute left-0 top-full z-10 mt-1 rounded-md border border-blue-300 bg-blue-50 px-2 py-1 text-xs leading-4 text-blue-800 shadow-sm group-hover:visible group-focus:visible">Redondeo de {numero(salen, 0)} {nombreUnidades(tipo)}</span>
+    </span>
+  </p>;
+}
+
+/** Celda con el peso total y el de cada unidad. */
+export function PesosLinea({ kilos, pesoUnitario }: { kilos: number; pesoUnitario?: string | number | null }) {
   return <td className={cn(CELDA, "text-right")}>
     <p className={cn(PRINCIPAL, "justify-end")}>{kilos > 0 ? `${numero(kilos)} kg` : "—"}</p>
     {Number(pesoUnitario) > 0 && <p className={cn(SECUNDARIO, "whitespace-nowrap")}>{numero(pesoUnitario, 6)} c/u</p>}
-    {salen !== null && <p className={SECUNDARIO}>≈ {numero(salen, 0)} {nombreUnidades(tipo)}</p>}
   </td>;
 }
 

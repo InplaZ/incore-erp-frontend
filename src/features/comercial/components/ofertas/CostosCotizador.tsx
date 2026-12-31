@@ -79,10 +79,12 @@ export default function CostosCotizador({ valor, margenes, faltaMargen, sinMarge
         </label>
         <span className={VALOR}>{desglose && "+ "}{monto(desglose?.margen.monto)}</span>
       </div>
+      {/* Sobre este precio se calcula la factura; sin ella sería igual al precio por kg. */}
+      {desglose?.factura != null && <Paso etiqueta="Precio sin factura" valor={desglose.precio - desglose.factura} />}
       <div className={FILA}>
         <label className="flex items-center gap-2">
           <input type="checkbox" disabled={bloqueada} checked={valor.cotizador_factura ?? false} onChange={(event) => onCambio({ cotizador_factura: event.target.checked })} className="h-4 w-4 rounded border-slate-300" />
-          Incluir factura
+          Incluir factura{desglose && ` (${numero(desglose.porcentajeFactura, 2)} %)`}
         </label>
         <span className={VALOR}>{desglose?.factura != null && "+ "}{monto(desglose?.factura)}</span>
       </div>

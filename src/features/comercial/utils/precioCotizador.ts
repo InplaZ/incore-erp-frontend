@@ -32,6 +32,8 @@ export interface DesglosePrecio extends CostoPorKg {
   margen: { porcentaje: number; monto: number };
   /** Lo que suma la factura; null si no lleva. */
   factura: number | null;
+  /** Lo que suma la factura según el Cotizador, en %; se conoce aunque no lleve. */
+  porcentajeFactura: number;
   precio: number;
 }
 
@@ -86,11 +88,13 @@ export function calcularPrecioKg(especificacion: Record<string, unknown> | undef
   if (!margen) return { precio: null, motivo: "margen", costo };
   const porcentaje = Number(margen.porcentaje);
   const sinFactura = costoBase * (1 + porcentaje / 100);
-  const precioKg = costos.cotizador_factura ? sinFactura * Number(valorParametro(parametros, "factor_factura") ?? 1) : sinFactura;
+  const factorFactura = Number(valorParametro(parametros, "factor_factura") ?? 1);
+  const precioKg = costos.cotizador_factura ? sinFactura * factorFactura : sinFactura;
   const desglose: DesglosePrecio = {
     ...costo,
     margen: { porcentaje, monto: sinFactura - costoBase },
     factura: costos.cotizador_factura ? precioKg - sinFactura : null,
+    porcentajeFactura: (factorFactura - 1) * 100,
     precio: precioKg,
   };
   // Siempre es Bs por kg: la unidad pedida solo cambia cuántos kilos son.

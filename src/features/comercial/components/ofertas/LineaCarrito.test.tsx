@@ -10,7 +10,7 @@ const linea: DatosLineaCarrito = {
 };
 const abrir = () => fireEvent.click(screen.getByRole("button", { name: "Precio y costos" }));
 const desplegado = () => !screen.getByText("Costos").closest("tr")!.className.includes("hidden");
-const mostrar = (cambios: Partial<DatosLineaCarrito> = {}, { verDescuento = false, ...extra }: { verDescuento?: boolean; reciente?: boolean; bloqueada?: boolean } = {}) => {
+const mostrar = (cambios: Partial<DatosLineaCarrito> = {}, { verDescuento = false, ...extra }: { verDescuento?: boolean; reciente?: boolean; bloqueada?: boolean; sinFactura?: boolean } = {}) => {
   const onCambio = vi.fn();
   render(<ListaProductos verDescuento={verDescuento} totales={totalesDeLineas([{ ...linea, ...cambios, tipo: "bolsa" }])}><LineaCarrito posicion={1} linea={{ ...linea, ...cambios }} margenes={[{ id: 1, nombre: "Minorista", porcentaje: "40" }]}
     importe={0} aviso="Falta la tarifa" bloqueada={false} ocupada={false} reciente={false} onCambio={onCambio} onQuitar={() => {}} precio={<p>Costos</p>} {...extra}><p>Peso</p></LineaCarrito></ListaProductos>);
@@ -45,7 +45,7 @@ describe("LineaCarrito", () => {
   it("por kilos muestra también las bolsas que salen", () => {
     mostrar({ cantidad: "100", unidad_comercial: "kg", peso_unitario_kg: "0.025" });
     expect(screen.getAllByText("100 kg")).toHaveLength(2);
-    expect(screen.getByText(/^≈ 4\.?000 bolsas$/)).toBeTruthy();
+    expect(screen.getAllByText("≈ 4.000 bolsas")).toHaveLength(2);
   });
   it("dice la cantidad en letras solo mientras se escribe", () => {
     vi.useFakeTimers();
@@ -60,7 +60,25 @@ describe("LineaCarrito", () => {
   });
   it("el margen elegido se ve debajo del precio por kg", () => {
     mostrar({ cotizador_margen_id: "1", cotizador_factura: true, precio_lista: "40" });
-    expect(screen.getByText("Margen 40%").textContent).toContain("Con factura");
+    expect(screen.getByText("Margen 40%").title).toContain("con factura");
+  });
+  it("solo se marca sin factura si otros de la oferta la llevan", () => {
+    mostrar({}, { sinFactura: true });
+    expect(screen.getByText("Sin factura")).toBeTruthy();
+  });
+  it("por kilos redondea las bolsas y dice de qué número salió", () => {
+    mostrar({ cantidad: "500", unidad_comercial: "kg", peso_unitario_kg: "0.002906" });
+    expect(screen.getAllByText("≈ 172.000 bolsas")).toHaveLength(2);
+    expect(screen.getByRole("tooltip", { hidden: true }).textContent).toBe("Redondeo de 172.058 bolsas");
+  });
+  it("la cantidad lleva separador de miles salvo mientras se escribe", () => {
+    mostrar({ cantidad: "50000" });
+    const campo = screen.getByLabelText("Cantidad de BLS PEBD") as HTMLInputElement;
+    expect(campo.value).toBe("50.000");
+    fireEvent.focus(campo);
+    expect(campo.value).toBe("50000");
+    fireEvent.blur(campo);
+    expect(campo.value).toBe("50.000");
   });
   it("un descuento en Bs se guarda como el % que equivale", () => {
     const onCambio = mostrar({ cantidad: "10", unidad_comercial: "kg", precio_lista: "40" }, { verDescuento: true });

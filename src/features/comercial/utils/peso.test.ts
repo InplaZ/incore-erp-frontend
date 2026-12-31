@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cantidadConUnidad, kilosDeLinea, opcionesPedido, unidadDelPedido, unidadesASalir, ventaPorSegunUnidad } from "./peso";
+import { cantidadConUnidad, kilosDeLinea, opcionesPedido, redondearUnidades, unidadDelPedido, unidadesASalir, ventaPorSegunUnidad } from "./peso";
 
 describe("kilos y unidades de una línea", () => {
   it("por kg cobra los kilos pedidos; por unidades, el peso calculado", () => {
@@ -11,6 +11,10 @@ describe("kilos y unidades de una línea", () => {
   it("calcula las unidades que salen, o nada si faltan medidas", () => {
     expect(unidadesASalir(500, "0.02484")).toBe(20129);
     expect(unidadesASalir(500, null)).toBeNull();
+  });
+
+  it("redondea las unidades hacia abajo, a tres cifras", () => {
+    expect([172058, 8547, 999, 40, 1000].map(redondearUnidades)).toEqual([172000, 8540, 999, 40, 1000]);
   });
 
   it("la modalidad de venta sigue a la unidad", () => {

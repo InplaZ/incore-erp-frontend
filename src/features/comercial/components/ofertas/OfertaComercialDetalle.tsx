@@ -25,6 +25,7 @@ export default function OfertaComercialDetalle({
   onBack,
   volverA = "Ofertas comerciales",
   onAddProduct,
+  resumen,
   descuento,
   onSend,
   onSaveDraft,
@@ -61,6 +62,8 @@ export default function OfertaComercialDetalle({
   /** Nombre de la pantalla a la que lleva `onBack`. */
   volverA?: string;
   onAddProduct: () => void;
+  /** Factura y cómo se forma el total: va encima de él. */
+  resumen?: ReactNode;
   /** Botón que muestra u oculta las columnas de descuento; sin él no aparece. */
   descuento?: { visible: boolean; onCambio: () => void };
   onSend: () => void;
@@ -94,7 +97,7 @@ export default function OfertaComercialDetalle({
       </section>
       <aside className="min-w-0 xl:sticky xl:top-20 space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         <h2 className="border-b border-slate-200 pb-4 font-bold text-slate-900">Acciones y estado</h2>
-        <div className="min-w-0 border-b border-slate-200 pb-4"><p className="text-xs text-slate-500">{numero ? "Total de la oferta" : "Valor actual"}</p><p className="mt-1 break-words text-2xl font-bold text-slate-900 sm:text-3xl">{moneda} {total}</p>{accionPrincipal && <div className="mt-4">{accionPrincipal}</div>}</div>
+        <div className="min-w-0 border-b border-slate-200 pb-4">{resumen && <div className="mb-3">{resumen}</div>}<p className="text-xs text-slate-500">{numero ? "Total de la oferta" : "Valor actual"}</p><p className="mt-1 break-words text-2xl font-bold text-slate-900 sm:text-3xl">{moneda} {total}</p>{accionPrincipal && <div className="mt-4">{accionPrincipal}</div>}</div>
         {evidenciaRegistrada && <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-[10px] text-emerald-900"><p className="font-semibold">Evidencia: {evidenciaRegistrada.medio}{evidenciaRegistrada.archivo ? ` · ${evidenciaRegistrada.archivo}` : ""}</p><p className="mt-1 break-words">{evidenciaRegistrada.detalle}</p></div>}
         {acciones ?? (pestañaActiva === "seguimiento" ? accionesSeguimiento : pestañaActiva === "versiones" ? accionesVersiones : <>
           {canSend && <button type="button" onClick={onSend} disabled={!cantidad} className="w-full rounded-lg bg-sidebar px-4 py-3 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">✓ Guardar y registrar envío</button>}

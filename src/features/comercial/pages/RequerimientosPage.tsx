@@ -82,6 +82,7 @@ import NuevaCuentaComercialWizard from "../components/NuevaCuentaComercialWizard
 import OfertaComercialDetalle from "../components/ofertas/OfertaComercialDetalle";
 import LineaCarrito from "../components/ofertas/LineaCarrito";
 import { ListaProductos, textoImpresion } from "../components/ofertas/FilaProducto";
+import { DescuentoGeneral, ResumenOferta } from "../components/ofertas/ParaTodos";
 import CatalogoOfertaModal from "../components/ofertas/CatalogoOfertaModal";
 import RegistrarEnvioComercialModal, { type MedioEnvioComercial } from "../components/ofertas/RegistrarEnvioComercialModal";
 import OfertaCondicionesForm, { type OfertaCondiciones } from "../components/ofertas/OfertaCondicionesForm";
@@ -150,10 +151,10 @@ interface CotizacionMetaBorrador extends CotizacionFormData {
   sucursalEntrega: SucursalEntrega | "";
 }
 
-/** Un producto nuevo entra con el margen y la factura del último: suelen ser los mismos para el cliente. */
+/** Un producto nuevo entra con el margen del último y con factura si la lleva la mayoría de la oferta: suelen ser los mismos para el cliente. */
 function precioComoElAnterior(lineas: CotizacionLineaBorrador[]) {
   const anterior = lineas.findLast((linea) => linea.cotizador_margen_id);
-  return { cotizador_margen_id: anterior?.cotizador_margen_id ?? "", cotizador_factura: anterior?.cotizador_factura ?? false };
+  return { cotizador_margen_id: anterior?.cotizador_margen_id ?? "", cotizador_factura: lineas.filter((linea) => linea.cotizador_factura).length > lineas.length / 2 };
 }
 
 function importeLineaCotizacion(linea: CotizacionLineaBorrador) {
@@ -652,6 +653,25 @@ export default function RequerimientosPage() {
   if (totalesLineas.conDescuento && !verDescuento) setVerDescuento(true);
   const puedeDescontar = lineasCotizacion.length > 0 && !totalesLineas.conDescuento
     && (versionEnEdicion?.estado ?? ofertaPersistida?.estado ?? "borrador") === "borrador";
+  // Lo que se aplica a todos queda en cada producto, que después se puede cambiar por separado.
+  const ofertaNueva = lineasCotizacion.length > 0 && lineasCotizacion.every((linea) => !linea.persistida);
+  const paraTodos = ofertaNueva && lineasCotizacion.length > 1;
+  const conFactura = lineasCotizacion.filter((linea) => linea.cotizador_factura).length;
+  const desgloses = lineasCotizacion.map((linea) => calcularPrecio(linea.especificacion, linea).desglose);
+  const montoFactura = lineasCotizacion.reduce((total, linea, indice) => total + kilosDeLinea(linea) * (desgloses[indice]?.factura ?? 0), 0);
+  const cambiarTodas = (cambios: Partial<CotizacionLineaBorrador>) => setLineasCotizacion((items) => items.map((item) => ({ ...item, ...cambios })));
+  /** Descuentos de antes del general, para poder deshacerlo. */
+  const [previos, setDescuentosPrevios] = useState<Record<string, string> | null>(null);
+  // Si entra o sale un producto, ya no es el mismo grupo y no hay nada que deshacer.
+  const descuentosPrevios = previos && Object.keys(previos).length === lineasCotizacion.length && lineasCotizacion.every(({ key }) => key in previos) ? previos : null;
+  const descontarATodas = (descuento_porcentaje: string) => {
+    setDescuentosPrevios(descuentosPrevios ?? Object.fromEntries(lineasCotizacion.map((linea) => [linea.key, linea.descuento_porcentaje ?? "0"])));
+    cambiarTodas({ descuento_porcentaje });
+  };
+  const deshacerDescuento = () => {
+    setLineasCotizacion((items) => items.map((item) => ({ ...item, descuento_porcentaje: descuentosPrevios?.[item.key] ?? item.descuento_porcentaje })));
+    setDescuentosPrevios(null);
+  };
   // Solo se puede registrar el envío directamente cuando todos los productos
   // nuevos tienen una evaluación automática favorable. Los no_viables (o sin
   // resultado) deben guardarse como borrador para revisión de Producción.
@@ -1591,13 +1611,14 @@ export default function RequerimientosPage() {
         volverA={regreso.nombre}
         onBack={() => (ofertaSinGuardar ? setDestinoPendiente(regreso.ruta) : navigate(regreso.ruta))}
         onAddProduct={() => setMostrarCatalogo(true)}
+        resumen={ofertaNueva && <ResumenOferta con={conFactura} de={lineasCotizacion.length} factura={montoFactura} porcentajeFactura={desgloses.find(Boolean)?.porcentajeFactura} totales={totalesLineas} bloqueada={formalizarCotizacion.isPending} onFactura={(cotizador_factura) => cambiarTodas({ cotizador_factura })} />}
         descuento={puedeDescontar ? { visible: verDescuento, onCambio: () => setVerDescuento(!verDescuento) } : undefined}
         onSend={() => { setErrorEnvio(""); setMostrarEnvioModal(true); }}
         canSend={!ofertaAjena && lineasCotizacion.length > 0 && !hayProductoNuevoSinViabilidadFavorable}
         onSaveDraft={!ofertaAjena && lineasCotizacion.some((linea) => !linea.persistida) ? () => void guardarCotizacion() : undefined}
         onPdf={idVersionConsultada ? () => void descargarPdf(idVersionConsultada) : undefined}
       >
-        {!lineasCotizacion.length ? <div className="py-12 text-center text-sm text-slate-500">Agrega un producto homologado o crea uno comercial nuevo.</div> : <ListaProductos verDescuento={verDescuento} cifras={Math.max(...lineasCotizacion.map((linea) => linea.cantidad.length))} totales={totalesLineas}>
+        {!lineasCotizacion.length ? <div className="py-12 text-center text-sm text-slate-500">Agrega un producto homologado o crea uno comercial nuevo.</div> : <><ListaProductos verDescuento={verDescuento} descuentoGeneral={paraTodos && <DescuentoGeneral totales={totalesLineas} onCambio={descontarATodas} />} cifras={Math.max(...lineasCotizacion.map((linea) => linea.cantidad.length))} totales={totalesLineas}>
           {lineasCotizacion.map((linea, indice) => {
             const subtotal = importeLineaCotizacion(linea);
             const { motivo, costo, desglose } = calcularPrecio(linea.especificacion, linea);
@@ -1616,6 +1637,7 @@ export default function RequerimientosPage() {
               margenes={margenesCotizador}
               importe={subtotal}
               aviso={motivoPrecioPendiente}
+              sinFactura={conFactura > 0 && !linea.cotizador_factura}
               bloqueada={bloqueada}
               ocupada={formalizarCotizacion.isPending}
               reciente={linea.key === lineaReciente}
@@ -1627,7 +1649,7 @@ export default function RequerimientosPage() {
                 <CostosCotizador valor={linea} margenes={margenesCotizador} faltaMargen={!linea.cotizador_margen_id && !(Number(linea.precio_lista) > 0)} manoObra={cotizador.manoObra} costosIndirectos={cotizador.costosIndirectos} costo={costo} desglose={desglose} impresion={linea.especificacion && textoImpresion(linea.especificacion)} descuento={linea.descuento_porcentaje} bloqueada={bloqueada} onCambio={(cambios) => cambiarLinea(linea.key, cambios)} />
                 {motivoPrecioPendiente && !bloqueada && <p className="text-xs text-slate-600">{motivoPrecioPendiente}</p>}
               </>}
-              onCambio={(cambios) => cambiarLinea(linea.key, cambios)}
+              onCambio={(cambios) => { if ("descuento_porcentaje" in cambios) setDescuentosPrevios(null); cambiarLinea(linea.key, cambios); }}
               onQuitar={() => void quitarLinea(linea)}
               onActualizar={linea.persistida ? () => void actualizarLinea(linea) : undefined}
             >
@@ -1639,7 +1661,8 @@ export default function RequerimientosPage() {
                   <PesoProductoNuevo tipoProducto={linea.tipo_producto} cantidad={linea.cantidad} unidad={linea.unidad_comercial} especificacion={linea.especificacion} especificacionBolsa={linea.especificacion_bolsa} especificacionBobina={linea.especificacion_bobina} lineaKey={linea.key} onPesosChange={actualizarPesosLinea} /> : null}</div>
             </LineaCarrito>;
           })}
-        </ListaProductos>}
+        </ListaProductos>
+        {paraTodos && descuentosPrevios && <p role="status" className="inline-flex items-center gap-3 rounded-md border border-blue-300 bg-blue-50 px-3 py-1.5 text-xs text-blue-800">El descuento del total se aplicó a los {lineasCotizacion.length} productos.<button type="button" onClick={deshacerDescuento} className="font-semibold underline">Deshacer</button></p>}</>}
       </OfertaComercialDetalle>}
       {Boolean(accionComercial && idVersionConsultada && solicitudEnEdicion) && <RegistrarComunicacionModal
         open

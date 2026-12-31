@@ -20,7 +20,13 @@ export function unidadesASalir(kilos: Numero, pesoUnitario: Numero) {
   return total > 0 && unidad > 0 ? Math.round(total / unidad) : null;
 }
 
-/** Pie de la tabla de productos. Las unidades solo se suman si todo son bolsas o todo son rollos. */
+/** Redondeo hacia abajo a tres cifras: 172.058 → 172.000. El espesor varía, así que las unidades de un pedido por kilos son una referencia. */
+export function redondearUnidades(unidades: number) {
+  const escala = 10 ** Math.max(0, String(Math.trunc(unidades)).length - 3);
+  return Math.floor(unidades / escala) * escala;
+}
+
+/** Pie de la tabla de productos. Las bolsas y los rollos se suman por separado; si a alguno le falta el dato, ese total no sale. */
 export function totalesDeLineas(lineas: Array<{
   tipo: TipoProducto; unidad_comercial?: string | null; cantidad: Numero; peso_kg?: Numero;
   peso_unitario_kg?: Numero; precio_lista: Numero; descuento_porcentaje?: Numero;
@@ -28,13 +34,17 @@ export function totalesDeLineas(lineas: Array<{
   const kilos = lineas.map(kilosDeLinea);
   const subtotales = lineas.map((linea, indice) => kilos[indice] * Number(linea.precio_lista || 0));
   const unidades = lineas.map((linea, indice) => esPorKg(linea.unidad_comercial)
-    ? unidadesASalir(kilos[indice], linea.peso_unitario_kg)
+    ? redondearUnidades(unidadesASalir(kilos[indice], linea.peso_unitario_kg) ?? 0) || null
     : ["unidad", "bobina"].includes(linea.unidad_comercial ?? "") ? Number(linea.cantidad) || null : null);
-  const mismoTipo = lineas.every((linea) => linea.tipo === lineas[0].tipo);
+  const totalDe = (tipo: TipoProducto) => {
+    const suyas = lineas.map((linea, indice) => ({ aproximada: esPorKg(linea.unidad_comercial), cantidad: unidades[indice], tipo: linea.tipo })).filter((linea) => linea.tipo === tipo);
+    if (!suyas.length || suyas.some(({ cantidad }) => cantidad === null)) return [];
+    const total = suyas.reduce((suma, { cantidad }) => suma + (cantidad ?? 0), 0);
+    return [`${suyas.some(({ aproximada }) => aproximada) ? "≈ " : ""}${numero(total, 0)} ${nombreUnidades(tipo)}`];
+  };
   return {
     kilos: sumaKilos(kilos),
-    unidades: lineas.length > 0 && mismoTipo && unidades.every((valor) => valor !== null)
-      ? `${numero(unidades.reduce<number>((total, valor) => total + (valor ?? 0), 0), 0)} ${nombreUnidades(lineas[0].tipo)}` : undefined,
+    unidades: [...totalDe("bolsa"), ...totalDe("bobina")],
     conDescuento: lineas.some((linea) => Number(linea.descuento_porcentaje) > 0),
     subtotal: subtotales.reduce((total, valor) => total + valor, 0),
     importe: subtotales.reduce((total, valor, indice) => total + valor * (1 - Number(lineas[indice].descuento_porcentaje || 0) / 100), 0),

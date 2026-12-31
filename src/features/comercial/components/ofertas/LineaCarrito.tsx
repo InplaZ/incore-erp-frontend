@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/utils"
-import FilaProducto, { ACCION, CELDA, CeldasDescuento, DetalleProducto, PesosLinea, PRINCIPAL, PrecioUnidad, SECUNDARIO } from "./FilaProducto";
+import FilaProducto, { ACCION, CELDA, CeldasDescuento, DetalleProducto, PesosLinea, PRINCIPAL, PrecioUnidad, SECUNDARIO, UnidadesAproximadas } from "./FilaProducto";
 import { useDescuento } from "../../utils/descuento";
 import { enLetras } from "../../utils/enLetras";
 import { dinero, kilosDeLinea, numero, opcionesPedido, ventaPorSegunUnidad } from "../../utils/peso";
 
-const CAMPO = "h-8 w-full min-w-0 rounded-md border text-[13px] text-slate-800 disabled:bg-slate-100 @[54rem]:text-sm";
+export const CAMPO = "h-8 w-full min-w-0 rounded-md border text-[13px] text-slate-800 disabled:bg-slate-100 @[54rem]:text-sm";
 /** Sin flechas, para que entren las cantidades grandes. */
-const NUMERO = "pl-0 pr-1 text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
+export const NUMERO = "pl-0 pr-1 text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
 /** Cuánto queda a la vista la cantidad en letras después de la última tecla. */
 const MS_EN_LETRAS = 3000;
 /** Resalta lo que falta llenar. */
@@ -32,13 +32,15 @@ export interface DatosLineaCarrito {
 }
 
 /** Un producto de la oferta en una fila: la cantidad se llena a la vista y el precio se define en el detalle. */
-export default function LineaCarrito({ posicion, linea, margenes, importe, aviso, bloqueada, ocupada, reciente, imagen, tituloImagen, precio, onCambio, onQuitar, onActualizar, children }: {
+export default function LineaCarrito({ posicion, linea, margenes, importe, aviso, sinFactura = false, bloqueada, ocupada, reciente, imagen, tituloImagen, precio, onCambio, onQuitar, onActualizar, children }: {
   posicion: number;
   linea: DatosLineaCarrito;
   margenes: Array<{ id: number; nombre: string; porcentaje: string | number }>;
   importe: number;
   /** Por qué todavía no hay precio, cuando la cantidad y el margen ya están. */
   aviso: string;
+  /** Este no lleva factura y otros de la oferta sí. */
+  sinFactura?: boolean;
   bloqueada: boolean;
   ocupada: boolean;
   /** Recién agregado: se lleva a la vista y, si no tiene margen, se despliega el detalle para elegirlo. */
@@ -61,6 +63,8 @@ export default function LineaCarrito({ posicion, linea, margenes, importe, aviso
   const kilos = faltaCantidad ? 0 : kilosDeLinea(linea);
   const subtotal = kilos * Number(linea.precio_lista || 0);
   const { casillaPorcentaje, casillaMonto } = useDescuento({ porcentaje: linea.descuento_porcentaje, subtotal, onCambio: (descuento_porcentaje) => onCambio({ descuento_porcentaje }) });
+  // Con separador de miles, como el resto de la tabla; al entrar vuelve el número tal cual para escribirlo.
+  const [escribiendo, setEscribiendo] = useState(false);
   const [verLetras, setVerLetras] = useState(false);
   const espera = useRef<number>(undefined);
   useEffect(() => () => window.clearTimeout(espera.current), []);
@@ -85,16 +89,18 @@ export default function LineaCarrito({ posicion, linea, margenes, importe, aviso
     </>}
   >
       <td className={CELDA}>
-        <div className="relative grid grid-cols-[minmax(0,1fr)_4.2rem] @[54rem]:grid-cols-[minmax(0,1fr)_4.7rem]">
-          <input type="number" min="0.01" step="0.01" aria-label={`Cantidad ${de}`} disabled={bloqueada} value={linea.cantidad} onChange={(event) => escribirCantidad(event.target.value)} className={cn(CAMPO, NUMERO, "rounded-r-none", borde(faltaCantidad && !bloqueada))} />
+        <div className="relative grid max-w-44 grid-cols-[minmax(0,1fr)_4.2rem] @[54rem]:grid-cols-[minmax(0,1fr)_4.7rem]">
+          <input type={escribiendo ? "number" : "text"} inputMode="decimal" min="0.01" step="0.01" aria-label={`Cantidad ${de}`} disabled={bloqueada} value={escribiendo || !linea.cantidad ? linea.cantidad : numero(linea.cantidad)} onFocus={() => setEscribiendo(true)} onBlur={() => setEscribiendo(false)} onChange={(event) => escribirCantidad(event.target.value)} className={cn(CAMPO, NUMERO, "rounded-r-none", borde(faltaCantidad && !bloqueada))} />
           <select aria-label={`El cliente pide en, ${linea.nombre}`} disabled={bloqueada} value={linea.unidad_comercial} onChange={(event) => onCambio({ unidad_comercial: event.target.value, venta_por: ventaPorSegunUnidad(event.target.value, linea.tipo_producto) })} className={cn(CAMPO, "rounded-l-none border-l-0 pl-1.5 pr-0", borde(false))}>{opcionesPedido(linea.tipo_producto, linea.unidad_comercial).map(([valor, etiqueta]) => <option key={valor} value={valor}>{etiqueta}</option>)}</select>
           {letras && <p role="status" className="pointer-events-none absolute left-0 top-full z-10 mt-1 w-max max-w-80 rounded-md border border-blue-300 bg-blue-50 px-2 py-1 text-xs leading-4 text-blue-800 shadow-sm"><b>{numero(linea.cantidad)}</b> · {letras}</p>}
         </div>
+        <UnidadesAproximadas tipo={linea.tipo_producto} unidad={linea.unidad_comercial} kilos={kilos} pesoUnitario={linea.peso_unitario_kg} />
       </td>
-      <PesosLinea tipo={linea.tipo_producto} unidad={linea.unidad_comercial} kilos={kilos} pesoUnitario={linea.peso_unitario_kg} />
+      <PesosLinea kilos={kilos} pesoUnitario={linea.peso_unitario_kg} />
       <td className={cn(CELDA, "text-right")}>
         <p className={cn(PRINCIPAL, "justify-end", !tienePrecio && "text-slate-400")}>{tienePrecio ? dinero(Number(linea.precio_lista)) : "—"}</p>
-        {margen && <p title={`${margen.nombre} · ${linea.cotizador_factura ? "con" : "sin"} factura`} className={cn(SECUNDARIO, "whitespace-nowrap")}>Margen {Number(margen.porcentaje)}%{linea.cotizador_factura && <span className="block">Con factura</span>}</p>}
+        {margen && <p title={`${margen.nombre} · ${linea.cotizador_factura ? "con" : "sin"} factura`} className={cn(SECUNDARIO, "whitespace-nowrap")}>Margen {Number(margen.porcentaje)}%</p>}
+        {sinFactura && <p className={cn(SECUNDARIO, "whitespace-nowrap font-medium text-amber-800")}>Sin factura</p>}
       </td>
       <CeldasDescuento subtotal={subtotal}
         porcentaje={<input {...casillaPorcentaje} aria-label={`Descuento % ${de}`} disabled={bloqueada} className={cn(CAMPO, NUMERO, borde(false))} />}

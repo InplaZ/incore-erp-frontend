@@ -24,7 +24,7 @@ import { usePrecioCotizador } from "../utils/precioCotizador";
 import { PesoProductoCatalogo, PesoProductoNuevo, type PesosProductoResponse } from "../components/ofertas/PesoProducto";
 import { resolverMaterialCotizador } from "@/features/productos/productos.model";
 import CamposPedido, { precioDelPedido, type DatosPedido } from "../components/ofertas/CamposPedido";
-import FilaProducto, { CELDA, DetalleProducto, ListaProductos, PesosLinea, PRINCIPAL, PrecioUnidad } from "../components/ofertas/FilaProducto";
+import FilaProducto, { CELDA, DetalleProducto, ListaProductos, PesosLinea, PRINCIPAL, PrecioUnidad, UnidadesAproximadas } from "../components/ofertas/FilaProducto";
 import VentanaActividad from "../components/actividades/VentanaActividad";
 import CatalogoOfertaModal from "../components/ofertas/CatalogoOfertaModal";
 import { DetalleCierre } from "../components/ofertas/MotivoCierre";
@@ -908,8 +908,8 @@ export default function RequerimientoDetallePage() {
                             {Boolean(enRevision.motivos_no_viable?.length) && <MotivosNoViable motivos={enRevision.motivos_no_viable!} />}
                         </div>}
                     >
-                        <td className={CELDA}><p className={PRINCIPAL}>{cantidadConUnidad(detalle.cantidad, detalle.unidad_comercial)}</p></td>
-                        <PesosLinea tipo={esBobinaLinea ? "bobina" : "bolsa"} unidad={detalle.unidad_comercial} kilos={Number(detalle.peso_kg) || 0} pesoUnitario={detalle.peso_unitario_kg} />
+                        <td className={CELDA}><p className={PRINCIPAL}>{cantidadConUnidad(detalle.cantidad, detalle.unidad_comercial)}</p><UnidadesAproximadas tipo={esBobinaLinea ? "bobina" : "bolsa"} unidad={detalle.unidad_comercial} kilos={Number(detalle.peso_kg) || 0} pesoUnitario={detalle.peso_unitario_kg} /></td>
+                        <PesosLinea kilos={Number(detalle.peso_kg) || 0} pesoUnitario={detalle.peso_unitario_kg} />
                         <td className={CELDA}><p className={`${PRINCIPAL} justify-end`}>{dinero(Number(detalle.precio_lista || 0) * (1 - Number(detalle.descuento_porcentaje || 0) / 100))}</p></td>
                         <td className={`${CELDA} text-right`}>
                             <p className={`${PRINCIPAL} justify-end font-bold`}>{dinero(importe)}</p>
