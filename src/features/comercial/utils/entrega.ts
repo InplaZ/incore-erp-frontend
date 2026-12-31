@@ -45,6 +45,28 @@ export function fechaRecordatorioEnvio(hoy = new Date()): string {
   return fechaIso(fecha);
 }
 
+/** Fechas cercanas para el recordatorio. No pasan de dos días porque al tercero la oferta se cierra. */
+export function atajosRecordatorio(ahora = new Date()) {
+  const enDosHoras = new Date(ahora.getTime() + 2 * 60 * 60 * 1000);
+  const manana = new Date(ahora);
+  manana.setDate(manana.getDate() + 1);
+  return [
+    { nombre: "En 2 horas", fecha: fechaIso(enDosHoras), hora: `${String(enDosHoras.getHours()).padStart(2, "0")}:${String(enDosHoras.getMinutes()).padStart(2, "0")}` },
+    { nombre: "Mañana", fecha: fechaIso(manana), hora: "09:00" },
+    { nombre: "En 2 días", fecha: fechaRecordatorioEnvio(ahora), hora: "09:00" },
+  ];
+}
+
+export type MedioEnvioComercial = "telefono" | "email" | "whatsapp" | "presencial" | "videollamada" | "otro";
+
+const TEXTO_ENVIO: Record<MedioEnvioComercial, string> = {
+  whatsapp: "Enviada por WhatsApp", email: "Enviada por correo", telefono: "Comunicada por teléfono",
+  presencial: "Entregada en persona", videollamada: "Presentada por videollamada", otro: "",
+};
+
+/** Lo que se guarda del envío: lo escrito o, si no se escribió nada, el medio. Con «Otro» hay que describirlo. */
+export const detalleDelEnvio = (medio: MedioEnvioComercial, detalle: string) => detalle.trim() || TEXTO_ENVIO[medio];
+
 /** «Crédito 15 días» → 15; cualquier otra forma de pago no da crédito. */
 export function diasCreditoDeFormaPago(formaPago?: string | null): number {
   const coincidencia = /cr[eé]dito\s+(\d+)/i.exec(formaPago ?? "");

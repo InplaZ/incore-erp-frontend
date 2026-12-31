@@ -54,7 +54,7 @@ import { PesoProductoCatalogo, PesoProductoNuevo, type PesosProductoResponse } f
 import { useRegreso } from "../regreso";
 import { respuestaError } from "../utils/respuestaError";
 import { lineaProductoSolicitado } from "@/features/comercial/utils/productoSolicitado";
-import { dinero, kilosDeLinea, sumaKilos, unidadDelPedido, ventaPorSegunUnidad } from "@/features/comercial/utils/peso";
+import { dinero, kilosDeLinea, totalesDeLineas, unidadDelPedido, ventaPorSegunUnidad } from "@/features/comercial/utils/peso";
 import RequerimientoStepBusquedaProducto from "../components/requerimientos/RequerimientoStepBusquedaProducto";
 import RequerimientoStepDetalles from "../components/requerimientos/RequerimientoStepDetalles";
 import RequerimientoStepEntrega from "../components/requerimientos/RequerimientoStepEntrega";
@@ -85,7 +85,7 @@ import RegistrarEnvioComercialModal, { type MedioEnvioComercial } from "../compo
 import OfertaCondicionesForm, { type OfertaCondiciones } from "../components/ofertas/OfertaCondicionesForm";
 import OfertaSeguimientoTimeline from "../components/ofertas/OfertaSeguimientoTimeline";
 import RegistrarComunicacionModal from "../components/RegistrarComunicacionModal";
-import { PLAZO_ENTREGA_MAXIMO, PLAZO_ENTREGA_MINIMO, fechaRecordatorioEnvio, plazoEntregaValido } from "../utils/entrega";
+import { PLAZO_ENTREGA_MAXIMO, PLAZO_ENTREGA_MINIMO, detalleDelEnvio, fechaRecordatorioEnvio, plazoEntregaValido } from "../utils/entrega";
 import NuevaActividadModal from "../components/actividades/NuevaActividadModal";
 import AvisoSinGuardar from "../components/ofertas/AvisoSinGuardar";
 import NuevaOfertaModal from "../components/ofertas/NuevaOfertaModal";
@@ -144,6 +144,12 @@ interface CotizacionMetaBorrador extends CotizacionFormData {
   departamentoEntrega: DepartamentoBolivia | "";
   empresaTransporte: string;
   sucursalEntrega: SucursalEntrega | "";
+}
+
+/** Un producto nuevo entra con el margen y la factura del último: suelen ser los mismos para el cliente. */
+function precioComoElAnterior(lineas: CotizacionLineaBorrador[]) {
+  const anterior = lineas.findLast((linea) => linea.cotizador_margen_id);
+  return { cotizador_margen_id: anterior?.cotizador_margen_id ?? "", cotizador_factura: anterior?.cotizador_factura ?? false };
 }
 
 function importeLineaCotizacion(linea: CotizacionLineaBorrador) {
@@ -594,7 +600,8 @@ export default function RequerimientosPage() {
       .filter(Boolean)
       .join(" ")
       .trim();
-    return [...new Set([cuenta.nombre_comercial.trim(), nombreCompleto, cuenta.razon_social.trim()].filter(Boolean))].join(" · ") || "Sin nombre";
+    // Un solo nombre, con el mismo orden que la oferta guardada.
+    return cuenta.nombre_comercial.trim() || nombreCompleto || cuenta.razon_social.trim() || "Sin nombre";
   };
 
 
@@ -633,6 +640,12 @@ export default function RequerimientosPage() {
     () => lineasCotizacion.reduce((total, linea) => total + importeLineaCotizacion(linea), 0),
     [lineasCotizacion],
   );
+  const totalesLineas = totalesDeLineas(lineasCotizacion.map((linea) => ({ ...linea, tipo: linea.tipo_producto })));
+  const [verDescuento, setVerDescuento] = useState(false);
+  // Queda a la vista aunque vuelva a 0 mientras se escribe.
+  if (totalesLineas.conDescuento && !verDescuento) setVerDescuento(true);
+  const puedeDescontar = lineasCotizacion.length > 0 && !totalesLineas.conDescuento
+    && (versionEnEdicion?.estado ?? ofertaPersistida?.estado ?? "borrador") === "borrador";
   // Solo se puede registrar el envío directamente cuando todos los productos
   // nuevos tienen una evaluación automática favorable. Los no_viables (o sin
   // resultado) deben guardarse como borrador para revisión de Producción.
@@ -780,10 +793,9 @@ export default function RequerimientosPage() {
       unidad_comercial: unidadDelPedido(producto.unidad_medida, producto.especificacion_bobina ? "bobina" : "bolsa"),
       venta_por: ventaPorSegunUnidad(producto.unidad_medida, producto.especificacion_bobina ? "bobina" : "bolsa"),
       peso_kg: null,
-      cotizador_margen_id: "",
+      ...precioComoElAnterior(actuales),
       cotizador_mano_obra_kg: cotizador.manoObra,
       cotizador_costos_indirectos_kg: cotizador.costosIndirectos,
-      cotizador_factura: false,
       nombre: producto.producto_nombre,
       codigo: producto.producto_codigo,
     }]);
@@ -1520,7 +1532,6 @@ export default function RequerimientosPage() {
         version={versionEnEdicion ? String(versionEnEdicion.version).padStart(2, "0") : ofertaPersistida ? String(ofertaPersistida.version).padStart(2, "0") : null}
         estado={versionEnEdicion?.estado ?? ofertaPersistida?.estado ?? "Preparación temporal"}
         cantidad={lineasCotizacion.length}
-        kilosTotales={sumaKilos(lineasCotizacion.map(kilosDeLinea))}
         total={dinero(totalOferta)}
         evidenciaRegistrada={evidenciaRegistrada}
         pestañaActiva={pestañaOferta}
@@ -1571,12 +1582,13 @@ export default function RequerimientosPage() {
         volverA={regreso.nombre}
         onBack={() => (ofertaSinGuardar ? setDestinoPendiente(regreso.ruta) : navigate(regreso.ruta))}
         onAddProduct={() => setMostrarCatalogo(true)}
+        descuento={puedeDescontar ? { visible: verDescuento, onCambio: () => setVerDescuento(!verDescuento) } : undefined}
         onSend={() => { setErrorEnvio(""); setMostrarEnvioModal(true); }}
         canSend={!ofertaAjena && lineasCotizacion.length > 0 && !hayProductoNuevoSinViabilidadFavorable}
         onSaveDraft={!ofertaAjena && lineasCotizacion.some((linea) => !linea.persistida) ? () => void guardarCotizacion() : undefined}
         onPdf={idVersionConsultada ? () => void descargarPdf(idVersionConsultada) : undefined}
       >
-        {!lineasCotizacion.length ? <div className="py-12 text-center text-sm text-slate-500">Agrega un producto homologado o crea uno comercial nuevo.</div> : <ListaProductos precio="Margen">
+        {!lineasCotizacion.length ? <div className="py-12 text-center text-sm text-slate-500">Agrega un producto homologado o crea uno comercial nuevo.</div> : <ListaProductos verDescuento={verDescuento} totales={totalesLineas}>
           {lineasCotizacion.map((linea, indice) => {
             const subtotal = importeLineaCotizacion(linea);
             const { motivo, desglose } = calcularPrecio(linea.especificacion, linea);
@@ -1602,7 +1614,7 @@ export default function RequerimientosPage() {
               onQuitar={() => void quitarLinea(linea)}
               onActualizar={linea.persistida ? () => void actualizarLinea(linea) : undefined}
             >
-              <CostosCotizador valor={linea} manoObra={cotizador.manoObra} costosIndirectos={cotizador.costosIndirectos} desglose={desglose} descuento={linea.descuento_porcentaje} bloqueada={bloqueada} onCambio={(cambios) => cambiarLinea(linea.key, cambios)} />
+              <CostosCotizador valor={linea} margenes={margenesCotizador} faltaMargen={!linea.cotizador_margen_id && !(Number(linea.precio_lista) > 0)} manoObra={cotizador.manoObra} costosIndirectos={cotizador.costosIndirectos} desglose={desglose} descuento={linea.descuento_porcentaje} bloqueada={bloqueada} onCambio={(cambios) => cambiarLinea(linea.key, cambios)} />
               {/* Aquí se calcula el peso, que ya se ve en la fila; solo aparece si falta, para decir por qué. */}
               <div hidden={Number(linea.peso_unitario_kg) > 0}>{linea.producto_version_id ? <PesoProductoCatalogo
                   productoVersionId={linea.producto_version_id}
@@ -2136,7 +2148,7 @@ export default function RequerimientosPage() {
         />
       )}
 
-      <RegistrarEnvioComercialModal open={mostrarEnvioModal} pending={formalizarCotizacion.isPending} medio={medioEnvio} detalle={detalleEnvio} archivo={archivoEnvio} recordatorio={recordatorioEnvio} fechaRecordatorio={fechaRecordatorioEnvio} horaRecordatorio={horaRecordatorioEnvio} error={errorEnvio} onClose={() => setMostrarEnvioModal(false)} onMedio={setMedioEnvio} onDetalle={setDetalleEnvio} onArchivo={setArchivoEnvio} onFileError={setErrorEnvio} onRecordatorio={setRecordatorioEnvio} onFechaRecordatorio={(fecha) => { setFechaRecordatorioEnvio(fecha); setErrorEnvio(""); }} onHoraRecordatorio={(hora) => { setHoraRecordatorioEnvio(hora); setErrorEnvio(""); }} onConfirm={() => void guardarCotizacion({ medio: medioEnvio, detalle: detalleEnvio.trim(), recordatorio: recordatorioEnvio, fecha: fechaRecordatorioEnvio, hora: horaRecordatorioEnvio }, archivoEnvio)} />
+      <RegistrarEnvioComercialModal open={mostrarEnvioModal} pending={formalizarCotizacion.isPending} medio={medioEnvio} detalle={detalleEnvio} archivo={archivoEnvio} recordatorio={recordatorioEnvio} fechaRecordatorio={fechaRecordatorioEnvio} horaRecordatorio={horaRecordatorioEnvio} error={errorEnvio} onClose={() => setMostrarEnvioModal(false)} onMedio={setMedioEnvio} onDetalle={setDetalleEnvio} onArchivo={setArchivoEnvio} onFileError={setErrorEnvio} onRecordatorio={setRecordatorioEnvio} onFechaRecordatorio={(fecha) => { setFechaRecordatorioEnvio(fecha); setErrorEnvio(""); }} onHoraRecordatorio={(hora) => { setHoraRecordatorioEnvio(hora); setErrorEnvio(""); }} onConfirm={() => void guardarCotizacion({ medio: medioEnvio, detalle: detalleDelEnvio(medioEnvio, detalleEnvio), recordatorio: recordatorioEnvio, fecha: fechaRecordatorioEnvio, hora: horaRecordatorioEnvio }, archivoEnvio)} />
 
       {mostrarCotizacion && <CotizacionModal
         open
@@ -2210,7 +2222,7 @@ export default function RequerimientosPage() {
 
           setLineasCotizacion((actuales) => [
             ...actuales,
-            nuevaLinea,
+            { ...nuevaLinea, ...precioComoElAnterior(actuales) },
           ]);
           setLineaReciente(nuevaLinea.key);
 

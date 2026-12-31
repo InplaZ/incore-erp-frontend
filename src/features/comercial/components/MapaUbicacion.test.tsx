@@ -23,6 +23,7 @@ vi.mock("../utils/mapa", async (original) => ({
 
 import SelectorUbicacion from "./MapaUbicacion";
 import { CIUDADES, buscarDepartamento, departamentoDeCiudad, leerCoordenadas } from "../utils/mapa";
+import { leerDireccion } from "../utils/mapaGoogle";
 
 type Valor = Parameters<typeof SelectorUbicacion>[0]["value"];
 let valor: Valor;
@@ -161,6 +162,18 @@ describe("Punto en el mapa", () => {
 });
 
 describe("Lectura de datos del mapa", () => {
+  it("si Google no conoce la calle, usa el nombre del lugar y nunca un «0»", () => {
+    const elAlto = { texto: "El Alto", types: ["locality"] };
+    const cero = { texto: "0", types: ["street_number"] };
+    const calle = { texto: "Av. 6 de Marzo", types: ["route"] };
+    expect(leerDireccion([cero, elAlto], "0, El Alto, Bolivia", "Inplaz").direccion).toBe("Inplaz");
+    expect(leerDireccion([elAlto], "F2X5+8Q, El Alto, Bolivia", "Inplaz").direccion).toBe("Inplaz");
+    expect(leerDireccion([cero, calle, elAlto], "Av. 6 de Marzo 0, El Alto", "Inplaz").direccion).toBe("Av. 6 de Marzo");
+    expect(leerDireccion([{ texto: "120", types: ["street_number"] }, calle], "", "Inplaz").direccion).toBe("Av. 6 de Marzo 120");
+    expect(leerDireccion([elAlto], "Parque Industrial, El Alto", "Inplaz").direccion).toBe("Parque Industrial");
+    expect(leerDireccion([cero, elAlto]).direccion).toBe("");
+  });
+
   it("reconoce coordenadas y enlaces de Google Maps", () => {
     const punto = { lat: -16.5105, lng: -68.1271 };
     for (const texto of [

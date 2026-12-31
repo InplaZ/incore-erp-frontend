@@ -1,7 +1,6 @@
 //ARCHIVO DONDE SE MUESTRA LAS PESTAÑAS DE OPCIONES : PRODUCTOS, CONDICIONES, SEGUIMIENTO, VERSIONES.
 import type { ReactNode } from "react";
-import { ArrowLeft } from "lucide-react";
-import { numero as formatoNumero } from "../../utils/peso";
+import { ArrowLeft, PackagePlus } from "lucide-react";
 
 export default function OfertaComercialDetalle({
   cliente,
@@ -10,7 +9,6 @@ export default function OfertaComercialDetalle({
   version,
   estado,
   cantidad,
-  kilosTotales,
   total,
   precioPromedioPorKg,
   moneda = "Bs",
@@ -28,6 +26,7 @@ export default function OfertaComercialDetalle({
   onBack,
   volverA = "Ofertas comerciales",
   onAddProduct,
+  descuento,
   onSend,
   onSaveDraft,
   canSend = true,
@@ -44,7 +43,6 @@ export default function OfertaComercialDetalle({
   estado: string;
   cantidad: number;
   /** Suma de los kilos; sin dato mientras falte el peso de algún producto. */
-  kilosTotales?: number;
   total: string;
   precioPromedioPorKg?: string | null;
   moneda?: string;
@@ -65,6 +63,8 @@ export default function OfertaComercialDetalle({
   /** Nombre de la pantalla a la que lleva `onBack`. */
   volverA?: string;
   onAddProduct: () => void;
+  /** Botón que muestra u oculta las casillas de descuento; sin él no aparece. */
+  descuento?: { visible: boolean; onCambio: () => void };
   onSend: () => void;
   onSaveDraft?: () => void;
   canSend?: boolean;
@@ -75,7 +75,7 @@ export default function OfertaComercialDetalle({
 }) {
   return <main className="min-h-[calc(100dvh-5rem)] -m-4 space-y-5 bg-slate-100 p-4 sm:-m-6 sm:p-6">
     <header className="flex flex-wrap items-start justify-between gap-3">
-      <div><h1 className="text-2xl font-bold text-slate-900">{numero ? `${numero}${version ? ` · V${version}` : ""}` : "Oferta en preparación"}</h1><p className="mt-1 text-sm text-slate-500">{cliente}{contacto && ` · Contacto: ${contacto}`}</p></div>
+      <div><h1 className="text-2xl font-bold text-slate-900">{numero ? `${numero}${version ? ` · V${version}` : ""}` : "Oferta en preparación"}</h1><p className="mt-1 text-sm text-slate-600"><b className="text-lg font-bold text-blue-700">{cliente}</b>{contacto && ` · Contacto: ${contacto}`}</p></div>
       <div className="flex items-center gap-2"><button type="button" onClick={onBack} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700"><ArrowLeft className="h-4 w-4" /> {volverA}</button><span className={`rounded-full px-3 py-1.5 text-xs font-semibold ${estado.toLocaleLowerCase("es").includes("rechaz") ? "bg-rose-100 text-rose-800" : "bg-slate-200 text-slate-700"}`}>{estado}</span></div>
     </header>
     <nav aria-label="Secciones de la oferta" className="flex flex-wrap gap-2">
@@ -84,16 +84,19 @@ export default function OfertaComercialDetalle({
       <button type="button" onClick={() => onPestaña?.("seguimiento")} aria-current={pestañaActiva === "seguimiento" ? "page" : undefined} className={`rounded-lg px-4 py-2.5 text-xs font-semibold ${pestañaActiva === "seguimiento" ? "bg-blue-700 text-white" : "border border-slate-200 bg-white text-slate-700"}`}>◷ Seguimiento</button>
       <button type="button" onClick={() => onPestaña?.("versiones")} disabled={!allowVersionsTab} aria-current={pestañaActiva === "versiones" ? "page" : undefined} className={`rounded-lg px-4 py-2.5 text-xs font-semibold ${pestañaActiva === "versiones" ? "bg-blue-700 text-white" : "border border-slate-200 bg-white text-slate-700"} disabled:cursor-not-allowed disabled:opacity-60`}>▤ Versiones ({versionCount ?? (version ? Number(version) : 0)})</button>
     </nav>
-    <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(280px,330px)]">
+    <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_260px] 2xl:grid-cols-[minmax(0,1fr)_300px]">
       <section className="min-w-0 space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         {pestañaActiva === "condiciones" ? condiciones : pestañaActiva === "seguimiento" ? seguimiento : pestañaActiva === "versiones" ? versiones : <>
-          <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-lg font-bold text-slate-900">Carrito de productos</h2><p className="mt-2 text-xs text-slate-500">{cantidad ? `${cantidad} ${cantidad === 1 ? "producto" : "productos"}${kilosTotales ? ` · ${formatoNumero(kilosTotales)} kg en total` : ""}` : "Agrega los productos que pide el cliente"}</p></div><button type="button" onClick={onAddProduct} disabled={!allowAddProduct} className="rounded-lg bg-blue-700 px-4 py-2.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">＋ Agregar producto</button></div>
+          <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-bold text-slate-900">Carrito de productos</h2>{!cantidad && <p className="mt-2 text-xs text-slate-500">Agrega los productos que pide el cliente</p>}</div><div className="flex flex-wrap items-center gap-2">
+            {descuento && <button type="button" aria-pressed={descuento.visible} onClick={descuento.onCambio} className="rounded-lg border border-blue-300 bg-white px-3 py-2.5 text-xs font-semibold text-blue-800 hover:bg-blue-50">{descuento.visible ? "Ocultar descuento" : "+ Descuento"}</button>}
+            <button type="button" onClick={onAddProduct} disabled={!allowAddProduct} className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-4 py-2.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"><PackagePlus className="h-4 w-4" /> Agregar producto</button>
+          </div></div>
           {children}
         </>}
       </section>
       <aside className="min-w-0 xl:sticky xl:top-20 space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-        <div><h2 className="font-bold text-slate-900">Acciones y estado</h2><p className="mt-3 border-b border-slate-200 pb-4 text-xs text-slate-500">{cliente} · {cantidad} {cantidad === 1 ? "producto" : "productos"}{version ? ` · V${version}` : ""}</p></div>
-        <div className="min-w-0 border-b border-slate-200 pb-4"><p className="text-xs text-slate-500">Valor actual</p><p className="mt-1 break-words text-2xl font-bold text-slate-900 sm:text-3xl">{moneda} {total}</p><span className="mt-3 inline-flex max-w-full rounded-full bg-amber-100 px-3 py-1.5 text-[10px] font-semibold text-amber-800">{estado}</span>{accionPrincipal && <div className="mt-4">{accionPrincipal}</div>}</div>
+        <h2 className="border-b border-slate-200 pb-4 font-bold text-slate-900">Acciones y estado</h2>
+        <div className="min-w-0 border-b border-slate-200 pb-4"><p className="text-xs text-slate-500">Valor actual</p><p className="mt-1 break-words text-2xl font-bold text-slate-900 sm:text-3xl">{moneda} {total}</p>{accionPrincipal && <div className="mt-4">{accionPrincipal}</div>}</div>
         {precioPromedioPorKg != null && (
           <div className="border-b border-slate-200 pb-4">
             <p className="text-xs text-slate-500">
