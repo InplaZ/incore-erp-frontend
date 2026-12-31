@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { fechasRapidas, nombreDelDia } from "../agenda.model";
+import { aCampo, nombreDelDia } from "../agenda.model";
 import type { ActividadComercial, MovimientoNegociacion, OfertaNegociacion } from "../comercial.types";
 
 const contactar = vi.fn();
@@ -109,9 +109,13 @@ describe("Mi agenda", () => {
     expect((ventana.getByRole("button", { name: /^Solo guardar/ }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(ventana.getByRole("button", { name: /^Hablar otro día/ }));
     expect(contactar).not.toHaveBeenCalled();
-    fireEvent.click(ventana.getByRole("button", { name: "En 1 semana" }));
+    fireEvent.change(ventana.getByLabelText("¿Qué día?"), { target: { value: en(7).slice(0, 10) } });
+    // Sin hora no se guarda.
+    expect((ventana.getByRole("button", { name: "Guardar fecha" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(ventana.getByLabelText(/^¿A qué hora/), { target: { value: "15:45" } });
     fireEvent.click(ventana.getByRole("button", { name: "Guardar fecha" }));
     await waitFor(() => expect(contactar).toHaveBeenCalled());
+    expect(aCampo(new Date(contactar.mock.calls[0][0].datos.fecha))).toMatch(/T15:45$/);
     expect(new Date(contactar.mock.calls[0][0].datos.fecha).getTime()).toBeGreaterThan(Date.now() + 5 * DIA);
   });
 
@@ -128,10 +132,49 @@ describe("Mi agenda", () => {
     abrir();
     fireEvent.click(tarjeta(/^Terminadas/));
     expect(visibles()).toEqual(["OF-3", "OF-4", "OF-5"]);
-    expect(screen.getByRole("link", { name: "Ver pedido" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Ver pedido PED-92" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Registrar contacto" })).toBeNull();
     fireEvent.click(boton(/Rechazada/));
     expect(within(screen.getByRole("dialog")).getByText("Precio")).toBeTruthy();
+  });
+
+  it("lo agendado para un pedido se ve en su fecha y dice de qué pedido es", async () => {
+    // De la oferta 3, ya aceptada: lo pendiente aparece; lo hecho queda en su conversación.
+    actividades = [actividad(20, 0, { solicitud_comercial: 103 }), actividad(21, 0, { solicitud_comercial: 103, estado: "completada" }),
+      actividad(22, 0, { solicitud_comercial: 103, tipo: "seguimiento" }), actividad(23, 0, { solicitud_comercial: 104 })];
+    abrir();
+    expect(visibles()).toEqual(expect.arrayContaining(["OF-1", "Actividad 20", "Actividad 23"]));
+    expect(visibles()).not.toContain("Actividad 21");
+    expect(visibles()).not.toContain("Actividad 22");
+    expect(screen.getByRole("link", { name: "Pedido PED-92" }).getAttribute("href")).toBe("/pedido?pedido=92");
+    expect(screen.queryByRole("link", { name: "Crear oferta" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Buscar en toda la agenda"), { target: { value: "ped-92" } });
+    expect(visibles()).toEqual(["Actividad 20", "OF-3"]);
+  });
+
+  it("desde un pedido se agenda su seguimiento", () => {
+    abrir();
+    fireEvent.click(tarjeta(/^Terminadas/));
+    fireEvent.click(within(screen.getByRole("table")).getByRole("button", { name: "Agendar seguimiento" }));
+    const ventana = within(screen.getByRole("dialog", { name: "Agendar seguimiento" }));
+    expect((ventana.getByLabelText(/^¿Es por un pedido u oferta/) as HTMLSelectElement).selectedOptions[0].text).toBe("PED-92 · Bolsa negra");
+  });
+
+  it("al editar, cambiar el día conserva la hora y la hora se puede cambiar", async () => {
+    actividades = [actividad(8, 0)];
+    ofertas = [];
+    abrir();
+    fireEvent.click(boton("Más acciones para Actividad 8"));
+    fireEvent.click(screen.getByText(/^Editar/));
+    const ventana = within(screen.getByRole("dialog", { name: "Editar actividad" }));
+    const hora = ventana.getByLabelText(/^¿A qué hora/) as HTMLInputElement;
+    const antes = hora.value;
+    fireEvent.change(ventana.getByLabelText("¿Qué día?"), { target: { value: en(7).slice(0, 10) } });
+    expect(hora.value).toBe(antes);
+    fireEvent.change(hora, { target: { value: "16:20" } });
+    fireEvent.click(ventana.getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(() => expect(actualizar).toHaveBeenCalled());
+    expect(aCampo(new Date(actualizar.mock.calls[0][0].data.fecha_programada))).toMatch(/T16:20$/);
   });
 
   it("las de otra ejecutiva se consultan sin registrar", () => {
@@ -225,13 +268,5 @@ describe("Mi agenda", () => {
 describe("Fechas de la agenda", () => {
   it("nombra los días", () => {
     expect(nombreDelDia(new Date(2026, 11, 25), new Date(2026, 11, 24, 23))).toMatch(/^Mañana, viernes/);
-  });
-
-  it("los atajos evitan el fin de semana", () => {
-    const viernes = new Date(2026, 11, 25, 17, 40);
-    const atajos = fechasRapidas(viernes);
-    expect(atajos[0].nombre).toBe("Lunes 9:00");
-    expect(atajos.every(({ fecha }) => fecha.getDay() !== 0 && fecha.getDay() !== 6)).toBe(true);
-    expect(fechasRapidas(new Date(2026, 11, 24, 9, 10))[0].nombre).toBe("Más tarde hoy");
   });
 });

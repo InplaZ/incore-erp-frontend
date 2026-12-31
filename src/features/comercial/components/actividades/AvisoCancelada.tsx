@@ -24,6 +24,7 @@ export default function AvisoCancelada({ actividad, onClose }: { actividad: Acti
       title="Actividad cancelada"
       description={`«${actividad.descripcion}» queda guardada en Canceladas.`}
       accion={{ texto: actualizar.isPending ? "Deshaciendo…" : "Deshacer", onClick: () => { if (!actualizar.isPending) void deshacer(); } }}
+      enCurso={actualizar.isPending}
       onClose={onClose}
     />
   );

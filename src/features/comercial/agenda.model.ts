@@ -70,25 +70,5 @@ export function aCampo(fecha: Date): string {
   return new Date(fecha.getTime() - fecha.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
 
-/** Atajos para no escribir la fecha a mano; evita sábados y domingos. */
-export function fechasRapidas(ahora: Date): { nombre: string; fecha: Date }[] {
-  const a = (dias: number, hora: number) => {
-    const fecha = inicioDelDia(ahora);
-    fecha.setDate(fecha.getDate() + dias);
-    while (fecha.getDay() === 0 || fecha.getDay() === 6) fecha.setDate(fecha.getDate() + 1);
-    fecha.setHours(hora);
-    return fecha;
-  };
-  const enUnasHoras = new Date(ahora.getTime() + 3 * 3_600_000);
-  enUnasHoras.setMinutes(enUnasHoras.getMinutes() < 30 ? 30 : 60, 0, 0);
-  const manana = a(1, 9);
-  return [
-    ...(diasEntre(ahora, enUnasHoras) === 0 && enUnasHoras.getHours() < 19 ? [{ nombre: "Más tarde hoy", fecha: enUnasHoras }] : []),
-    { nombre: diasEntre(ahora, manana) === 1 ? "Mañana 9:00" : "Lunes 9:00", fecha: manana },
-    { nombre: "En 3 días", fecha: a(3, 9) },
-    { nombre: "En 1 semana", fecha: a(7, 9) },
-  ];
-}
-
 /** También si se le agregó texto: «Rechaza propuesta por el precio». */
 export const esRechazo = (resultado: string) => resultado.trim().toLowerCase().startsWith("rechaza propuesta");

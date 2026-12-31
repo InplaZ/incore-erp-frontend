@@ -51,6 +51,7 @@ import type { ProductoBase } from "@/features/productos/productos.types";
 import { MOTIVO_PRECIO, usePrecioCotizador } from "../utils/precioCotizador";
 import CostosCotizador from "../components/ofertas/CostosCotizador";
 import { PesoProductoCatalogo, PesoProductoNuevo, type PesosProductoResponse } from "../components/ofertas/PesoProducto";
+import { useRegreso } from "../regreso";
 import { respuestaError } from "../utils/respuestaError";
 import { lineaProductoSolicitado } from "@/features/comercial/utils/productoSolicitado";
 import { dinero, kilosDeLinea, totalesDeLineas, unidadDelPedido, ventaPorSegunUnidad } from "@/features/comercial/utils/peso";
@@ -178,6 +179,7 @@ function recordatorioInicial() {
 
 export default function RequerimientosPage() {
   const navigate = useNavigate();
+  const { regreso, estado: estadoRegreso } = useRegreso();
   const [searchParams] = useSearchParams();
   const cotizacionVersionId = Number(searchParams.get("cotizacion_version_id") || 0);
   const [vistaOferta, setVistaOferta] = useState<"seleccion_cliente" | "detalle_oferta">(cotizacionVersionId ? "detalle_oferta" : "seleccion_cliente");
@@ -472,8 +474,11 @@ export default function RequerimientosPage() {
   const [toast, setToast] = useState(false);
   const [toastTitle, setToastTitle] = useState("");
   const [toastDescription, setToastDescription] = useState("");
+  /** Solo lo que salió bien se cierra solo. */
+  const [toastTipo, setToastTipo] = useState<"success" | "warning" | "error">("success");
 
-  const mostrarToast = (title: string, description: string) => {
+  const mostrarToast = (title: string, description: string, tipo: "success" | "warning" | "error" = "success") => {
+    setToastTipo(tipo);
     setToastTitle(title);
     setToastDescription(description);
     setToast(true);
@@ -602,7 +607,7 @@ export default function RequerimientosPage() {
 
   const iniciarPreparacionOferta = () => {
     if (!cuentaComercialId) {
-      mostrarToast("Cliente requerido", "Selecciona un cliente para continuar.");
+      mostrarToast("Cliente requerido", "Selecciona un cliente para continuar.", "warning");
       return;
     }
 
@@ -654,12 +659,12 @@ export default function RequerimientosPage() {
 
   const guardarCondiciones = async () => {
     if (!plazoEntregaValido(condicionesOferta.plazo_entrega_dias)) {
-      mostrarToast("Plazo de entrega", MENSAJE_PLAZO_ENTREGA);
+      mostrarToast("Plazo de entrega", MENSAJE_PLAZO_ENTREGA, "warning");
       return;
     }
     const idVersion = versionActivaId || cotizacionVersionId;
     if (!idVersion) {
-      mostrarToast("Falta guardar la oferta", "Las condiciones se guardarán junto con la oferta cuando agregues un producto y presiones «Guardar borrador».");
+      mostrarToast("Falta guardar la oferta", "Las condiciones se guardarán junto con la oferta cuando agregues un producto y presiones «Guardar borrador».", "warning");
       return;
     }
     try {
@@ -683,19 +688,19 @@ export default function RequerimientosPage() {
     } catch (error: unknown) {
       const response = (error as { response?: { data?: Record<string, unknown> } })?.response?.data;
       const detail = response ? Object.values(response).flat().join(" ") : "";
-      mostrarToast("Error al guardar", detail || (error instanceof Error ? error.message : "No se pudieron guardar las condiciones."));
+      mostrarToast("Error al guardar", detail || (error instanceof Error ? error.message : "No se pudieron guardar las condiciones."), "error");
     }
   };
 
   const prepararNuevaVersion = async (motivo: MotivoVersion) => {
     const cotizacionId = versionEnEdicion?.cotizacion || ofertaPersistida?.cotizacion;
     if (!cotizacionId) {
-      mostrarToast("Oferta no disponible", "No se puede crear otra versión antes de que la oferta exista en el backend.");
+      mostrarToast("Oferta no disponible", "No se puede crear otra versión antes de que la oferta exista en el backend.", "error");
       return;
     }
     const solicitudIdDestino = solicitudEnEdicion?.solicitud.id;
     if (!solicitudIdDestino) {
-      mostrarToast("Solicitud no disponible", "No se pudo identificar la solicitud a la que pertenece la oferta.");
+      mostrarToast("Solicitud no disponible", "No se pudo identificar la solicitud a la que pertenece la oferta.", "error");
       return;
     }
     try {
@@ -704,10 +709,10 @@ export default function RequerimientosPage() {
       setVersionActivaId(resultado.cotizacion_version);
       setOfertaPersistida((actual) => actual ? { ...actual, version: resultado.version, estado: resultado.estado, cotizacion: resultado.cotizacion } : actual);
       setPestañaOferta("productos");
-      navigate(`/requerimientos/${solicitudIdDestino}?version=${resultado.cotizacion_version}`);
+      navigate(`/requerimientos/${solicitudIdDestino}?version=${resultado.cotizacion_version}`, { state: estadoRegreso });
     } catch (error: unknown) {
       const response = respuestaError(error);
-      mostrarToast("No se pudo crear la versión", response?.mensaje || response?.detail || "La cotización no está disponible para versionado.");
+      mostrarToast("No se pudo crear la versión", response?.mensaje || response?.detail || "La cotización no está disponible para versionado.", "error");
     }
   };
 
@@ -759,7 +764,7 @@ export default function RequerimientosPage() {
 
   const agregarProductoAlCarrito = (producto: ProductoBusquedaResultado) => {
     if (lineasCotizacion.some((linea) => linea.producto_version_id === producto.version_id)) {
-      mostrarToast("Producto ya agregado", `${producto.producto_codigo} ya está en el carrito.`);
+      mostrarToast("Producto ya agregado", `${producto.producto_codigo} ya está en el carrito.`, "warning");
       return;
     }
     setModoCatalogoExistente(true);
@@ -1046,7 +1051,8 @@ export default function RequerimientosPage() {
         "Error",
         apiMessage ||
         (error instanceof Error ? error.message : "") ||
-        "No se pudo crear la cotización."
+        "No se pudo crear la cotización.",
+        "error"
       );
     }
   };
@@ -1054,7 +1060,7 @@ export default function RequerimientosPage() {
   const guardarCotizacion = async (envio?: { medio: "telefono" | "email" | "whatsapp" | "presencial" | "videollamada" | "otro"; detalle: string; recordatorio: boolean; fecha: string; hora: string }, evidencia?: File | null) => {
     if (!plazoEntregaValido(condicionesOferta.plazo_entrega_dias)) {
       if (envio) setErrorEnvio(MENSAJE_PLAZO_ENTREGA);
-      else mostrarToast("Plazo de entrega", MENSAJE_PLAZO_ENTREGA);
+      else mostrarToast("Plazo de entrega", MENSAJE_PLAZO_ENTREGA, "warning");
       return;
     }
     let fechaRecordatorioIso: string | null = null;
@@ -1181,17 +1187,17 @@ export default function RequerimientosPage() {
       const recordatorioRegistrado = envio?.recordatorio && resultado.envio?.fecha_recordatorio
         ? ` Recordatorio: ${new Date(resultado.envio.fecha_recordatorio).toLocaleString("es-BO", { dateStyle: "medium", timeStyle: "short" })}.`
         : "";
-      mostrarToast(archivoPendiente ? "Oferta guardada; falta el diseño" : resultado.pendiente_aprobacion_tecnica ? (envio ? "Envío bloqueado por revisión técnica" : "Borrador guardado") : envio ? "Envío comercial registrado" : "Borrador guardado", archivoPendiente ? `Cotización ${resultado.numero} guardada, pero no se pudo adjuntar uno o más archivos de diseño. Vuelve a cargarlo.` : resultado.pendiente_aprobacion_tecnica ? `Cotización ${resultado.numero} V${resultado.version} quedó como borrador. Pendientes: ${(resultado.productos_pendientes_tecnicos ?? []).join(", ") || "productos nuevos"}.` : envio ? `Cotización ${resultado.numero} V${resultado.version} registrada con estado ${resultado.estado}.${recordatorioRegistrado}` : `Cotización ${resultado.numero} V${resultado.version} quedó en estado ${resultado.estado}.`);
+      mostrarToast(archivoPendiente ? "Oferta guardada; falta el diseño" : resultado.pendiente_aprobacion_tecnica ? (envio ? "Envío bloqueado por revisión técnica" : "Borrador guardado") : envio ? "Envío comercial registrado" : "Borrador guardado", archivoPendiente ? `Cotización ${resultado.numero} guardada, pero no se pudo adjuntar uno o más archivos de diseño. Vuelve a cargarlo.` : resultado.pendiente_aprobacion_tecnica ? `Cotización ${resultado.numero} V${resultado.version} quedó como borrador. Pendientes: ${(resultado.productos_pendientes_tecnicos ?? []).join(", ") || "productos nuevos"}.` : envio ? `Cotización ${resultado.numero} V${resultado.version} registrada con estado ${resultado.estado}.${recordatorioRegistrado}` : `Cotización ${resultado.numero} V${resultado.version} quedó en estado ${resultado.estado}.`, archivoPendiente || (resultado.pendiente_aprobacion_tecnica && envio) ? "warning" : "success");
       if (resultado.solicitud_comercial && resultado.cotizacion_version) {
         navigate(`/requerimientos/${resultado.solicitud_comercial}?version=${resultado.cotizacion_version}`, {
-          state: { clienteAsignado: resultado.cliente_asignado === true },
+          state: { ...estadoRegreso, clienteAsignado: resultado.cliente_asignado === true },
         });
       }
     } catch (error: unknown) {
       const response = respuestaError(error);
       const message = response?.mensaje || response?.detail || (error instanceof Error ? error.message : "");
       if (envio) setErrorEnvio(message || "No se pudo registrar el envío comercial.");
-      else mostrarToast("Error", message || "No se pudo guardar la cotización.");
+      else mostrarToast("Error", message || "No se pudo guardar la cotización.", "error");
     }
   };
 
@@ -1205,7 +1211,7 @@ export default function RequerimientosPage() {
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {
-      mostrarToast("PDF no disponible", "No se pudo descargar el PDF de esta versión.");
+      mostrarToast("PDF no disponible", "No se pudo descargar el PDF de esta versión.", "error");
     }
   };
 
@@ -1227,7 +1233,7 @@ export default function RequerimientosPage() {
       mostrarToast("Línea actualizada", "Se guardaron cantidad, unidad, precio y descuento.");
     } catch (error) {
       const message = respuestaError(error);
-      mostrarToast("No se pudo actualizar", message?.mensaje || message?.detail || "Intenta nuevamente.");
+      mostrarToast("No se pudo actualizar", message?.mensaje || message?.detail || "Intenta nuevamente.", "error");
     }
   };
 
@@ -1237,7 +1243,7 @@ export default function RequerimientosPage() {
       setLineasCotizacion((actuales) => actuales.filter((item) => item.key !== linea.key));
     } catch (error) {
       const message = respuestaError(error);
-      mostrarToast("No se pudo quitar el producto", message?.mensaje || message?.detail || "Intenta nuevamente.");
+      mostrarToast("No se pudo quitar el producto", message?.mensaje || message?.detail || "Intenta nuevamente.", "error");
     }
   };
 
@@ -1449,7 +1455,8 @@ export default function RequerimientosPage() {
       if (!esProductoNuevo && !productoSeleccionado) {
         mostrarToast(
           "Producto requerido",
-          "Seleccione un producto existente o elija crear uno nuevo."
+          "Seleccione un producto existente o elija crear uno nuevo.",
+          "warning"
         );
         return;
       }
@@ -1511,7 +1518,7 @@ export default function RequerimientosPage() {
 
   return (
     <div className="space-y-6">
-      {vistaOferta === "seleccion_cliente" && <NuevaOfertaModal open cuentas={cuentas ?? []} cuentaId={cuentaComercialId} contactoId={contactoId} onSelect={(cuenta, contacto) => { setCuentaComercialId(cuenta); setContactoId(contacto); }} onContinue={iniciarPreparacionOferta} onCancel={() => navigate("/requerimientoListPage")} />}
+      {vistaOferta === "seleccion_cliente" && <NuevaOfertaModal open cuentas={cuentas ?? []} cuentaId={cuentaComercialId} contactoId={contactoId} onSelect={(cuenta, contacto) => { setCuentaComercialId(cuenta); setContactoId(contacto); }} onContinue={iniciarPreparacionOferta} onCancel={() => navigate(regreso.ruta)} />}
       <AvisoSinGuardar
         activo={ofertaSinGuardar}
         destino={destinoPendiente}
@@ -1572,7 +1579,8 @@ export default function RequerimientosPage() {
                   {Boolean(linea.motivos_no_viable?.length) && <MotivosNoViable motivos={linea.motivos_no_viable!} />}
                 </div>)
             : undefined}
-        onBack={() => (ofertaSinGuardar ? setDestinoPendiente("/requerimientoListPage") : navigate("/requerimientoListPage"))}
+        volverA={regreso.nombre}
+        onBack={() => (ofertaSinGuardar ? setDestinoPendiente(regreso.ruta) : navigate(regreso.ruta))}
         onAddProduct={() => setMostrarCatalogo(true)}
         descuento={puedeDescontar ? { visible: verDescuento, onCambio: () => setVerDescuento(!verDescuento) } : undefined}
         onSend={() => { setErrorEnvio(""); setMostrarEnvioModal(true); }}
@@ -1827,7 +1835,7 @@ export default function RequerimientosPage() {
             </aside>
           </div>
         )}
-        {ultimaVersionCotizacion && <button type="button" onClick={async () => { try { const pdf = await cotizacionesVersionesApi.pdf(ultimaVersionCotizacion!); const url = URL.createObjectURL(pdf); const enlace = document.createElement("a"); enlace.href = url; enlace.download = `oferta-${ultimaVersionCotizacion}.pdf`; enlace.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000); } catch { mostrarToast("PDF no disponible", "No se pudo descargar el PDF de esta versión."); } }} className="rounded-lg border border-border bg-card px-4 py-2.5 text-sm font-medium">↓ PDF de la oferta</button>}
+        {ultimaVersionCotizacion && <button type="button" onClick={async () => { try { const pdf = await cotizacionesVersionesApi.pdf(ultimaVersionCotizacion!); const url = URL.createObjectURL(pdf); const enlace = document.createElement("a"); enlace.href = url; enlace.download = `oferta-${ultimaVersionCotizacion}.pdf`; enlace.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000); } catch { mostrarToast("PDF no disponible", "No se pudo descargar el PDF de esta versión.", "error"); } }} className="rounded-lg border border-border bg-card px-4 py-2.5 text-sm font-medium">↓ PDF de la oferta</button>}
 
         {/* Contenido del paso */}
         <div id="catalogo-productos-oferta" className="min-h-[500px] rounded-xl border border-border bg-card p-6">
@@ -2161,6 +2169,7 @@ export default function RequerimientosPage() {
         open={toast}
         title={toastTitle}
         description={toastDescription}
+        type={toastTipo}
         onClose={() => setToast(false)}
       />
 
@@ -2176,7 +2185,8 @@ export default function RequerimientosPage() {
           if (!solicitado) {
             mostrarToast(
               "Error en la especificación",
-              "No se pudo determinar si el producto es una bolsa o una bobina."
+              "No se pudo determinar si el producto es una bolsa o una bobina.",
+              "error"
             );
             return;
           }
@@ -2227,7 +2237,8 @@ export default function RequerimientosPage() {
               ? `${request.producto.nombre} se añadió a la cotización con evaluación viable.`
               : evaluacionViabilidad?.viable_global === false
                 ? `${request.producto.nombre} se añadió a la cotización como no viable; deberá guardarse como borrador para revisión técnica.`
-                : `${request.producto.nombre} se añadió a la cotización sin evaluación de viabilidad confirmada; deberá guardarse como borrador.`
+                : `${request.producto.nombre} se añadió a la cotización sin evaluación de viabilidad confirmada; deberá guardarse como borrador.`,
+            evaluacionViabilidad?.viable_global === true ? "success" : "warning"
           );
 
           setMostrarNuevoProducto(false);

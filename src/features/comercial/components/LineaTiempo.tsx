@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 
 import { horaDe, nombreDelDia } from "../agenda.model";
 import type { EventoLineaTiempo } from "../comercial.types";
+import { useEstadoRegreso } from "../regreso";
 import { CATEGORIAS } from "../utils/comercial.formatters";
 
 const POR_PAGINA = 40;
@@ -13,6 +14,7 @@ export default function LineaTiempo({ eventos, cargando, error }: {
   cargando: boolean;
   error: boolean;
 }) {
+  const regreso = useEstadoRegreso();
   const [limite, setLimite] = useState(POR_PAGINA);
   const dias = useMemo(() => {
     const grupos = new Map<string, EventoLineaTiempo[]>();
@@ -46,7 +48,7 @@ export default function LineaTiempo({ eventos, cargando, error }: {
                       <p className="mt-1 flex flex-wrap gap-x-2 text-xs text-muted-foreground">
                         <time dateTime={evento.fecha}>{horaDe(new Date(evento.fecha))}</time>
                         <span aria-hidden>·</span><span>{evento.usuario}</span>
-                        {evento.solicitud && <><span aria-hidden>·</span><Link to={`/requerimientos/${evento.solicitud}`} className="font-medium text-primary hover:underline">Oferta #{evento.solicitud}</Link></>}
+                        {evento.solicitud && <><span aria-hidden>·</span><Link to={`/requerimientos/${evento.solicitud}`} state={regreso} className="font-medium text-primary hover:underline">Oferta #{evento.solicitud}</Link></>}
                         {evento.pedido && <><span aria-hidden>·</span><Link to={`/pedido?pedido=${evento.pedido}`} className="font-medium text-primary hover:underline">Ver pedido</Link></>}
                       </p>
                     </div>

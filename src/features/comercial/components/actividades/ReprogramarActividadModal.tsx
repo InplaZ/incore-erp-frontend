@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useUpdateActividadComercial } from "@/features/comercial/comercial.hooks";
 import type { ActividadComercial } from "@/features/comercial/comercial.types";
 
-import CampoFechaRapida from "./CampoFechaRapida";
+import CampoFechaHora from "./CampoFechaHora";
 import VentanaActividad from "./VentanaActividad";
 
 export default function ReprogramarActividadModal({ actividad, onClose, onSuccess }: {
@@ -37,7 +37,7 @@ export default function ReprogramarActividadModal({ actividad, onClose, onSucces
       onClose={onClose}
       onSubmit={() => void guardar()}
     >
-      <CampoFechaRapida id="actividad-nueva-fecha" etiqueta="¿Para cuándo?" valor={fecha} onCambio={setFecha} disabled={actualizar.isPending} />
+      <CampoFechaHora id="actividad-nueva-fecha" etiqueta="¿Para cuándo?" valor={fecha} onCambio={setFecha} disabled={actualizar.isPending} />
     </VentanaActividad>
   );
 }

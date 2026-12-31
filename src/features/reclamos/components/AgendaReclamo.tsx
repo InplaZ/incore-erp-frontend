@@ -4,7 +4,7 @@ import { CalendarClock } from "lucide-react";
 
 import { aCampo, TIPOS_ACTIVIDAD } from "@/features/comercial/agenda.model";
 import type { TipoActividad } from "@/features/comercial/comercial.types";
-import CampoFechaRapida from "@/features/comercial/components/actividades/CampoFechaRapida";
+import CampoFechaHora from "@/features/comercial/components/actividades/CampoFechaHora";
 import VentanaActividad from "@/features/comercial/components/actividades/VentanaActividad";
 import { formatDateTime, getActividadTipoLabel } from "@/features/comercial/utils/comercial.formatters";
 
@@ -72,7 +72,7 @@ function Agendar({ reclamo, onClose, onListo }: { reclamo: Reclamo; onClose: () 
       <Campo id="agendar-descripcion" etiqueta="¿Qué hay que hacer?" error={errores.campos.descripcion}>
         <textarea id="agendar-descripcion" rows={2} maxLength={1000} value={descripcion} onChange={(event) => setDescripcion(event.target.value)} placeholder="Ej. Llamar para saber si recibió la reposición" disabled={guardando} className={AREA} />
       </Campo>
-      <CampoFechaRapida id="agendar-fecha" etiqueta="¿Cuándo?" valor={fecha} onCambio={setFecha} disabled={guardando} />
+      <CampoFechaHora id="agendar-fecha" etiqueta="¿Cuándo?" valor={fecha} onCambio={setFecha} disabled={guardando} />
       {errores.campos.fecha_programada && <p role="alert" className="text-xs font-medium text-destructive">{errores.campos.fecha_programada}</p>}
     </VentanaActividad>
   );

@@ -1,3 +1,4 @@
+import { useEffect, useEffectEvent } from "react";
 import { AlertCircle, AlertTriangle, CheckCircle, X } from "lucide-react";
 
 const ESTILOS = {
@@ -13,8 +14,14 @@ interface ToastProps {
   type?: keyof typeof ESTILOS;
   /** Un botón dentro del aviso, por ejemplo «Deshacer». */
   accion?: { texto: string; onClick: () => void };
+  /** Una acción en curso: el aviso no se cierra hasta que termine. */
+  enCurso?: boolean;
   onClose: () => void;
 }
+
+/** Lo que salió bien se cierra solo; con más tiempo si hay que leer o tocar algo. Lo demás espera a que lo cierren. */
+const segundosDe = (type: keyof typeof ESTILOS, description = "", conAccion = false) =>
+  type !== "success" ? null : conAccion ? 8 : description.length > 80 ? 7 : 4;
 
 /** Aviso centrado en la parte superior de la pantalla. */
 export default function Toast({
@@ -23,8 +30,17 @@ export default function Toast({
   description,
   type = "success",
   accion,
+  enCurso = false,
   onClose,
 }: ToastProps) {
+  const cerrar = useEffectEvent(onClose);
+  const segundos = enCurso ? null : segundosDe(type, description, Boolean(accion));
+  useEffect(() => {
+    if (!open || !segundos) return;
+    const espera = setTimeout(() => cerrar(), segundos * 1000);
+    return () => clearTimeout(espera);
+  }, [open, segundos, title, description]);
+
   if (!open) return null;
 
   const { Icono, borde, fondo } = ESTILOS[type];
