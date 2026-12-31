@@ -21,7 +21,7 @@ describe("oferta guardada", () => {
   it("muestra el descuento en el detalle y no en columnas", () => {
     const totales = totalesDeLineas([{ ...linea, tipo: "bolsa" }]);
     const onActualizar = vi.fn();
-    render(<ListaProductos totales={totales}><FilaProducto posicion={1} nombre="BLS" codigo="B-1" onActualizar={onActualizar} onQuitar={() => {}} detalles={<DetalleProducto tipo="bolsa" moneda="Bs" linea={linea} producto={{ impresion: true, cara_impresion: "dos_caras", colores_cara_a: 1, colores_cara_b: 2, color_impresion: ["rojo", "azul"] }} />}><td>500</td></FilaProducto></ListaProductos>);
+    render(<ListaProductos totales={totales}><FilaProducto posicion={1} nombre="BLS" codigo="B-1" onActualizar={onActualizar} onQuitar={() => {}} detalles={<DetalleProducto moneda="Bs" linea={linea} producto={{ impresion: true, cara_impresion: "dos_caras", colores_cara_a: 1, colores_cara_b: 2, color_impresion: ["rojo", "azul"] }} />}><td>500</td></FilaProducto></ListaProductos>);
     expect(screen.queryByText("Desc. %")).toBeNull();
     expect(screen.getByText("Descuento (10%)")).toBeTruthy();
     expect(screen.getByText("− Bs 40,00")).toBeTruthy();
@@ -32,7 +32,7 @@ describe("oferta guardada", () => {
     expect(onActualizar).toHaveBeenCalled();
   });
   it("sin descuento solo muestra el importe", () => {
-    render(<DetalleProducto tipo="bolsa" moneda="Bs" linea={{ ...linea, descuento_porcentaje: "0" }} producto={{ impresion: false }} />);
+    render(<DetalleProducto moneda="Bs" linea={{ ...linea, descuento_porcentaje: "0" }} producto={{ impresion: false }} />);
     expect(screen.getByText("Sin impresión")).toBeTruthy();
     expect(screen.queryByText("Subtotal")).toBeNull();
     expect(screen.queryByText(/Descuento/)).toBeNull();
@@ -86,6 +86,18 @@ describe("precioDelPedido", () => {
 });
 
 describe("CostosCotizador", () => {
+  it("sin margen muestra el costo y deja el precio pendiente; con margen, lo que suma cada paso", () => {
+    const costo = { material: 26.24, impresion: 2.15, manoObra: 6.15, indirectos: 1.39, costoBase: 35.93 };
+    const base = { valor: {}, margenes: cotizador.margenes, manoObra: "6.15", costosIndirectos: "1.39", impresion: "1 cara, 2 colores", costo, onCambio: () => {} };
+    const { rerender } = render(<CostosCotizador {...base} faltaMargen />);
+    expect(screen.getByText("Impresión: 1 cara, 2 colores").nextSibling!.textContent).toBe("2,15");
+    expect(screen.getByText("35,93")).toBeTruthy();
+    expect(screen.getByText("Precio por kg").nextSibling!.textContent).toBe("—");
+    rerender(<CostosCotizador {...base} faltaMargen={false} desglose={{ ...costo, margen: { porcentaje: 25, monto: 8.9825 }, factura: 7.186, precio: 52.0985 }} />);
+    expect(screen.getByText("+ 8,98")).toBeTruthy();
+    expect(screen.getByText("+ 7,19")).toBeTruthy();
+    expect(screen.getByText("Precio por kg").nextSibling!.textContent).toBe("52,10");
+  });
   const mostrar = (valor = {}) => {
     const onCambio = vi.fn();
     render(<CostosCotizador valor={valor} margenes={cotizador.margenes} faltaMargen={false} manoObra="6.1500" costosIndirectos="1.3900" onCambio={onCambio} />);

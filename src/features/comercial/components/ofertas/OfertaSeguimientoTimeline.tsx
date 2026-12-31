@@ -110,7 +110,7 @@ export default function OfertaSeguimientoTimeline({
         <button
           type="button"
           onClick={() => setMostrarContacto(true)}
-          className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-3 py-2.5 text-xs font-semibold text-white"
+          className="inline-flex items-center gap-2 rounded-lg bg-sidebar px-3 py-2.5 text-xs font-semibold text-white"
         >
           <Plus className="h-3.5 w-3.5" />
           Registrar contacto
@@ -269,7 +269,7 @@ export default function OfertaSeguimientoTimeline({
                   enlace.download = evidenciaPreview.nombre;
                   enlace.click();
                 }}
-                className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800"
+                className="inline-flex items-center gap-2 rounded-lg bg-sidebar px-4 py-2 text-xs font-semibold text-white hover:bg-sidebar-hover"
               >
                 <Download className="h-3.5 w-3.5" />
                 Descargar imagen

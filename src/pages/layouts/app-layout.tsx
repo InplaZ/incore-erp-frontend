@@ -1,4 +1,4 @@
-import { Fragment, lazy, Suspense, useState } from "react";
+import { Fragment, lazy, Suspense, useMemo, useState } from "react";
 import { ChevronLeft, X } from "lucide-react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 
@@ -17,12 +17,17 @@ import { useMarcarNotificacionLeida, useMarcarTodasNotificacionesLeidas, useNoti
 import { rutaNotificacion } from "@/features/notificaciones/notificaciones.rutas";
 import { Buscador } from "@/features/produccion/ejecucion/Buscador";
 import AvisoRecordatorio from "@/features/notificaciones/AvisoRecordatorio";
+import type { ContextoLayout } from "./useMenuContraido";
 import type { HeaderNotification } from "../../components/navigation/Header";
 
 const ContadorAgenda = lazy(() => import("@/features/comercial/components/ContadorAgenda"));
 
 export function AppLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [contraido, setContraido] = useState(false);
+  // Lo que pide la pantalla abierta manda mientras dure; en el celular el menú se abre siempre completo.
+  const [menuEnPantalla, setMenuEnPantalla] = useState<boolean | null>(null);
+  const contexto = useMemo<ContextoLayout>(() => ({ setMenuEnPantalla }), []);
   const { user, roles, logout } = useAuthStore();
   const navigate = useNavigate();
   const { pathname, state } = useLocation();
@@ -91,6 +96,8 @@ export function AppLayout() {
         items={sidebarItems}
         mobileOpen={mobileOpen}
         onMobileOpenChange={setMobileOpen}
+        collapsed={(mobileOpen ? null : menuEnPantalla) ?? contraido}
+        onCollapsedChange={menuEnPantalla === null ? setContraido : setMenuEnPantalla}
         showMobileTrigger={false}
         mobileCloseIcon={<X className="h-5 w-5" />}
         collapseIcon={<ChevronLeft className="h-5 w-5" />}
@@ -144,7 +151,7 @@ export function AppLayout() {
           <LimiteError ruta={pathname}>
             <Suspense fallback={<LoadingState message="Cargando…" />}>
               <Fragment key={pantalla}>
-                <Outlet />
+                <Outlet context={contexto} />
               </Fragment>
             </Suspense>
           </LimiteError>

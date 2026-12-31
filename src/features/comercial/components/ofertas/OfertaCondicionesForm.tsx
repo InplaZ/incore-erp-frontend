@@ -98,7 +98,7 @@ export default function OfertaCondicionesForm({
           type="button"
           onClick={onSave}
           disabled={saving}
-          className="rounded-lg bg-blue-700 px-3 py-2 text-[11px] font-semibold text-white disabled:opacity-50"
+          className="rounded-lg bg-sidebar px-3 py-2 text-[11px] font-semibold text-white disabled:opacity-50"
         >
           {saving ? "Guardando…" : "Guardar condiciones"}
         </button>

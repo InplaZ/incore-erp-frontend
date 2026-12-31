@@ -32,9 +32,14 @@ describe("calcularPrecioKg", () => {
     expect(calcularPrecioKg({ ...blanco, impresion: true, colores_cara_a: 2 }, margen, tablas).precio).toBe("50.596000");
     expect(calcularPrecioKg({ ...blanco, impresion: true, cara_impresion: "dos_caras", colores_cara_a: 2, colores_cara_b: 4 }, margen, tablas).precio).toBe("57.596000");
   });
+  it("sin margen ya se conoce el costo, pero no el precio", () => {
+    const { precio, motivo, desglose, costo } = calcularPrecioKg(blanco, {}, tablas);
+    expect([precio, motivo, desglose]).toEqual([null, "margen", undefined]);
+    expect(costo?.costoBase).toBeCloseTo(33.14, 6);
+  });
   it("dice por qué no hay precio y nunca da uno parcial", () => {
     expect(calcularPrecioKg({ color_bolsa: "Verde", material: "PEBD" }, margen, tablas)).toEqual({ precio: null, motivo: "material" });
-    expect(calcularPrecioKg(blanco, {}, tablas)).toEqual({ precio: null, motivo: "margen" });
+    expect(calcularPrecioKg({ ...blanco, impresion: true, colores_cara_a: 3 }, {}, tablas)).toEqual({ precio: null, motivo: "margen" });
     expect(calcularPrecioKg({ ...blanco, impresion: true, colores_cara_a: 3 }, margen, tablas)).toEqual({ precio: null, motivo: "tarifa" });
   });
 });

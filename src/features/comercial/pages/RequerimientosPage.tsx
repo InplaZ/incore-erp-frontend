@@ -50,9 +50,10 @@ import type { MotivoVersion, ProductType } from "@/features/comercial/comercial.
 import type { ProductoBase } from "@/features/productos/productos.types";
 import { MOTIVO_PRECIO, usePrecioCotizador } from "../utils/precioCotizador";
 import CostosCotizador from "../components/ofertas/CostosCotizador";
-import { VistaArchivos } from "@/features/productos/VistaArchivo";
+import { EnlaceDiseno, VistaArchivos } from "@/features/productos/VistaArchivo";
 import { PesoProductoCatalogo, PesoProductoNuevo, type PesosProductoResponse } from "../components/ofertas/PesoProducto";
 import { useRegreso } from "../regreso";
+import { useMenuContraido } from "@/pages/layouts/useMenuContraido";
 import { respuestaError } from "../utils/respuestaError";
 import { lineaProductoSolicitado } from "@/features/comercial/utils/productoSolicitado";
 import { dinero, kilosDeLinea, totalesDeLineas, unidadDelPedido, ventaPorSegunUnidad } from "@/features/comercial/utils/peso";
@@ -80,7 +81,7 @@ import ProductoComercialWizardModal from "@/features/productos/ProductoComercial
 import NuevaCuentaComercialWizard from "../components/NuevaCuentaComercialWizard";
 import OfertaComercialDetalle from "../components/ofertas/OfertaComercialDetalle";
 import LineaCarrito from "../components/ofertas/LineaCarrito";
-import { ListaProductos } from "../components/ofertas/FilaProducto";
+import { ListaProductos, textoImpresion } from "../components/ofertas/FilaProducto";
 import CatalogoOfertaModal from "../components/ofertas/CatalogoOfertaModal";
 import RegistrarEnvioComercialModal, { type MedioEnvioComercial } from "../components/ofertas/RegistrarEnvioComercialModal";
 import OfertaCondicionesForm, { type OfertaCondiciones } from "../components/ofertas/OfertaCondicionesForm";
@@ -96,6 +97,8 @@ type CotizacionLineaBorrador = NonNullable<FormalizarCotizacionWizardPayload["de
   key: string;
   nombre: string;
   codigo: string;
+  /** Foto del catálogo; un producto nuevo todavía no tiene. */
+  imagen?: string | null;
   /** Logos o diseños de referencia: se suben después de guardar la oferta. */
   disenos?: File[];
   persistida?: boolean;
@@ -184,6 +187,7 @@ export default function RequerimientosPage() {
   const [searchParams] = useSearchParams();
   const cotizacionVersionId = Number(searchParams.get("cotizacion_version_id") || 0);
   const [vistaOferta, setVistaOferta] = useState<"seleccion_cliente" | "detalle_oferta">(cotizacionVersionId ? "detalle_oferta" : "seleccion_cliente");
+  useMenuContraido(vistaOferta === "detalle_oferta");
   const [pestañaOferta, setPestañaOferta] = useState<"productos" | "condiciones" | "seguimiento">("productos");
   const [condicionesOferta, setCondicionesOferta] = useState<OfertaCondiciones>(condicionesVacias);
   /** A dónde se quiso ir con la oferta sin guardar. */
@@ -562,7 +566,8 @@ export default function RequerimientosPage() {
           peso_kg: item.cotizacionDetalle.peso_kg,
           peso_unitario_kg: item.cotizacionDetalle.peso_unitario_kg,
           nombre: item.producto?.nombre || `Producto solicitado · ${item.categoria?.nombre || "sin categoría"}`,
-          codigo: item.producto?.codigo || "Sin código definitivo",
+          codigo: item.producto?.codigo || "Producto nuevo",
+          imagen: item.producto?.imagen,
         };
       });
     if (lines.length) setLineasCotizacion((actual) => actual.length ? actual : lines);
@@ -642,6 +647,11 @@ export default function RequerimientosPage() {
     [lineasCotizacion],
   );
   const totalesLineas = totalesDeLineas(lineasCotizacion.map((linea) => ({ ...linea, tipo: linea.tipo_producto })));
+  const [verDescuento, setVerDescuento] = useState(false);
+  // Queda a la vista aunque vuelva a 0 mientras se escribe.
+  if (totalesLineas.conDescuento && !verDescuento) setVerDescuento(true);
+  const puedeDescontar = lineasCotizacion.length > 0 && !totalesLineas.conDescuento
+    && (versionEnEdicion?.estado ?? ofertaPersistida?.estado ?? "borrador") === "borrador";
   // Solo se puede registrar el envío directamente cuando todos los productos
   // nuevos tienen una evaluación automática favorable. Los no_viables (o sin
   // resultado) deben guardarse como borrador para revisión de Producción.
@@ -794,6 +804,7 @@ export default function RequerimientosPage() {
       cotizador_costos_indirectos_kg: cotizador.costosIndirectos,
       nombre: producto.producto_nombre,
       codigo: producto.producto_codigo,
+      imagen: producto.imagen,
     }]);
   };
 
@@ -1007,7 +1018,8 @@ export default function RequerimientosPage() {
         nombre: esProductoNuevo
           ? descripcion.trim() || `Producto solicitado (${tipoProducto})`
           : productoSeleccionado!.producto_nombre,
-        codigo: esProductoNuevo ? "Sin código definitivo" : productoSeleccionado!.producto_codigo,
+        codigo: esProductoNuevo ? "Producto nuevo" : productoSeleccionado!.producto_codigo,
+        imagen: esProductoNuevo ? null : productoSeleccionado!.imagen,
         resultado_viabilidad: esProductoNuevo
           ? (resultadoViabilidad?.estado_global ?? (resultadoViabilidad?.viable_global === true ? "viable" : resultadoViabilidad?.viable_global === false ? "no_viable" : "pendiente"))
           : null,
@@ -1127,6 +1139,7 @@ export default function RequerimientosPage() {
             key: _key,
             nombre: _nombre,
             codigo: _codigo,
+            imagen: _imagen,
             disenos: _disenos,
             persistida: _persistida,
             cotizador_margen_id: _margen,
@@ -1578,15 +1591,16 @@ export default function RequerimientosPage() {
         volverA={regreso.nombre}
         onBack={() => (ofertaSinGuardar ? setDestinoPendiente(regreso.ruta) : navigate(regreso.ruta))}
         onAddProduct={() => setMostrarCatalogo(true)}
+        descuento={puedeDescontar ? { visible: verDescuento, onCambio: () => setVerDescuento(!verDescuento) } : undefined}
         onSend={() => { setErrorEnvio(""); setMostrarEnvioModal(true); }}
         canSend={!ofertaAjena && lineasCotizacion.length > 0 && !hayProductoNuevoSinViabilidadFavorable}
         onSaveDraft={!ofertaAjena && lineasCotizacion.some((linea) => !linea.persistida) ? () => void guardarCotizacion() : undefined}
         onPdf={idVersionConsultada ? () => void descargarPdf(idVersionConsultada) : undefined}
       >
-        {!lineasCotizacion.length ? <div className="py-12 text-center text-sm text-slate-500">Agrega un producto homologado o crea uno comercial nuevo.</div> : <ListaProductos totales={totalesLineas}>
+        {!lineasCotizacion.length ? <div className="py-12 text-center text-sm text-slate-500">Agrega un producto homologado o crea uno comercial nuevo.</div> : <ListaProductos verDescuento={verDescuento} cifras={Math.max(...lineasCotizacion.map((linea) => linea.cantidad.length))} totales={totalesLineas}>
           {lineasCotizacion.map((linea, indice) => {
             const subtotal = importeLineaCotizacion(linea);
-            const { motivo, desglose } = calcularPrecio(linea.especificacion, linea);
+            const { motivo, costo, desglose } = calcularPrecio(linea.especificacion, linea);
             const motivoPrecioPendiente = motivo === "margen" && Number(linea.precio_lista) > 0
               ? "Precio guardado. Elige un margen si quieres recalcularlo."
               : motivo !== "material" && motivo !== "margen" && !kilosDeLinea(linea)
@@ -1605,9 +1619,12 @@ export default function RequerimientosPage() {
               bloqueada={bloqueada}
               ocupada={formalizarCotizacion.isPending}
               reciente={linea.key === lineaReciente}
-              imagen={linea.disenos?.length ? <VistaArchivos archivos={linea.disenos} grandes /> : undefined}
+              imagen={linea.producto_version_id
+                ? linea.imagen && <EnlaceDiseno archivo={linea.imagen} medida="h-52 w-40" nombre={linea.nombre} />
+                : linea.disenos?.length ? <VistaArchivos archivos={linea.disenos} grandes /> : undefined}
+              tituloImagen={linea.producto_version_id ? undefined : "Diseño cargado"}
               precio={<>
-                <CostosCotizador valor={linea} margenes={margenesCotizador} faltaMargen={!linea.cotizador_margen_id && !(Number(linea.precio_lista) > 0)} manoObra={cotizador.manoObra} costosIndirectos={cotizador.costosIndirectos} desglose={desglose} descuento={linea.descuento_porcentaje} bloqueada={bloqueada} onCambio={(cambios) => cambiarLinea(linea.key, cambios)} />
+                <CostosCotizador valor={linea} margenes={margenesCotizador} faltaMargen={!linea.cotizador_margen_id && !(Number(linea.precio_lista) > 0)} manoObra={cotizador.manoObra} costosIndirectos={cotizador.costosIndirectos} costo={costo} desglose={desglose} impresion={linea.especificacion && textoImpresion(linea.especificacion)} descuento={linea.descuento_porcentaje} bloqueada={bloqueada} onCambio={(cambios) => cambiarLinea(linea.key, cambios)} />
                 {motivoPrecioPendiente && !bloqueada && <p className="text-xs text-slate-600">{motivoPrecioPendiente}</p>}
               </>}
               onCambio={(cambios) => cambiarLinea(linea.key, cambios)}
@@ -2201,7 +2218,7 @@ export default function RequerimientosPage() {
             costo_estimado: null,
 
             nombre: request.producto.nombre,
-            codigo: productoBase ? `Basado en ${productoBase.nombre}` : "Pendiente de confirmación",
+            codigo: productoBase ? `Producto nuevo · basado en ${productoBase.nombre}` : "Producto nuevo",
             resultado_viabilidad: (() => {
               const estado = evaluacionViabilidad?.estado_global
                 ?.trim()

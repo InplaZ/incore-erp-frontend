@@ -408,6 +408,8 @@ export interface ProductoCotizadoEnSolicitud {
     codigo: string;
     nombre: string;
     descripcion: string;
+    /** Foto del catálogo. */
+    imagen: string | null;
     unidad_medida: string;
     pais_origen: string;
     estado: string;

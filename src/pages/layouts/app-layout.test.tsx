@@ -1,11 +1,17 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 
 import { ThemeProvider } from "../../theme";
 import { AppLayout } from "./app-layout";
+import { useMenuContraido } from "./useMenuContraido";
+
+function PantallaAncha() {
+  useMenuContraido(true);
+  return <Link to="/">Salir</Link>;
+}
 
 vi.mock("@/features/notificaciones/notificaciones.api", () => ({
   notificacionesApi: {
@@ -29,6 +35,7 @@ function renderAppLayout(initialEntry = "/") {
               <Route path="/" element={<div>Contenido principal</div>} />
 
               <Route path="/otra-ruta" element={<div>Otra página</div>} />
+              <Route path="/ancha" element={<PantallaAncha />} />
             </Route>
           </Routes>
         </MemoryRouter>
@@ -92,5 +99,16 @@ describe("AppLayout", () => {
         name: "Cerrar menú",
       }),
     ).toHaveLength(2);
+  });
+
+  it("una pantalla ancha contrae el menú, respeta si se abre y al salir lo deja como estaba", async () => {
+    const user = userEvent.setup();
+    renderAppLayout("/ancha");
+
+    await user.click(screen.getByRole("button", { name: "Expandir menú" }));
+    expect(screen.getByRole("button", { name: "Contraer menú" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Contraer menú" }));
+    await user.click(screen.getByText("Salir"));
+    expect(screen.getByRole("button", { name: "Contraer menú" })).toBeInTheDocument();
   });
 });

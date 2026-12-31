@@ -24,7 +24,7 @@ import { usePrecioCotizador } from "../utils/precioCotizador";
 import { PesoProductoCatalogo, PesoProductoNuevo, type PesosProductoResponse } from "../components/ofertas/PesoProducto";
 import { resolverMaterialCotizador } from "@/features/productos/productos.model";
 import CamposPedido, { precioDelPedido, type DatosPedido } from "../components/ofertas/CamposPedido";
-import FilaProducto, { CELDA, DetalleProducto, ListaProductos, PesosLinea, PRINCIPAL } from "../components/ofertas/FilaProducto";
+import FilaProducto, { CELDA, DetalleProducto, ListaProductos, PesosLinea, PRINCIPAL, PrecioUnidad } from "../components/ofertas/FilaProducto";
 import VentanaActividad from "../components/actividades/VentanaActividad";
 import CatalogoOfertaModal from "../components/ofertas/CatalogoOfertaModal";
 import { DetalleCierre } from "../components/ofertas/MotivoCierre";
@@ -822,7 +822,7 @@ export default function RequerimientoDetallePage() {
             {solicitud.cierre && <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3"><DetalleCierre cierre={solicitud.cierre} /></div>}
             {errorAccionOferta && !mostrarReapertura && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{errorAccionOferta}</p>}
             {!gestiona && <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">Solo consulta. {cuentaComercial?.ejecutivo_asignado ? `Las ofertas de este cliente las gestiona ${cuentaComercial.ejecutivo_nombre || "otro ejecutivo"}.` : "Las ofertas las gestiona un ejecutivo comercial."}</p>}
-            {esBorrador && !envioBloqueadoPorRevision && <button type="button" onClick={() => { setErrorAccionOferta(""); setAccionOferta("enviar"); }} disabled={!lineasVersionSeleccionada.length} className="w-full rounded-lg bg-blue-700 px-3 py-2.5 text-xs font-semibold text-white disabled:opacity-50">Registrar envío</button>}
+            {esBorrador && !envioBloqueadoPorRevision && <button type="button" onClick={() => { setErrorAccionOferta(""); setAccionOferta("enviar"); }} disabled={!lineasVersionSeleccionada.length} className="w-full rounded-lg bg-sidebar px-3 py-2.5 text-xs font-semibold text-white disabled:opacity-50">Registrar envío</button>}
             <button type="button" onClick={() => void descargarPdfVersion()} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-700">Ver PDF V{versionSeleccionada.version}</button>
             {(esBorrador || esEnviada) && lineasSinPeso.length > 0 && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Falta el peso en kg de: {lineasSinPeso.map((linea) => linea.producto?.nombre || `Producto nuevo (${linea.cotizacionDetalle.id})`).join(", ")}. Sin peso no hay precio: {esBorrador ? "completa el material, el micraje y las medidas para poder enviar la oferta." : "prepara una nueva versión con el material, el micraje y las medidas completos antes de registrar la aceptación."}</p>}
             {esBorrador && lineasSinEvaluacionViabilidad.length > 0 && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">El envío está bloqueado porque falta la evaluación automática de viabilidad de: {lineasSinEvaluacionViabilidad.map((linea) => linea.producto?.nombre || `Producto nuevo (${linea.cotizacionDetalle.id})`).join(", ")}.</p>}
@@ -895,9 +895,12 @@ export default function RequerimientoDetallePage() {
                         tituloActualizar={enRevision ? "Corregir producto" : "Actualizar"}
                         onQuitar={esBorrador ? () => void eliminarLinea(detalle.id) : undefined}
                         detalles={<DetalleProducto
-                            tipo={esBobinaLinea ? "bobina" : "bolsa"} moneda={monedaVisible} linea={detalle}
+                            moneda={monedaVisible} linea={detalle}
                             producto={especificacion ?? linea.productoVersion}
-                            imagen={especificacion?.archivo_color_impresion && [especificacion.archivo_color_impresion, ...(especificacion.disenos_adicionales ?? [])].map((archivo) => <EnlaceDiseno key={archivo} archivo={archivo} medida="h-28 w-28" />)}
+                            imagen={linea.producto
+                                ? linea.producto.imagen && <EnlaceDiseno archivo={linea.producto.imagen} medida="h-28 w-28" nombre={nombreProducto} />
+                                : especificacion?.archivo_color_impresion && [especificacion.archivo_color_impresion, ...(especificacion.disenos_adicionales ?? [])].map((archivo) => <EnlaceDiseno key={archivo} archivo={archivo} medida="h-28 w-28" />)}
+                            tituloImagen={linea.producto ? undefined : "Diseño cargado"}
                             notas={[["Referencia del diseño", especificacion?.referencia_diseno], ["Otras características", especificacion?.otras_caracteristicas]]}
                         />}
                         nota={enRevision && <div className="space-y-1 border-t border-amber-200 bg-amber-50 px-3 py-2 text-amber-950">
@@ -910,6 +913,7 @@ export default function RequerimientoDetallePage() {
                         <td className={CELDA}><p className={`${PRINCIPAL} justify-end`}>{dinero(Number(detalle.precio_lista || 0) * (1 - Number(detalle.descuento_porcentaje || 0) / 100))}</p></td>
                         <td className={`${CELDA} text-right`}>
                             <p className={`${PRINCIPAL} justify-end font-bold`}>{dinero(importe)}</p>
+                            <PrecioUnidad tipo={esBobinaLinea ? "bobina" : "bolsa"} moneda={monedaVisible} linea={detalle} />
                         </td>
                     </FilaProducto>
                     {editing && <VentanaActividad
@@ -967,7 +971,7 @@ export default function RequerimientoDetallePage() {
 
         return <>
             <OfertaComercialDetalle
-                accionPrincipal={puedeReabrir && <button type="button" onClick={() => { setErrorAccionOferta(""); setMostrarReapertura(true); }} className="w-full rounded-lg bg-blue-700 px-3 py-2.5 text-xs font-semibold text-white">↻ Reabrir oferta</button>}
+                accionPrincipal={puedeReabrir && <button type="button" onClick={() => { setErrorAccionOferta(""); setMostrarReapertura(true); }} className="w-full rounded-lg bg-sidebar px-3 py-2.5 text-xs font-semibold text-white">↻ Reabrir oferta</button>}
                 cliente={nombreClienteOferta || "Cliente"}
                 contacto={nombreContactoOferta}
                 numero={obtenerNumeroOfertaVisible(cotizacionDeSolicitud.numero)}

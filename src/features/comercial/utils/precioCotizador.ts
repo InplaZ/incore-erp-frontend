@@ -18,13 +18,17 @@ interface Tablas {
   parametros: ParametroCotizador[];
 }
 
-/** Los pasos del precio, en Bs por kg. El costo base es lo que cuesta producir un kilo, antes del margen. */
-export interface DesglosePrecio {
+/** Lo que cuesta producir un kilo, antes del margen. */
+export interface CostoPorKg {
   material: number;
   impresion: number;
   manoObra: number;
   indirectos: number;
   costoBase: number;
+}
+
+/** Los pasos del precio, en Bs por kg. */
+export interface DesglosePrecio extends CostoPorKg {
   margen: { porcentaje: number; monto: number };
   /** Lo que suma la factura; null si no lleva. */
   factura: number | null;
@@ -35,6 +39,8 @@ export interface PrecioCalculado {
   /** Bs por kg sin redondear a centavos, para que el importe salga igual que en el Cotizador; null si todavía no se puede calcular. */
   precio: string | null;
   desglose?: DesglosePrecio;
+  /** Se conoce aunque todavía no se elija el margen. */
+  costo?: CostoPorKg;
   /** Por qué no hay precio. */
   motivo: "" | "material" | "margen" | "tarifa";
 }
@@ -57,7 +63,6 @@ export function calcularPrecioKg(especificacion: Record<string, unknown> | undef
   const material = resolverMaterialCotizador(especificacion, materiales);
   if (!material) return { precio: null, motivo: "material" };
   const margen = margenes.find((item) => String(item.id) === String(costos.cotizador_margen_id));
-  if (!margen) return { precio: null, motivo: "margen" };
 
   const tarifaPorColores = (colores: number): number | null => {
     if (!Number.isFinite(colores) || colores < 1) return null;
@@ -70,24 +75,26 @@ export function calcularPrecioKg(especificacion: Record<string, unknown> | undef
   const tarifaA = impresion ? tarifaPorColores(Number(especificacion?.colores_cara_a ?? 0)) : 0;
   const tarifaB = impresion && dosCaras ? tarifaPorColores(Number(especificacion?.colores_cara_b ?? 0)) : 0;
   // No calcular un precio parcial si falta una tarifa configurada.
-  if (tarifaA === null || tarifaB === null) return { precio: null, motivo: "tarifa" };
+  if (tarifaA === null || tarifaB === null) return { precio: null, motivo: margen ? "tarifa" : "margen" };
 
   const manoObra = Number(costos.cotizador_mano_obra_kg || valorParametro(parametros, "mano_obra") || 0);
   const indirectos = Number(costos.cotizador_costos_indirectos_kg || valorParametro(parametros, "costos_indirectos") || 0);
   const costoMaterial = Number(material.costo_por_kg);
   const impresionKg = tarifaA + tarifaB;
   const costoBase = costoMaterial + impresionKg + manoObra + indirectos;
+  const costo: CostoPorKg = { material: costoMaterial, impresion: impresionKg, manoObra, indirectos, costoBase };
+  if (!margen) return { precio: null, motivo: "margen", costo };
   const porcentaje = Number(margen.porcentaje);
   const sinFactura = costoBase * (1 + porcentaje / 100);
   const precioKg = costos.cotizador_factura ? sinFactura * Number(valorParametro(parametros, "factor_factura") ?? 1) : sinFactura;
   const desglose: DesglosePrecio = {
-    material: costoMaterial, impresion: impresionKg, manoObra, indirectos, costoBase,
+    ...costo,
     margen: { porcentaje, monto: sinFactura - costoBase },
     factura: costos.cotizador_factura ? precioKg - sinFactura : null,
     precio: precioKg,
   };
   // Siempre es Bs por kg: la unidad pedida solo cambia cuántos kilos son.
-  return Number.isFinite(precioKg) && precioKg > 0 ? { precio: precioKg.toFixed(6), motivo: "", desglose } : { precio: null, motivo: "material" };
+  return Number.isFinite(precioKg) && precioKg > 0 ? { precio: precioKg.toFixed(6), motivo: "", desglose, costo } : { precio: null, motivo: "material" };
 }
 
 const VACIO: never[] = [];

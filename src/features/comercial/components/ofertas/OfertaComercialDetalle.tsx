@@ -25,6 +25,7 @@ export default function OfertaComercialDetalle({
   onBack,
   volverA = "Ofertas comerciales",
   onAddProduct,
+  descuento,
   onSend,
   onSaveDraft,
   canSend = true,
@@ -60,6 +61,8 @@ export default function OfertaComercialDetalle({
   /** Nombre de la pantalla a la que lleva `onBack`. */
   volverA?: string;
   onAddProduct: () => void;
+  /** Botón que muestra u oculta las columnas de descuento; sin él no aparece. */
+  descuento?: { visible: boolean; onCambio: () => void };
   onSend: () => void;
   onSaveDraft?: () => void;
   canSend?: boolean;
@@ -70,20 +73,21 @@ export default function OfertaComercialDetalle({
 }) {
   return <main className="min-h-[calc(100dvh-5rem)] -m-4 space-y-5 bg-slate-100 p-4 sm:-m-6 sm:p-6">
     <header className="flex flex-wrap items-start justify-between gap-3">
-      <div><h1 className="text-2xl font-bold text-slate-900">{numero ? `${numero}${version ? ` · V${version}` : ""}` : "Oferta en preparación"}</h1><p className="mt-1 text-sm text-slate-600"><b className="text-lg font-bold text-blue-700">{cliente}</b>{contacto && ` · Contacto: ${contacto}`}</p></div>
+      <div><h1 className="text-2xl font-bold text-slate-900">{numero ? `${numero}${version ? ` · V${version}` : ""}` : "Oferta en preparación"}</h1><p className="mt-1 text-sm text-slate-600"><b className="text-lg font-bold text-sidebar">{cliente}</b>{contacto && ` · Contacto: ${contacto}`}</p></div>
       <div className="flex items-center gap-2"><button type="button" onClick={onBack} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700"><ArrowLeft className="h-4 w-4" /> {volverA}</button><span className={`rounded-full px-3 py-1.5 text-xs font-semibold ${estado.toLocaleLowerCase("es").includes("rechaz") ? "bg-rose-100 text-rose-800" : "bg-slate-200 text-slate-700"}`}>{estado}</span></div>
     </header>
     <nav aria-label="Secciones de la oferta" className="flex flex-wrap gap-2">
-      <button type="button" onClick={() => onPestaña?.("productos")} aria-current={pestañaActiva === "productos" ? "page" : undefined} className={`rounded-lg px-4 py-2.5 text-xs font-semibold ${pestañaActiva === "productos" ? "bg-blue-700 text-white" : "border border-slate-200 bg-white text-slate-700"}`}>▦ Productos</button>
-      <button type="button" onClick={() => onPestaña?.("condiciones")} aria-current={pestañaActiva === "condiciones" ? "page" : undefined} className={`rounded-lg px-4 py-2.5 text-xs font-semibold ${pestañaActiva === "condiciones" ? "bg-blue-700 text-white" : "border border-slate-200 bg-white text-slate-700"}`}>⚙ Condiciones</button>
-      <button type="button" onClick={() => onPestaña?.("seguimiento")} aria-current={pestañaActiva === "seguimiento" ? "page" : undefined} className={`rounded-lg px-4 py-2.5 text-xs font-semibold ${pestañaActiva === "seguimiento" ? "bg-blue-700 text-white" : "border border-slate-200 bg-white text-slate-700"}`}>◷ Seguimiento</button>
-      <button type="button" onClick={() => onPestaña?.("versiones")} disabled={!allowVersionsTab} aria-current={pestañaActiva === "versiones" ? "page" : undefined} className={`rounded-lg px-4 py-2.5 text-xs font-semibold ${pestañaActiva === "versiones" ? "bg-blue-700 text-white" : "border border-slate-200 bg-white text-slate-700"} disabled:cursor-not-allowed disabled:opacity-60`}>▤ Versiones ({versionCount ?? (version ? Number(version) : 0)})</button>
+      <button type="button" onClick={() => onPestaña?.("productos")} aria-current={pestañaActiva === "productos" ? "page" : undefined} className={`rounded-lg px-4 py-2.5 text-xs font-semibold ${pestañaActiva === "productos" ? "bg-sidebar text-white" : "border border-slate-200 bg-white text-slate-700"}`}>▦ Productos</button>
+      <button type="button" onClick={() => onPestaña?.("condiciones")} aria-current={pestañaActiva === "condiciones" ? "page" : undefined} className={`rounded-lg px-4 py-2.5 text-xs font-semibold ${pestañaActiva === "condiciones" ? "bg-sidebar text-white" : "border border-slate-200 bg-white text-slate-700"}`}>⚙ Condiciones</button>
+      <button type="button" onClick={() => onPestaña?.("seguimiento")} aria-current={pestañaActiva === "seguimiento" ? "page" : undefined} className={`rounded-lg px-4 py-2.5 text-xs font-semibold ${pestañaActiva === "seguimiento" ? "bg-sidebar text-white" : "border border-slate-200 bg-white text-slate-700"}`}>◷ Seguimiento</button>
+      <button type="button" onClick={() => onPestaña?.("versiones")} disabled={!allowVersionsTab} aria-current={pestañaActiva === "versiones" ? "page" : undefined} className={`rounded-lg px-4 py-2.5 text-xs font-semibold ${pestañaActiva === "versiones" ? "bg-sidebar text-white" : "border border-slate-200 bg-white text-slate-700"} disabled:cursor-not-allowed disabled:opacity-60`}>▤ Versiones ({versionCount ?? (version ? Number(version) : 0)})</button>
     </nav>
     <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_260px] 2xl:grid-cols-[minmax(0,1fr)_300px]">
       <section className="min-w-0 space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         {pestañaActiva === "condiciones" ? condiciones : pestañaActiva === "seguimiento" ? seguimiento : pestañaActiva === "versiones" ? versiones : <>
           <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-bold text-slate-900">Carrito de productos</h2>{!cantidad && <p className="mt-2 text-xs text-slate-500">Agrega los productos que pide el cliente</p>}</div><div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={onAddProduct} disabled={!allowAddProduct} className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-4 py-2.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"><PackagePlus className="h-4 w-4" /> Agregar producto</button>
+            {descuento && <button type="button" aria-pressed={descuento.visible} onClick={descuento.onCambio} className="rounded-lg border border-blue-300 bg-white px-3 py-2.5 text-xs font-semibold text-blue-800 hover:bg-blue-50">{descuento.visible ? "Ocultar descuento" : "+ Descuento"}</button>}
+            <button type="button" onClick={onAddProduct} disabled={!allowAddProduct} className="inline-flex items-center gap-1.5 rounded-lg bg-sidebar px-4 py-2.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"><PackagePlus className="h-4 w-4" /> Agregar producto</button>
           </div></div>
           {children}
         </>}
@@ -93,7 +97,7 @@ export default function OfertaComercialDetalle({
         <div className="min-w-0 border-b border-slate-200 pb-4"><p className="text-xs text-slate-500">{numero ? "Total de la oferta" : "Valor actual"}</p><p className="mt-1 break-words text-2xl font-bold text-slate-900 sm:text-3xl">{moneda} {total}</p>{accionPrincipal && <div className="mt-4">{accionPrincipal}</div>}</div>
         {evidenciaRegistrada && <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-[10px] text-emerald-900"><p className="font-semibold">Evidencia: {evidenciaRegistrada.medio}{evidenciaRegistrada.archivo ? ` · ${evidenciaRegistrada.archivo}` : ""}</p><p className="mt-1 break-words">{evidenciaRegistrada.detalle}</p></div>}
         {acciones ?? (pestañaActiva === "seguimiento" ? accionesSeguimiento : pestañaActiva === "versiones" ? accionesVersiones : <>
-          {canSend && <button type="button" onClick={onSend} disabled={!cantidad} className="w-full rounded-lg bg-blue-700 px-4 py-3 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">✓ Guardar y registrar envío</button>}
+          {canSend && <button type="button" onClick={onSend} disabled={!cantidad} className="w-full rounded-lg bg-sidebar px-4 py-3 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">✓ Guardar y registrar envío</button>}
           {onSaveDraft && <button type="button" onClick={onSaveDraft} disabled={!cantidad} className="w-full rounded-lg border border-slate-200 px-4 py-2.5 text-xs font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-50">Guardar borrador</button>}
           {onPdf && <button type="button" onClick={onPdf} className="w-full rounded-lg border border-slate-200 px-4 py-2.5 text-xs font-semibold text-slate-700">↓ PDF para enviar</button>}
           {aviso && <div className="whitespace-pre-line rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-800">{aviso}</div>}

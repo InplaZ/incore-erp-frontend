@@ -52,8 +52,8 @@ export default function CamposPedido({ tipo, valor, calculado, cotizador, pesoKg
       <p>Importe<b className="block text-sm text-slate-900">{importe > 0 ? `Bs ${dinero(importe)}` : "—"}</b></p>
     </div>
     {!(precio > 0) && <p className="text-xs font-medium text-amber-700">{MOTIVO_PRECIO[calculado.motivo]}</p>}
-    <div className="space-y-3 rounded-lg border border-slate-200 p-3">
-      <CostosCotizador valor={valor} margenes={cotizador.margenes} faltaMargen={!(precio > 0)} sinMargen={Number(valor.precio_lista) > 0 ? "Mantener el precio guardado" : undefined} manoObra={cotizador.manoObra} costosIndirectos={cotizador.costosIndirectos} desglose={calculado.desglose} descuento={valor.descuento_porcentaje} onCambio={onCambio} />
+    <div className="space-y-3">
+      <CostosCotizador valor={valor} margenes={cotizador.margenes} faltaMargen={!(precio > 0)} sinMargen={Number(valor.precio_lista) > 0 ? "Mantener el precio guardado" : undefined} manoObra={cotizador.manoObra} costosIndirectos={cotizador.costosIndirectos} costo={calculado.costo} desglose={calculado.desglose} descuento={valor.descuento_porcentaje} onCambio={onCambio} />
       {guardado && <p className="text-xs text-slate-600">Para que la factura y los costos cambien el precio guardado, elige un margen.</p>}
     </div>
   </div>;

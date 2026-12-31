@@ -50,16 +50,17 @@ function Miniatura({ archivo, grande, onQuitar }: { archivo: File; grande?: bool
   );
 }
 
-/** Diseño ya guardado. La imagen se amplía aquí mismo; el PDF se abre aparte, porque el servidor no permite incrustarlo. */
-export function EnlaceDiseno({ archivo, medida }: { archivo: string; medida: string }) {
+/** Imagen o diseño ya guardado. La imagen se amplía aquí mismo; el PDF se abre aparte, porque el servidor no permite incrustarlo. */
+export function EnlaceDiseno({ archivo, medida, nombre }: { archivo: string; medida: string; nombre?: string }) {
   const [ampliado, setAmpliado] = useState(false);
+  const titulo = nombre ?? "Diseño de referencia";
   const clase = `flex shrink-0 items-center justify-center overflow-hidden rounded-md border border-slate-200 bg-white text-blue-700 ${medida}`;
   if (/\.pdf($|\?)/i.test(archivo)) {
     return <a href={archivo} target="_blank" rel="noreferrer" title="Ver el diseño" className={clase}><FileText className="h-1/2 w-1/2" /></a>;
   }
   return <>
-    <button type="button" onClick={() => setAmpliado(true)} aria-label="Ampliar diseño" title="Ver en grande" className={`cursor-zoom-in ${clase}`}><img src={archivo} alt="Diseño de referencia" className="h-full w-full object-contain" /></button>
-    {ampliado && <VisorArchivo url={archivo} nombre="Diseño de referencia" onClose={() => setAmpliado(false)} />}
+    <button type="button" onClick={() => setAmpliado(true)} aria-label={`Ampliar ${nombre ?? "diseño"}`} title="Ver en grande" className={`cursor-zoom-in ${clase}`}><img src={archivo} alt={titulo} className="h-full w-full object-contain" /></button>
+    {ampliado && <VisorArchivo url={archivo} nombre={titulo} onClose={() => setAmpliado(false)} />}
   </>;
 }
 

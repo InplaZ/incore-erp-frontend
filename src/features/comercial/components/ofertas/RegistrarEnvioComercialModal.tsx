@@ -9,7 +9,7 @@ const MEDIOS: Array<[MedioEnvioComercial, string]> = [
 ];
 const TITULO = "mb-3 text-sm font-semibold text-slate-900";
 const CAMPO = "mt-1 block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-800";
-const opcion = (elegida: boolean) => `rounded-full border px-3 py-1.5 text-xs font-medium ${elegida ? "border-blue-700 bg-blue-700 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"}`;
+const opcion = (elegida: boolean) => `rounded-full border px-3 py-1.5 text-xs font-medium ${elegida ? "border-sidebar bg-sidebar text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"}`;
 
 export default function RegistrarEnvioComercialModal({
   open, pending, medio, detalle, archivo, recordatorio, fechaRecordatorio, horaRecordatorio, error,
@@ -85,7 +85,7 @@ export default function RegistrarEnvioComercialModal({
           </div>}
         </section>
       </div>
-      <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-slate-200 bg-white px-5 py-4"><p className="mr-auto text-xs text-slate-500">La oferta pasará a «Enviada».</p><button type="button" disabled={pending} onClick={onClose} className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm text-slate-700">Cancelar</button><button type="button" disabled={pending || !detalleFinal} onClick={onConfirm} className="rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{pending ? "Registrando…" : "Confirmar envío"}</button></footer>
+      <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-slate-200 bg-white px-5 py-4"><p className="mr-auto text-xs text-slate-500">La oferta pasará a «Enviada».</p><button type="button" disabled={pending} onClick={onClose} className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm text-slate-700">Cancelar</button><button type="button" disabled={pending || !detalleFinal} onClick={onConfirm} className="rounded-lg bg-sidebar px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{pending ? "Registrando…" : "Confirmar envío"}</button></footer>
     </section>
   </div>;
 }
