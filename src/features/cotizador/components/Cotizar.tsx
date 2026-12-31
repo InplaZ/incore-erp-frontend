@@ -23,14 +23,28 @@ import ResultadoCotizacion, { type LineaCosto } from "./ResultadoCotizacion";
 
 const CAPAS = [["monocapa", "Monocapa"], ["bicapa", "Bicapa"], ["tricapa", "Tricapa"]] as const;
 const SELLOS = [["fondo", "Fondo"], ["lateral", "Lateral"]] as const;
-const COLORES = [[0, "Sin"], [1, "1"], [2, "2"], [3, "3"], [4, "4"], [5, "5 o más"]] as const;
-const COLORES_B = COLORES.map(([valor, texto]) => [valor, valor ? texto : "No"] as const);
+const CARAS = [[0, "Sin impresión"], [1, "Una cara"], [2, "Dos caras"]] as const;
+const COLORES = [[1, "1"], [2, "2"], [3, "3"], [4, "4"], [5, "5 o más"]] as const;
+const TRATAMIENTOS: ReadonlyArray<readonly [string, string]> = [["solido", "Sólido"], ["degradado", "Degradado"], ["trameado", "Trameado"]];
 const SIN_FILAS: never[] = [];
 
 type Propios = Partial<Record<"mano_obra" | "costos_indirectos", string>>;
 const categoriaTarifa = (colores: number) => (colores <= 2 ? "1" : colores === 3 ? "3" : colores === 4 ? "4" : "FULL");
 const enLista = (partes: string[]) => (partes.length > 1 ? `${partes.slice(0, -1).join(", ")} y ${partes.at(-1)}` : partes[0]);
 const etiquetaDe = (opciones: ReadonlyArray<readonly [string, string]>, valor: string) => (opciones.find(([v]) => v === valor)?.[1] ?? valor).toLowerCase();
+
+/** Los colores de una cara. */
+function Cara({ titulo, colores, exacto, falta, onColores, onExacto }: {
+  titulo: string; colores: number; exacto: string; falta: boolean; onColores: (colores: number) => void; onExacto: (exacto: string) => void;
+}) {
+  const nombre = titulo === "Colores" ? titulo : `Colores de la ${titulo.replace("Cara", "cara")}`;
+  return (
+    <div className={cn("space-y-3 rounded-lg border p-3", falta ? "border-amber-500" : "border-border")}>
+      <Opciones etiqueta={nombre} valor={colores} opciones={COLORES as ReadonlyArray<readonly [number, string]>} onCambio={onColores} />
+      {colores === 5 && <div className="max-w-48"><CampoNumero etiqueta="¿Cuántos exactamente?" valor={exacto} falta={falta} onCambio={onExacto} /></div>}
+    </div>
+  );
+}
 
 /** Se escribe la medida y, al momento, dice si se puede fabricar y cuánto cuesta. No guarda nada hasta crear la oferta. */
 export default function Cotizar() {
@@ -120,8 +134,8 @@ export default function Cotizar() {
   };
   const costos: LineaCosto[] = desglose && fila ? [
     { texto: `Material: ${fila.nombre}`, valor: desglose.material, editable: { tipo: "material", id: fila.id, nombre: fila.nombre, valor: fila.costo_por_kg } },
-    ...(medidas.coloresA ? lineaTarifa(medidas.coloresA, medidas.coloresB ? ", primera cara" : "") : []),
-    ...(medidas.coloresB ? lineaTarifa(medidas.coloresB, ", segunda cara") : []),
+    ...(medidas.coloresA ? lineaTarifa(medidas.coloresA, medidas.coloresB ? ", cara A" : "") : []),
+    ...(medidas.coloresB ? lineaTarifa(medidas.coloresB, ", cara B") : []),
     ...lineaParametro("mano_obra", desglose.manoObra),
     ...lineaParametro("costos_indirectos", desglose.indirectos),
   ] : [];
@@ -207,10 +221,20 @@ export default function Cotizar() {
             <Opciones etiqueta="En" valor={datos.porKilos ? "kg" : "unidad"} opciones={[["unidad", bolsa ? "Bolsas" : "Rollos"], ["kg", "Kilos"]] as const} onCambio={(unidad) => cambiar({ porKilos: unidad === "kg" })} />
           </div>
           <div className="space-y-3">
-            <Opciones etiqueta="Colores de impresión" valor={datos.coloresA} opciones={COLORES} onCambio={(coloresA) => cambiar({ coloresA })} />
-            {datos.coloresA === 5 && <div className="max-w-48"><CampoNumero etiqueta="¿Cuántos colores?" valor={datos.exactoA} falta={faltan("exactoA")} onCambio={(exactoA) => cambiar({ exactoA })} /></div>}
-            {datos.coloresA > 0 && <Opciones etiqueta="¿Imprime la segunda cara?" valor={datos.coloresB} opciones={COLORES_B} onCambio={(coloresB) => cambiar({ coloresB })} />}
-            {datos.coloresA > 0 && datos.coloresB === 5 && <div className="max-w-48"><CampoNumero etiqueta="¿Cuántos en la segunda?" valor={datos.exactoB} falta={faltan("exactoB")} onCambio={(exactoB) => cambiar({ exactoB })} /></div>}
+            <Opciones etiqueta="Impresión" valor={datos.caras} opciones={CARAS} onCambio={(caras) => cambiar({ caras })} />
+            {datos.caras > 0 && (
+              <Cara
+                titulo={datos.caras === 2 ? "Cara A" : "Colores"} colores={datos.coloresA} exacto={datos.exactoA} falta={faltan("coloresA")}
+                onColores={(coloresA) => cambiar({ coloresA })} onExacto={(exactoA) => cambiar({ exactoA })}
+              />
+            )}
+            {datos.caras === 2 && (
+              <Cara
+                titulo="Cara B" colores={datos.coloresB} exacto={datos.exactoB} falta={faltan("coloresB")}
+                onColores={(coloresB) => cambiar({ coloresB })} onExacto={(exactoB) => cambiar({ exactoB })}
+              />
+            )}
+            {datos.caras > 0 && <Opciones etiqueta="Color de la impresión" valor={datos.tratamiento} opciones={TRATAMIENTOS} onCambio={(tratamiento) => cambiar({ tratamiento })} />}
           </div>
           {bolsa && (
             <div className="space-y-3">

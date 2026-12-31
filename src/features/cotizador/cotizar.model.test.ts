@@ -53,7 +53,25 @@ describe("medidas", () => {
   });
   it("BOPP se cotiza en kilos y «5 o más» pide el número", () => {
     expect(faltas(bolsa({ material: "BOPP" }))).toEqual(["cantidad"]);
-    expect(faltas(bolsa({ coloresA: 5, exactoA: "" }))).toEqual(["exactoA"]);
+    expect(faltas(bolsa({ caras: 1, coloresA: 5, exactoA: "" }))).toEqual(["coloresA"]);
+  });
+});
+
+describe("impresión por caras", () => {
+  const impresa = (cambios: Partial<DatosCotizar>) => {
+    const datos = bolsa(cambios);
+    return especificar(datos, medir(datos, MATERIALES[0]), MATERIALES[0]).especificacion;
+  };
+  it("cada cara lleva sus colores", () => {
+    expect(impresa({ caras: 2, coloresA: 2, coloresB: 3 })).toMatchObject({ impresion: true, cara_impresion: "dos_caras", colores_cara_a: 2, colores_cara_b: 3 });
+  });
+  it("pide los colores de cada cara elegida", () => {
+    expect(faltas(bolsa({ caras: 1 }))).toEqual(["coloresA"]);
+    expect(faltas(bolsa({ caras: 2, coloresA: 2 }))).toEqual(["coloresB"]);
+  });
+  it("al volver a una cara o a sin impresión, lo elegido antes no cuenta", () => {
+    expect(impresa({ caras: 1, coloresA: 2, coloresB: 3 })).toMatchObject({ cara_impresion: "una_cara", colores_cara_b: null });
+    expect(impresa({ caras: 0, coloresA: 2, coloresB: 3 })).toMatchObject({ impresion: false, cara_impresion: "", colores_cara_a: null, colores_cara_b: null });
   });
 });
 
@@ -90,7 +108,7 @@ describe("armarOferta", () => {
     });
   };
   it("pasa medidas, precio y descuento", () => {
-    const oferta = armar(bolsa({ coloresA: 2 }));
+    const oferta = armar(bolsa({ caras: 1, coloresA: 2 }));
     expect(oferta.solicitud).toMatchObject({ cuenta_comercial: 3, cantidad_unidades: "20000", cantidad_kg: "0" });
     expect(oferta.detalles?.[0]).toMatchObject({
       cantidad: "20000", unidad_comercial: "unidad", precio_lista: "45.225000", descuento_porcentaje: "1.19788066",

@@ -18,11 +18,14 @@ export interface DatosCotizar {
   color: string;
   cantidad: string;
   porKilos: boolean;
-  /** 0 es sin impresión; 5 es «5 o más» y el número exacto va aparte. */
+  /** Caras impresas: ninguna, una o las dos. */
+  caras: 0 | 1 | 2;
+  /** Colores de cada cara. 0 es sin elegir; 5 es «5 o más» y el número exacto va aparte. */
   coloresA: number;
   coloresB: number;
   exactoA: string;
   exactoB: string;
+  tratamiento: string;
   fuelle: boolean;
   fuelleLado: string;
   fuelleFondo: string;
@@ -37,7 +40,7 @@ export interface DatosCotizar {
 
 export const DATOS_VACIOS: DatosCotizar = {
   tipo: "bolsa", ancho: "", largo: "", micraje: "", material: "PEBD", color: "Blanco", cantidad: "", porKilos: false,
-  coloresA: 0, coloresB: 0, exactoA: "5", exactoB: "5", fuelle: false, fuelleLado: "", fuelleFondo: "",
+  caras: 0, coloresA: 0, coloresB: 0, exactoA: "5", exactoB: "5", tratamiento: "solido", fuelle: false, fuelleLado: "", fuelleFondo: "",
   capas: "monocapa", sello: "fondo", troquel: "plana", factura: false, margenId: "", descuento: { en: "porcentaje", valor: "" },
 };
 
@@ -119,7 +122,7 @@ export function filaMaterial(materiales: MaterialCotizador[], tipo: TipoMaterial
 
 // ── Lo que falta y las medidas ─────────────────────────────────────────────
 
-export type Campo = "ancho" | "largo" | "micraje" | "cantidad" | "fuelle" | "exactoA" | "exactoB" | "color";
+export type Campo = "ancho" | "largo" | "micraje" | "cantidad" | "fuelle" | "coloresA" | "coloresB" | "color";
 
 export interface Medidas {
   ancho: number;
@@ -152,8 +155,8 @@ export function medir(datos: DatosCotizar, fila: MaterialCotizador | undefined):
   const conFuelle = bolsa && datos.fuelle;
   const fuelleLado = conFuelle ? leerNumero(datos.fuelleLado) : 0;
   const fuelleFondo = conFuelle ? leerNumero(datos.fuelleFondo) : 0;
-  const coloresA = cuantos(datos.coloresA, datos.exactoA);
-  const coloresB = datos.coloresA ? cuantos(datos.coloresB, datos.exactoB) : 0;
+  const coloresA = datos.caras ? cuantos(datos.coloresA, datos.exactoA) : 0;
+  const coloresB = datos.caras === 2 ? cuantos(datos.coloresB, datos.exactoB) : 0;
   const anchoCerrado = Number((ancho - 2 * fuelleLado).toFixed(2));
   const largoCerrado = Number((largo - fuelleFondo).toFixed(2));
 
@@ -163,8 +166,9 @@ export function medir(datos: DatosCotizar, fila: MaterialCotizador | undefined):
   if (!largo) pedir("largo", bolsa ? "el largo" : "los metros por rollo");
   if (!micraje) pedir("micraje", "el espesor");
   if (!fila) pedir("color", "el color");
-  if (datos.coloresA && !coloresA) pedir("exactoA", "cuántos colores lleva, de 5 a 12");
-  if (datos.coloresA && datos.coloresB && !coloresB) pedir("exactoB", "cuántos colores lleva la segunda cara, de 5 a 12");
+  const deQue = datos.caras === 2 ? " la cara A" : "";
+  if (datos.caras && !coloresA) pedir("coloresA", `cuántos colores lleva${deQue}${datos.coloresA ? ", de 5 a 12" : ""}`);
+  if (datos.caras === 2 && !coloresB) pedir("coloresB", `cuántos colores lleva la cara B${datos.coloresB ? ", de 5 a 12" : ""}`);
   if (conFuelle && !fuelleLado && !fuelleFondo) pedir("fuelle", "la medida del fuelle");
   if (!tienePeso(datos.material) && !datos.porKilos) pedir("cantidad", `la cantidad en kilos (el ${NOMBRE_MATERIAL[datos.material]} no tiene peso por medida)`);
   else if (!cantidad) pedir("cantidad", "la cantidad");
@@ -180,7 +184,7 @@ export const unidadDe = (datos: DatosCotizar) => (datos.porKilos ? "kg" : datos.
 
 /** Las características, con la misma forma que usa Ofertas comerciales para un producto nuevo. */
 export function especificar(datos: DatosCotizar, medidas: Medidas, fila: MaterialCotizador | undefined) {
-  const impresion = medidas.coloresA > 0;
+  const impresion = datos.caras > 0;
   // La oferta guarda como color el nombre del precio («Alta»): el color pedido va aparte para que no se pierda.
   const color = fila && clave(fila.nombre) !== clave(datos.color) ? `Color: ${datos.color}` : "";
   const sinCero = (valor: number) => valor || null;
@@ -194,10 +198,10 @@ export function especificar(datos: DatosCotizar, medidas: Medidas, fila: Materia
       apto_alimento: false,
       micraje: sinCero(medidas.micraje),
       impresion,
-      cara_impresion: impresion ? (medidas.coloresB > 0 ? "dos_caras" : "una_cara") : "",
+      cara_impresion: impresion ? (datos.caras === 2 ? "dos_caras" : "una_cara") : "",
       colores_cara_a: sinCero(medidas.coloresA),
       colores_cara_b: sinCero(medidas.coloresB),
-      tratamiento_impresion: "solido",
+      tratamiento_impresion: datos.tratamiento,
       otras_caracteristicas: color,
     } as Record<string, unknown>,
     ...(datos.tipo === "bolsa" ? {
