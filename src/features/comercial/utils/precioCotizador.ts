@@ -116,6 +116,8 @@ export function usePrecioCotizador() {
   );
   return {
     calcular, margenes, materiales, materialesQuery,
+    /** Lo que suma la factura, en %. */
+    porcentajeFactura: (Number(valorParametro(parametros, "factor_factura") ?? 1) - 1) * 100,
     manoObra: valorParametro(parametros, "mano_obra") ?? "",
     costosIndirectos: valorParametro(parametros, "costos_indirectos") ?? "",
   };

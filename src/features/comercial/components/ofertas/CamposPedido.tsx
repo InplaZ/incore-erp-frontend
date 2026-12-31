@@ -16,10 +16,18 @@ export interface DatosPedido extends CostosLinea {
 export const precioDelPedido = (pedido: DatosPedido, calculado: PrecioCalculado) =>
   pedido.cotizador_margen_id ? calculado.precio ?? "" : pedido.precio_lista;
 
+/** Factura, margen y costos: se guardan junto con un precio recién calculado; el que ya estaba guardado conserva los suyos. */
+export const costosDelPedido = (pedido: CostosLinea) => pedido.cotizador_margen_id ? {
+  con_factura: Boolean(pedido.cotizador_factura),
+  margen: Number(pedido.cotizador_margen_id),
+  mano_obra_kg: pedido.cotizador_mano_obra_kg || null,
+  costos_indirectos_kg: pedido.cotizador_costos_indirectos_kg || null,
+} : {};
+
 const CAMPO = "mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm text-slate-800";
 
 /** Cantidad, unidad, margen y descuento de un producto de la oferta. El precio por kg no se escribe: sale del Cotizador. */
-export default function CamposPedido({ tipo, valor, calculado, cotizador, pesoKg, unidadGuardada, onCambio }: {
+export default function CamposPedido({ tipo, valor, calculado, cotizador, pesoKg, unidadGuardada, facturaGuardada, onCambio }: {
   tipo: "bolsa" | "bobina";
   valor: DatosPedido;
   calculado: PrecioCalculado;
@@ -27,6 +35,8 @@ export default function CamposPedido({ tipo, valor, calculado, cotizador, pesoKg
   pesoKg?: string | null;
   /** Una unidad antigua (fajo, metro) se conserva como opción. */
   unidadGuardada?: string | null;
+  /** null: la oferta es anterior y no guardó si el precio llevaba factura. */
+  facturaGuardada?: boolean | null;
   onCambio: (cambios: Partial<DatosPedido>) => void;
 }) {
   const precio = Number(precioDelPedido(valor, calculado));
@@ -52,8 +62,9 @@ export default function CamposPedido({ tipo, valor, calculado, cotizador, pesoKg
       <p>Importe<b className="block text-sm text-slate-900">{importe > 0 ? `Bs ${dinero(importe)}` : "—"}</b></p>
     </div>
     {!(precio > 0) && <p className="text-xs font-medium text-amber-700">{MOTIVO_PRECIO[calculado.motivo]}</p>}
-    <div className="space-y-3">
-      <CostosCotizador valor={valor} margenes={cotizador.margenes} faltaMargen={!(precio > 0)} sinMargen={Number(valor.precio_lista) > 0 ? "Mantener el precio guardado" : undefined} manoObra={cotizador.manoObra} costosIndirectos={cotizador.costosIndirectos} costo={calculado.costo} desglose={calculado.desglose} descuento={valor.descuento_porcentaje} onCambio={onCambio} />
+    <div className="space-y-3 rounded-lg border border-slate-200 p-3">
+      <CostosCotizador valor={valor} margenes={cotizador.margenes} faltaMargen={!(precio > 0)} sinMargen={Number(valor.precio_lista) > 0 ? "Mantener el precio guardado" : undefined} manoObra={cotizador.manoObra} costosIndirectos={cotizador.costosIndirectos} desglose={calculado.desglose} descuento={valor.descuento_porcentaje} onCambio={onCambio} />
+      {facturaGuardada === null && <p className="text-xs font-medium text-amber-700">Esta oferta no guardó si el precio llevaba factura: confírmalo antes de elegir el margen.</p>}
       {guardado && <p className="text-xs text-slate-600">Para que la factura y los costos cambien el precio guardado, elige un margen.</p>}
     </div>
   </div>;

@@ -119,7 +119,7 @@ export function textoImpresion({ impresion, cara_impresion, colores_cara_a, colo
 }
 
 /** Lo que no entra en la fila: imagen, impresión y cómo queda el precio. */
-export function DetalleProducto({ moneda = "Bs", linea, producto, imagen, tituloImagen, precio, notas }: {
+export function DetalleProducto({ moneda = "Bs", linea, producto, imagen, tituloImagen, precio, porcentajeFactura = 0, notas }: {
   moneda?: string;
   linea: Parameters<typeof precioPorUnidad>[0] & Parameters<typeof kilosDeLinea>[0];
   producto?: DatosImpresion | null;
@@ -127,18 +127,25 @@ export function DetalleProducto({ moneda = "Bs", linea, producto, imagen, titulo
   tituloImagen?: string;
   /** Campos para definir el precio, en lugar del resumen. */
   precio?: ReactNode;
+  /** Lo que sumó la factura, en %, si el precio la lleva. */
+  porcentajeFactura?: number;
   /** Textos que escribió la ejecutiva; los vacíos no se muestran. */
   notas?: Array<[titulo: string, texto?: string | null]>;
 }) {
   const porcentaje = Number(linea.descuento_porcentaje || 0);
   const subtotal = kilosDeLinea(linea) * Number(linea.precio_lista || 0);
   const importe = subtotal * (1 - porcentaje / 100);
+  const sinFactura = Number(linea.precio_lista || 0) / (1 + porcentajeFactura / 100);
   const dato = (titulo: string, valor: string, clase = "") => <div className={cn("flex justify-between gap-4 py-0.5", clase)}><dt className="text-slate-600">{titulo}</dt><dd className="text-right tabular-nums text-slate-900">{valor}</dd></div>;
   return <div className={cn("flex flex-wrap items-start gap-y-4 text-[13px]", precio ? "gap-x-3" : "gap-x-8")}>
     {imagen && <figure><div className="flex flex-wrap gap-2">{imagen}</div>{tituloImagen && <figcaption className="mt-1 text-xs text-slate-600">{tituloImagen}</figcaption>}</figure>}
-    {precio ? <div className="min-w-64 flex-1 space-y-3">{precio}</div> : <dl className="min-w-64 flex-1">
+    {precio ? <div className="min-w-64 flex-1 space-y-3">{precio}</div> : <dl className="w-80 max-w-full rounded-lg border border-slate-200 bg-white p-3">
       {producto && dato("Impresión", textoImpresion(producto), "mb-2")}
       <div className="text-xs font-semibold text-slate-900">Precio</div>
+      {porcentajeFactura > 0 && <>
+        {dato("Precio por kg sin factura", `${moneda} ${dinero(sinFactura)}`)}
+        {dato(`Factura (${numero(porcentajeFactura, 2)} %)`, `+ ${moneda} ${dinero(Number(linea.precio_lista || 0) - sinFactura)}`)}
+      </>}
       {dato(porcentaje > 0 ? "Precio por kg sin descuento" : "Precio por kg", `${moneda} ${dinero(Number(linea.precio_lista || 0))}`)}
       {porcentaje > 0 && <>
         {dato("Subtotal", `${moneda} ${dinero(subtotal)}`)}
@@ -146,7 +153,7 @@ export function DetalleProducto({ moneda = "Bs", linea, producto, imagen, titulo
       </>}
       {dato("Importe", `${moneda} ${dinero(importe)}`, "mt-1 border-t border-slate-200 pt-1 font-semibold")}
     </dl>}
-    {notas?.map(([titulo, texto]) => texto && <div key={titulo} className="min-w-0 max-w-xs text-xs text-slate-600"><p className="font-semibold text-slate-900">{titulo}</p><p className="mt-0.5 whitespace-pre-wrap break-words">{texto}</p></div>)}
+    {notas?.map(([titulo, texto]) => texto && <div key={titulo} className="min-w-40 max-w-xs flex-1 text-xs text-slate-600"><p className="font-semibold text-slate-900">{titulo}</p><p className="mt-0.5 whitespace-pre-wrap break-words">{texto}</p></div>)}
   </div>;
 }
 

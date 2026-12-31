@@ -14,9 +14,9 @@ const monto = (valor?: number | null) => valor == null ? "—" : dinero(valor);
 /** «6.1500» → «6.15». */
 const sinCeros = (valor: string) => valor && String(Number(valor));
 
-function Paso({ etiqueta, valor, total = false }: { etiqueta: ReactNode; valor?: number | null; total?: boolean }) {
+function Paso({ etiqueta, valor, total = false, mas = false }: { etiqueta: ReactNode; valor?: number | null; total?: boolean; /** Es algo que se suma. */ mas?: boolean }) {
   return <div className={cn(FILA, total && "mt-auto border-t border-slate-300 font-semibold text-slate-900")}>
-    <span>{etiqueta}</span><span className={VALOR}>{monto(valor)}</span>
+    <span>{etiqueta}</span><span className={VALOR}>{mas && valor != null && "+ "}{monto(valor)}</span>
   </div>;
 }
 
@@ -36,7 +36,7 @@ function CampoCosto({ etiqueta, valor, normal, bloqueada, onCambio }: { etiqueta
 }
 
 /** Cuánto cuesta un kilo y, al lado, a cuánto se vende. Lo que se puede cambiar está en la misma línea en que se suma. */
-export default function CostosCotizador({ valor, margenes, faltaMargen, sinMargen = "Elegir margen", manoObra, costosIndirectos, costo, desglose, impresion, descuento, bloqueada, onCambio }: {
+export default function CostosCotizador({ valor, margenes, faltaMargen, sinMargen = "Elegir margen", manoObra, costosIndirectos, costo, desglose, impresion, descuento, bloqueada, soloLectura = false, onCambio = () => {} }: {
   valor: CostosLinea;
   margenes: Array<{ id: number; nombre: string; porcentaje: string | number; activo: boolean }>;
   /** Sin margen no hay precio: se resalta. */
@@ -55,8 +55,11 @@ export default function CostosCotizador({ valor, margenes, faltaMargen, sinMarge
   /** Descuento de la línea, en %. */
   descuento?: string;
   bloqueada?: boolean;
-  onCambio: (cambios: CostosLinea) => void;
+  /** Lo que se registró, como texto: la oferta ya se envió. */
+  soloLectura?: boolean;
+  onCambio?: (cambios: CostosLinea) => void;
 }) {
+  const margen = margenes.find((item) => String(item.id) === valor.cotizador_margen_id);
   const rebaja = desglose ? desglose.precio * Number(descuento || 0) / 100 : 0;
   const etiquetaImpresion = impresion ? `Impresión: ${impresion.charAt(0).toLowerCase()}${impresion.slice(1)}` : "Impresión";
   return <div className="@container"><div className="grid max-w-80 gap-3 text-xs text-slate-600 @lg:max-w-none @lg:grid-cols-[15rem_minmax(0,20rem)] @[42rem]:grid-cols-[17rem_minmax(0,23rem)] @[42rem]:text-[13px]">
@@ -64,13 +67,18 @@ export default function CostosCotizador({ valor, margenes, faltaMargen, sinMarge
       <p className={TITULO}>Costo (Bs/kg)</p>
       <Paso etiqueta="Material" valor={costo?.material} />
       <Paso etiqueta={etiquetaImpresion} valor={costo?.impresion} />
+      {soloLectura ? <>
+        <Paso etiqueta="Mano de obra" valor={Number(valor.cotizador_mano_obra_kg || manoObra)} />
+        <Paso etiqueta="Costos indirectos" valor={Number(valor.cotizador_costos_indirectos_kg || costosIndirectos)} />
+      </> : <>
       <CampoCosto etiqueta="Mano de obra" valor={valor.cotizador_mano_obra_kg} normal={manoObra} bloqueada={bloqueada} onCambio={(cotizador_mano_obra_kg) => onCambio({ cotizador_mano_obra_kg })} />
       <CampoCosto etiqueta="Costos indirectos" valor={valor.cotizador_costos_indirectos_kg} normal={costosIndirectos} bloqueada={bloqueada} onCambio={(cotizador_costos_indirectos_kg) => onCambio({ cotizador_costos_indirectos_kg })} />
+      </>}
       <Paso etiqueta={<span title="Lo que cuesta producir un kilo, antes del margen">Costo base</span>} valor={costo?.costoBase} total />
     </div>
     <div className={CUADRO}>
       <p className={TITULO}>Precio (Bs/kg)</p>
-      <div className={FILA}>
+      {soloLectura ? <Paso etiqueta={margen ? `Margen: ${margen.nombre} · ${Number(margen.porcentaje)}%` : "Margen"} valor={desglose?.margen.monto} mas /> : <div className={FILA}>
         <label className="flex min-w-0 flex-1 items-center gap-2">Margen
           <select disabled={bloqueada} value={valor.cotizador_margen_id ?? ""} onChange={(event) => onCambio({ cotizador_margen_id: event.target.value })} className={cn("min-w-0 max-w-60 flex-1 rounded-lg border px-2 py-1 text-xs text-slate-900 @[42rem]:text-[13px] disabled:bg-slate-100", faltaMargen && !bloqueada ? "border-amber-400 bg-amber-50" : "border-slate-200 bg-white")}>
             <option value="">{sinMargen}</option>
@@ -78,16 +86,16 @@ export default function CostosCotizador({ valor, margenes, faltaMargen, sinMarge
           </select>
         </label>
         <span className={VALOR}>{desglose && "+ "}{monto(desglose?.margen.monto)}</span>
-      </div>
+      </div>}
       {/* Sobre este precio se calcula la factura; sin ella sería igual al precio por kg. */}
       {desglose?.factura != null && <Paso etiqueta="Precio sin factura" valor={desglose.precio - desglose.factura} />}
-      <div className={FILA}>
+      {soloLectura ? <Paso etiqueta={valor.cotizador_factura ? `Factura${desglose ? ` (${numero(desglose.porcentajeFactura, 2)} %)` : ""}` : "Sin factura"} valor={desglose?.factura} mas={desglose?.factura != null} /> : <div className={FILA}>
         <label className="flex items-center gap-2">
           <input type="checkbox" disabled={bloqueada} checked={valor.cotizador_factura ?? false} onChange={(event) => onCambio({ cotizador_factura: event.target.checked })} className="h-4 w-4 rounded border-slate-300" />
           Incluir factura{desglose && ` (${numero(desglose.porcentajeFactura, 2)} %)`}
         </label>
         <span className={VALOR}>{desglose?.factura != null && "+ "}{monto(desglose?.factura)}</span>
-      </div>
+      </div>}
       {/* Un precio ya guardado sin margen se ve en la fila, no aquí. */}
       {(desglose || faltaMargen) && <Paso etiqueta="Precio por kg" valor={desglose?.precio} total />}
       {desglose && rebaja > 0 && <>

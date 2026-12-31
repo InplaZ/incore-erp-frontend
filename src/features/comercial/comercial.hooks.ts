@@ -1333,6 +1333,10 @@ export function useAgregarDetalleCotizacion() {
         costo_estimado?: string | null;
         precio_lista: string;
         descuento_porcentaje?: string;
+        con_factura?: boolean;
+        margen?: number | null;
+        mano_obra_kg?: string | null;
+        costos_indirectos_kg?: string | null;
         unidad_comercial?: string;
         peso_kg?: string | null;
       };

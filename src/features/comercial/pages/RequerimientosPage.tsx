@@ -81,6 +81,7 @@ import ProductoComercialWizardModal from "@/features/productos/ProductoComercial
 import NuevaCuentaComercialWizard from "../components/NuevaCuentaComercialWizard";
 import OfertaComercialDetalle from "../components/ofertas/OfertaComercialDetalle";
 import LineaCarrito from "../components/ofertas/LineaCarrito";
+import { costosDelPedido } from "../components/ofertas/CamposPedido";
 import { ListaProductos, textoImpresion } from "../components/ofertas/FilaProducto";
 import { DescuentoGeneral, ResumenOferta } from "../components/ofertas/ParaTodos";
 import CatalogoOfertaModal from "../components/ofertas/CatalogoOfertaModal";
@@ -561,6 +562,7 @@ export default function RequerimientosPage() {
           cantidad: String(item.cotizacionDetalle.cantidad),
           precio_lista: String(item.cotizacionDetalle.precio_lista ?? "0"),
           descuento_porcentaje: String(item.cotizacionDetalle.descuento_porcentaje ?? "0"),
+          cotizador_factura: item.cotizacionDetalle.con_factura ?? false,
           costo_estimado: item.cotizacionDetalle.costo_estimado,
           unidad_comercial: item.cotizacionDetalle.unidad_comercial || "unidad",
           venta_por: item.cotizacionDetalle.venta_por || (esBobina ? "bobina" : "bolsa"),
@@ -1088,7 +1090,7 @@ export default function RequerimientosPage() {
     }
   };
 
-  const guardarCotizacion = async (envio?: { medio: "telefono" | "email" | "whatsapp" | "presencial" | "videollamada" | "otro"; detalle: string; recordatorio: boolean; fecha: string; hora: string }, evidencia?: File | null) => {
+  const guardarCotizacion = async (envio?: { medio: "telefono" | "email" | "whatsapp" | "presencial" | "videollamada" | "otro"; detalle: string; recordatorio: boolean; fecha: string; hora: string }, evidencia?: File | null, verOferta = false) => {
     if (!plazoEntregaValido(condicionesOferta.plazo_entrega_dias)) {
       if (envio) setErrorEnvio(MENSAJE_PLAZO_ENTREGA);
       else mostrarToast("Plazo de entrega", MENSAJE_PLAZO_ENTREGA, "warning");
@@ -1174,8 +1176,9 @@ export default function RequerimientosPage() {
             especificacion,
             especificacion_bolsa,
             especificacion_bobina,
-            ...datosLinea
+            ...datosBase
           } = linea;
+          const datosLinea = { ...datosBase, ...costosDelPedido(linea) };
 
           // Producto existente: enviar únicamente su versión de catálogo.
           if (linea.producto_version_id) {
@@ -1222,7 +1225,7 @@ export default function RequerimientosPage() {
       mostrarToast(archivoPendiente ? "Oferta guardada; falta el diseño" : resultado.pendiente_aprobacion_tecnica ? (envio ? "Envío bloqueado por revisión técnica" : "Borrador guardado") : envio ? "Envío comercial registrado" : "Borrador guardado", archivoPendiente ? `Cotización ${resultado.numero} guardada, pero no se pudo adjuntar uno o más archivos de diseño. Vuelve a cargarlo.` : resultado.pendiente_aprobacion_tecnica ? `Cotización ${resultado.numero} V${resultado.version} quedó como borrador. Pendientes: ${(resultado.productos_pendientes_tecnicos ?? []).join(", ") || "productos nuevos"}.` : envio ? `Cotización ${resultado.numero} V${resultado.version} registrada con estado ${resultado.estado}.${recordatorioRegistrado}` : `Cotización ${resultado.numero} V${resultado.version} quedó en estado ${resultado.estado}.`, archivoPendiente || (resultado.pendiente_aprobacion_tecnica && envio) ? "warning" : "success");
       if (resultado.solicitud_comercial && resultado.cotizacion_version) {
         navigate(`/requerimientos/${resultado.solicitud_comercial}?version=${resultado.cotizacion_version}`, {
-          state: { ...estadoRegreso, clienteAsignado: resultado.cliente_asignado === true },
+          state: { ...estadoRegreso, clienteAsignado: resultado.cliente_asignado === true, verOferta },
         });
       }
     } catch (error: unknown) {
@@ -1257,6 +1260,7 @@ export default function RequerimientosPage() {
         cantidad: linea.cantidad,
         precio_lista: linea.precio_lista,
         descuento_porcentaje: linea.descuento_porcentaje,
+        ...costosDelPedido(linea),
         unidad_comercial: linea.unidad_comercial,
         venta_por: linea.venta_por,
         peso_unitario_kg: linea.peso_unitario_kg,
@@ -1616,7 +1620,13 @@ export default function RequerimientosPage() {
         onAddProduct={() => setMostrarCatalogo(true)}
         resumen={ofertaNueva && <ResumenOferta con={conFactura} de={lineasCotizacion.length} factura={montoFactura} porcentajeFactura={desgloses.find(Boolean)?.porcentajeFactura} totales={totalesLineas} bloqueada={formalizarCotizacion.isPending} onFactura={(cotizador_factura) => cambiarTodas({ cotizador_factura })} />}
         descuento={puedeDescontar ? { visible: verDescuento, onCambio: () => setVerDescuento(!verDescuento) } : undefined}
-        onSend={() => { setErrorEnvio(""); setMostrarEnvioModal(true); }}
+        // Primero se guarda, para que tenga número, y se ve como la recibirá el cliente; el envío se registra después.
+        textoEnviar={lineasCotizacion.some((linea) => !linea.persistida) ? "Guardar y ver oferta" : undefined}
+        onSend={() => {
+          if (lineasCotizacion.some((linea) => !linea.persistida)) { void guardarCotizacion(undefined, null, true); return; }
+          setErrorEnvio("");
+          setMostrarEnvioModal(true);
+        }}
         canSend={!ofertaAjena && lineasCotizacion.length > 0 && !hayProductoNuevoSinViabilidadFavorable}
         onSaveDraft={!ofertaAjena && lineasCotizacion.some((linea) => !linea.persistida) ? () => void guardarCotizacion() : undefined}
         onPdf={idVersionConsultada ? () => void descargarPdf(idVersionConsultada) : undefined}

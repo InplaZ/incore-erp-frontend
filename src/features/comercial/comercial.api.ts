@@ -760,6 +760,10 @@ export const cotizacionesVersionesApi = {
       costo_estimado?: string | null;
       precio_lista: string;
       descuento_porcentaje?: string;
+      con_factura?: boolean;
+      margen?: number | null;
+      mano_obra_kg?: string | null;
+      costos_indirectos_kg?: string | null;
       unidad_comercial?: string;
       peso_kg?: string | null;
     },
@@ -797,6 +801,13 @@ export const cotizacionesVersionesApi = {
       data,
     );
   },
+
+  /** La misma oferta del PDF como imagen, para WhatsApp. */
+  imagen: async (versionId: number): Promise<Blob> =>
+    api.get<Blob>(
+      `/comercial/cotizaciones-versiones/${versionId}/imagen/`,
+      { config: { responseType: "blob" } },
+    ),
 
   pdf: async (versionId: number): Promise<Blob> =>
     api.get<Blob>(

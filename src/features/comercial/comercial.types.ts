@@ -395,13 +395,19 @@ export interface ProductoCotizadoEnSolicitud {
     | "costo_estimado"
     | "precio_lista"
     | "descuento_porcentaje"
+    | "con_factura"
     | "precio_unitario"
     | "precio_total"
     | "precio_por_kg"
     | "unidad_comercial"
     | "peso_unitario_kg"
     | "peso_kg"
-  >;
+  > & {
+    /** Con qué se calculó el precio. Solo llega a quien gestiona la oferta y a Gerencia; null en ofertas anteriores. */
+    margen?: number | null;
+    mano_obra_kg?: string | null;
+    costos_indirectos_kg?: string | null;
+  };
   producto: {
     id: number;
     categoria: number;
@@ -1423,6 +1429,8 @@ export interface CotizacionDetalle {
   costo_estimado: string | null;
   precio_lista: string;
   descuento_porcentaje: string;
+  /** Si el precio incluye la factura; null en ofertas anteriores, que no lo guardaban. */
+  con_factura: boolean | null;
   precio_unitario: string;
   precio_total: string;
   unidad_comercial: string;
@@ -1442,6 +1450,10 @@ export interface CotizacionDetalleCreate {
   costo_estimado?: string | null;
   precio_lista: string;
   descuento_porcentaje?: string;
+  con_factura?: boolean;
+  margen?: number | null;
+  mano_obra_kg?: string | null;
+  costos_indirectos_kg?: string | null;
   unidad_comercial?: string;
   venta_por?: "bolsa" | "kilo" | "bobina";
   peso_unitario_kg?: string | null;
@@ -2036,6 +2048,10 @@ export interface FormalizarCotizacionWizardPayload {
     cantidad: string;
     precio_lista: string;
     descuento_porcentaje: string;
+    con_factura?: boolean;
+    margen?: number | null;
+    mano_obra_kg?: string | null;
+    costos_indirectos_kg?: string | null;
     costo_estimado?: string | null;
     unidad_comercial: string;
     venta_por: "bolsa" | "kilo" | "bobina";

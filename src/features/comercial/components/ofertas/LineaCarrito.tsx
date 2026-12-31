@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { cn } from "@/utils"
 import FilaProducto, { ACCION, CELDA, CeldasDescuento, DetalleProducto, PesosLinea, PRINCIPAL, PrecioUnidad, SECUNDARIO, UnidadesAproximadas } from "./FilaProducto";
 import { useDescuento } from "../../utils/descuento";
@@ -32,7 +32,7 @@ export interface DatosLineaCarrito {
 }
 
 /** Un producto de la oferta en una fila: la cantidad se llena a la vista y el precio se define en el detalle. */
-export default function LineaCarrito({ posicion, linea, margenes, importe, aviso, sinFactura = false, bloqueada, ocupada, reciente, imagen, tituloImagen, precio, onCambio, onQuitar, onActualizar, children }: {
+export default function LineaCarrito({ posicion, linea, margenes, importe, aviso, sinFactura = false, bloqueada, ocupada, reciente, imagen, tituloImagen, precio, nota, notas, onEditar, tituloEditar, onCambio, onQuitar, onActualizar, children }: {
   posicion: number;
   linea: DatosLineaCarrito;
   margenes: Array<{ id: number; nombre: string; porcentaje: string | number }>;
@@ -49,6 +49,13 @@ export default function LineaCarrito({ posicion, linea, margenes, importe, aviso
   tituloImagen?: string;
   /** Margen, factura y costos, con la impresión. */
   precio: ReactNode;
+  /** A todo el ancho, debajo del producto. */
+  nota?: ReactNode;
+  /** Textos que se ven en el detalle. */
+  notas?: ComponentProps<typeof DetalleProducto>["notas"];
+  /** Lápiz para las medidas y el material de un producto nuevo ya guardado. */
+  onEditar?: () => void;
+  tituloEditar?: string;
   onCambio: (cambios: Partial<DatosLineaCarrito>) => void;
   onQuitar: () => void;
   onActualizar?: () => void;
@@ -82,9 +89,9 @@ export default function LineaCarrito({ posicion, linea, margenes, importe, aviso
     posicion={posicion} nombre={linea.nombre} codigo={linea.codigo} pendiente={bloqueada ? "" : pendiente} reciente={reciente}
     abiertaAlInicio={reciente && faltaMargen && !bloqueada} tituloDetalles="Precio y costos"
     acciones={onActualizar && <button type="button" disabled={bloqueada || ocupada} onClick={onActualizar} className={ACCION}>Actualizar</button>}
-    onQuitar={onQuitar} ocupada={bloqueada || ocupada}
+    nota={nota} onActualizar={onEditar} tituloActualizar={tituloEditar} onQuitar={onQuitar} ocupada={bloqueada || ocupada}
     detalles={<>
-      <DetalleProducto linea={linea} imagen={imagen} tituloImagen={tituloImagen} precio={precio} />
+      <DetalleProducto linea={linea} imagen={imagen} tituloImagen={tituloImagen} precio={precio} notas={notas} />
       {children}
     </>}
   >

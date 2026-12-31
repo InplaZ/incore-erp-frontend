@@ -13,17 +13,18 @@ export function ResumenOferta({ con, de, factura, porcentajeFactura, totales, bl
   /** Se muestra solo si todos los productos la llevan. */
   porcentajeFactura?: number;
   totales: Pick<ReturnType<typeof totalesDeLineas>, "subtotal" | "importe">;
-  bloqueada: boolean;
-  onFactura: (factura: boolean) => void;
+  bloqueada?: boolean;
+  /** Sin él es solo lectura. */
+  onFactura?: (factura: boolean) => void;
 }) {
   const algunos = con > 0 && con < de;
   const descuento = totales.subtotal - totales.importe;
   const fila = (titulo: string, valor: string) => <div className="flex justify-between gap-3 whitespace-nowrap py-1"><dt className="text-slate-600">{titulo}</dt><dd className="tabular-nums text-slate-900">{valor}</dd></div>;
   return <>
-    <label className="flex items-center gap-2 text-[15px] font-semibold text-slate-900">
+    {!onFactura ? <p className="text-[15px] font-semibold text-slate-900">{algunos ? `Factura en ${con} de ${de}` : con ? "Oferta con factura" : "Oferta sin factura"}</p> : <label className="flex items-center gap-2 text-[15px] font-semibold text-slate-900">
       <input type="checkbox" disabled={bloqueada} checked={con === de} ref={(casilla) => { if (casilla) casilla.indeterminate = algunos; }} onChange={() => onFactura(con < de)} className="h-4 w-4 rounded border-slate-300 accent-sidebar" />
       {algunos ? `Factura en ${con} de ${de}` : "Oferta con factura"}
-    </label>
+    </label>}
     {(factura > 0 || descuento > 0) && <dl className="mt-2 border-b border-slate-200 pb-2 text-[15px]">
       {fila(factura > 0 ? "Sin factura" : "Sin descuento", `Bs ${dinero(totales.subtotal - factura)}`)}
       {factura > 0 && fila(con === de && porcentajeFactura ? `Factura (${numero(porcentajeFactura, 2)} %)` : "Factura", `+ ${dinero(factura)}`)}
