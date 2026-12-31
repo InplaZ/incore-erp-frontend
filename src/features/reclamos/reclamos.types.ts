@@ -10,6 +10,8 @@ export type DirigidoA = "producto" | "persona";
 export interface OpcionReclamo {
   id: number;
   nombre: string;
+  /** false: es por el pedido entero, así que no se pide producto ni cantidad. */
+  afecta_producto: boolean;
   activa: boolean;
 }
 
@@ -67,6 +69,8 @@ export interface ReclamoLista {
   /** null en los reclamos anteriores a las categorías. */
   opcion: number | null;
   dirigido_a: DirigidoA | null;
+  /** Si corresponde indicar producto y cantidad. */
+  afecta_producto: boolean;
   prioridad: PrioridadReclamo;
   estado: EstadoReclamo;
   estado_label: string;

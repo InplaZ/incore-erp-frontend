@@ -16,10 +16,11 @@ const cliente = (id: number, nombre: string, ejecutivo: string | null) => ({
 const linea = (id: number, nombre: string, es_historico = false) => ({ id, es_historico, producto_version: { nombre } });
 let lineas = [linea(71, "Bolsa negra"), linea(72, "Bobina"), linea(70, "Versión anterior", true)];
 let abiertos: unknown[] = [];
-const opcion = (id: number, nombre: string, activa = true) => ({ id, nombre, activa });
+const opcion = (id: number, nombre: string, activa = true, afecta_producto = true) => ({ id, nombre, activa, afecta_producto });
 const CATEGORIAS = [
   { id: 1, dirigido_a: "producto", nombre: "Confección", investiga: "produccion", activa: true, opciones: [opcion(11, "Sello abierto"), opcion(12, "Mal troquelado"), opcion(13, "En desuso", false)] },
   { id: 2, dirigido_a: "producto", nombre: "Desactivada", investiga: "produccion", activa: false, opciones: [opcion(21, "Otro")] },
+  { id: 4, dirigido_a: "producto", nombre: "Entrega", investiga: "produccion", activa: true, opciones: [opcion(41, "Llegó tarde", true, false)] },
   { id: 3, dirigido_a: "persona", nombre: "Atención", investiga: "ventas", activa: true, opciones: [opcion(31, "Mal trato")] },
 ];
 
@@ -135,6 +136,7 @@ describe("ReclamoModal", () => {
     registrar.mockRejectedValue(new AppError("UNKNOWN_ERROR", "x", { details: { unidad_afectada: ["Indica la unidad."] } }));
     abrir();
     llenar();
+    cambiar("Pedido (opcional)", "45");
     fireEvent.click(guardar());
     // El campo estaba oculto: se abre para poder corregirlo.
     expect(await screen.findByText("Indica la unidad.")).toBeTruthy();
@@ -148,7 +150,7 @@ describe("ReclamoModal", () => {
     elegirCliente("El Ceibo");
     expect(screen.queryByLabelText("Categoría")).toBeNull();
     elegirMotivo("Un producto", "1", "11");
-    expect(opciones("Categoría")).toEqual(["Confección"]);
+    expect(opciones("Categoría")).toEqual(["Confección", "Entrega"]);
     expect(opciones("Motivo")).toEqual(["Sello abierto", "Mal troquelado"]);
     expect(screen.getByLabelText("Producto del catálogo (opcional)")).toBeTruthy();
     expect(screen.queryByLabelText("¿Contra quién?")).toBeNull();
@@ -172,6 +174,32 @@ describe("ReclamoModal", () => {
     fireEvent.click(guardar());
     await waitFor(() => expect(registrar).toHaveBeenCalledWith(expect.objectContaining({
       opcion: 31, involucrado: 7, pedido: 45, pedido_detalle: null, producto: null, cantidad_afectada: null, unidad_afectada: "",
+    })));
+  });
+
+  it("la cantidad se pide cuando ya se sabe de qué pedido o producto es", () => {
+    abrir();
+    llenar();
+    fireEvent.click(screen.getByRole("button", { name: "Agregar contacto o prioridad" }));
+    expect(screen.queryByLabelText("Cantidad afectada")).toBeNull();
+    cambiar("Pedido (opcional)", "45");
+    expect(screen.getByLabelText("Cantidad afectada")).toBeTruthy();
+  });
+
+  it("si llegó tarde no pide producto ni cantidad, y olvida lo que se había puesto", async () => {
+    abrir();
+    llenar();
+    cambiar("Pedido (opcional)", "45");
+    cambiar("Producto del pedido (opcional)", "72");
+    fireEvent.click(screen.getByRole("button", { name: /Agregar contacto/ }));
+    cambiar("Cantidad afectada", "5");
+    cambiar("Unidad", "kg");
+    cambiar("Categoría", "4");
+    cambiar("Motivo", "41");
+    ["Cantidad afectada", "Unidad", "Producto del pedido (opcional)", "Producto del catálogo (opcional)"].forEach((campo) => expect(screen.queryByLabelText(campo)).toBeNull());
+    fireEvent.click(guardar());
+    await waitFor(() => expect(registrar).toHaveBeenCalledWith(expect.objectContaining({
+      opcion: 41, pedido: 45, pedido_detalle: null, producto: null, cantidad_afectada: null, unidad_afectada: "",
     })));
   });
 

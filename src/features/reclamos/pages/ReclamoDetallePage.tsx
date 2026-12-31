@@ -83,8 +83,8 @@ export default function ReclamoDetallePage() {
     ["Persona que reclamó", reclamo.contacto_nombre],
     ["Oferta", reclamo.solicitud_comercial && <Link to={`/requerimientos/${reclamo.solicitud_comercial}`} className="font-medium text-primary hover:underline">Oferta #{reclamo.solicitud_comercial}</Link>],
   ] as [string, ReactNode][];
-  // Contra una persona no se piden los datos del producto.
-  const noSePiden = reclamo.dirigido_a === "persona" ? ["Oferta", "Producto", "Pedido", "Cantidad afectada"] : ["Oferta"];
+  // No se avisa que falta lo que con ese motivo no se pide.
+  const noSePiden = ["Oferta", ...(reclamo.afecta_producto ? [] : ["Producto", "Cantidad afectada"]), ...(reclamo.dirigido_a === "persona" ? ["Pedido"] : [])];
   const faltan = otros.filter(([nombre, valor]) => !valor && !noSePiden.includes(nombre)).map(([nombre]) => nombre.toLowerCase());
   const bloques = [
     ...etapas.filter((item) => item.etapa === sigue).map((item) => item.contenido),

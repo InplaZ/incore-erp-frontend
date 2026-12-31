@@ -68,12 +68,12 @@ export default function MotivosModal({ onClose }: { onClose: () => void }) {
                   <ul className="space-y-2">
                     {categoria.opciones.map((opcion) => (
                       <li key={opcion.id} className="flex items-center justify-between gap-3 text-sm">
-                        <span className={`min-w-0 break-words ${opcion.activa ? "text-foreground" : APAGADO}`}>{opcion.nombre}</span>
+                        <span className={`min-w-0 break-words ${opcion.activa ? "text-foreground" : APAGADO}`}>{opcion.nombre}{!opcion.afecta_producto && <span className="ml-1.5 text-xs text-muted-foreground">(todo el pedido)</span>}</span>
                         <Alternar nombre={opcion.nombre} activa={opcion.activa} disabled={cambiar.isPending} onClick={() => void guardar((api) => api.activarOpcion(categoria.id, opcion.id, !opcion.activa))} />
                       </li>
                     ))}
                   </ul>
-                  <Agregar id={`motivo-nuevo-${categoria.id}`} etiqueta="Agregar un motivo" maximo={80} disabled={cambiar.isPending} onAgregar={async (nombre) => (await guardar((api) => api.crearOpcion(categoria.id, nombre))) !== null} />
+                  <Agregar id={`motivo-nuevo-${categoria.id}`} etiqueta="Agregar un motivo" maximo={80} casilla={dirigido === "producto" ? "Es por todo el pedido: no pide producto ni cantidad" : undefined} disabled={cambiar.isPending} onAgregar={async (nombre, marcada) => (await guardar((api) => api.crearOpcion(categoria.id, nombre, !marcada))) !== null} />
                 </div>
               )}
             </li>
@@ -102,10 +102,16 @@ function Alternar({ nombre, activa, disabled, onClick }: { nombre: string; activ
 }
 
 /** Conserva lo escrito si no se pudo guardar. */
-function Agregar({ id, etiqueta, maximo, disabled, onAgregar }: { id: string; etiqueta: string; maximo: number; disabled: boolean; onAgregar: (nombre: string) => Promise<boolean> }) {
+function Agregar({ id, etiqueta, maximo, casilla, disabled, onAgregar }: {
+  id: string; etiqueta: string; maximo: number; casilla?: string; disabled: boolean; onAgregar: (nombre: string, marcada: boolean) => Promise<boolean>;
+}) {
+  const [marcada, setMarcada] = useState(false);
   const [nombre, setNombre] = useState("");
   const agregar = async () => {
-    if (nombre.trim() && !disabled && await onAgregar(nombre.trim())) setNombre("");
+    if (nombre.trim() && !disabled && await onAgregar(nombre.trim(), marcada)) {
+      setNombre("");
+      setMarcada(false);
+    }
   };
   const conEnter = (event: KeyboardEvent) => {
     if (event.key !== "Enter") return;
@@ -118,6 +124,7 @@ function Agregar({ id, etiqueta, maximo, disabled, onAgregar }: { id: string; et
         <input id={id} value={nombre} maxLength={maximo} onChange={(event) => setNombre(event.target.value)} onKeyDown={conEnter} className={CONTROL} />
         <button type="button" disabled={disabled || !nombre.trim()} onClick={() => void agregar()} className={SECUNDARIO}>Agregar</button>
       </div>
+      {casilla && <label className="mt-2 flex items-center gap-2 text-xs text-muted-foreground"><input type="checkbox" checked={marcada} onChange={(event) => setMarcada(event.target.checked)} className="accent-primary" />{casilla}</label>}
     </Campo>
   );
 }

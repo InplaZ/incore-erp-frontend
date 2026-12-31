@@ -10,7 +10,7 @@ vi.mock("../reclamos.api", () => ({ categoriasReclamoApi: api, reclamosApi: {} }
 import MotivosModal from "./MotivosModal";
 
 const categoria = (id: number, dirigido_a: string, nombre: string) => ({
-  id, dirigido_a, nombre, investiga: dirigido_a === "persona" ? "ventas" : "produccion", activa: true, opciones: [{ id: id * 10, nombre: `Motivo ${id}`, activa: true }],
+  id, dirigido_a, nombre, investiga: dirigido_a === "persona" ? "ventas" : "produccion", activa: true, opciones: [{ id: id * 10, nombre: `Motivo ${id}`, afecta_producto: true, activa: true }],
 });
 const abrir = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MotivosModal onClose={vi.fn()} /></QueryClientProvider>);
 
@@ -41,7 +41,7 @@ describe("MotivosModal", () => {
     fireEvent.change(campo, { target: { value: " Manchas " } });
     fireEvent.keyDown(campo, { key: "Enter" });
     expect((await screen.findByRole("alert")).textContent).toContain("Ya existe");
-    expect(api.crearOpcion).toHaveBeenCalledWith(1, "Manchas");
+    expect(api.crearOpcion).toHaveBeenCalledWith(1, "Manchas", true);
     expect(campo).toHaveProperty("value", " Manchas ");
   });
 

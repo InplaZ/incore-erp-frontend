@@ -13,7 +13,7 @@ export const categoriasReclamoApi = {
   list: () => api.get<CategoriaReclamo[]>(CATEGORIAS),
   crear: (datos: NuevaCategoria) => api.post<CategoriaReclamo>(CATEGORIAS, datos),
   activar: (id: number, activa: boolean) => api.patch<CategoriaReclamo>(`${CATEGORIAS}${id}/`, { activa }),
-  crearOpcion: (id: number, nombre: string) => api.post<CategoriaReclamo>(`${CATEGORIAS}${id}/opciones/`, { nombre }),
+  crearOpcion: (id: number, nombre: string, afecta_producto: boolean) => api.post<CategoriaReclamo>(`${CATEGORIAS}${id}/opciones/`, { nombre, afecta_producto }),
   activarOpcion: (id: number, opcion: number, activa: boolean) =>
     api.patch<CategoriaReclamo>(`${CATEGORIAS}${id}/opciones/${opcion}/`, { activa }),
 };

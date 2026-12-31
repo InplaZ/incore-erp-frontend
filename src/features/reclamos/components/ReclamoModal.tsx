@@ -76,6 +76,10 @@ export default function ReclamoModal({ reclamo, clienteInicial, pedidoInicial, o
   const categorias = elegibles(todas, dirigido, opcion);
   const categoria = categorias.find((item) => item.id === categoriaTocada)
     ?? categorias.find((item) => categoriaTocada === null && item.opciones.some((una) => una.id === opcion));
+  /** Por el pedido entero («Llegó tarde») o contra una persona no se pide producto ni cantidad. */
+  const sinProducto = contraPersona || categoria?.opciones.find((item) => item.id === opcion)?.afecta_producto === false;
+  // La cantidad es de algo: primero hay que decir de qué pedido o producto.
+  const pideCantidad = !sinProducto && (pedido !== null || producto !== null || Boolean(cantidad));
   // Uno anterior a las categorías conserva su motivo mientras no se elija otro.
   const motivoAnterior = reclamo !== undefined && reclamo.opcion === null && dirigido === "" ? reclamo.motivo_label : "";
   const { data: personas = [], isLoading: cargandoPersonas } = usePersonas(!reclamo && contraPersona);
@@ -108,9 +112,9 @@ export default function ReclamoModal({ reclamo, clienteInicial, pedidoInicial, o
     setErrores({ general: "", campos: {} });
     const datos: DatosReclamo = {
       opcion, descripcion: descripcion.trim(), fecha_reclamo: fecha, canal, pedido,
-      pedido_detalle: pedido && !contraPersona ? detalleElegido : null,
-      producto: pedido || contraPersona ? null : producto?.id ?? null,
-      contacto, prioridad, cantidad_afectada: contraPersona ? null : cantidad.trim() || null, unidad_afectada: contraPersona ? "" : unidad,
+      pedido_detalle: pedido && !sinProducto ? detalleElegido : null,
+      producto: pedido || sinProducto ? null : producto?.id ?? null,
+      contacto, prioridad, cantidad_afectada: pideCantidad ? cantidad.trim() || null : null, unidad_afectada: pideCantidad ? unidad : "",
     };
     try {
       onGuardado(reclamo
@@ -214,7 +218,7 @@ export default function ReclamoModal({ reclamo, clienteInicial, pedidoInicial, o
           </p>
         )}
       </Campo>
-      {!contraPersona && pedido !== null && detalles.length > 0 && (
+      {!sinProducto && pedido !== null && detalles.length > 0 && (
         <Campo id="reclamo-detalle" etiqueta="Producto del pedido (opcional)" error={campos.pedido_detalle}>
           <select id="reclamo-detalle" value={detalleElegido ?? ""} onChange={(event) => setDetalle(event.target.value ? Number(event.target.value) : null)} disabled={guardando} className={CONTROL}>
             <option value="">Todo el pedido o no se sabe</option>
@@ -222,7 +226,7 @@ export default function ReclamoModal({ reclamo, clienteInicial, pedidoInicial, o
           </select>
         </Campo>
       )}
-      {dirigido === "producto" && pedido === null && (
+      {dirigido === "producto" && !sinProducto && pedido === null && (
         <Campo id="reclamo-producto" etiqueta="Producto del catálogo (opcional)" error={campos.producto}>
           <BuscadorProducto id="reclamo-producto" valor={producto} onCambio={setProducto} disabled={guardando} />
         </Campo>
@@ -239,7 +243,7 @@ export default function ReclamoModal({ reclamo, clienteInicial, pedidoInicial, o
             </select>
           </Campo>
           <div className="grid gap-4 sm:grid-cols-3">
-            {!contraPersona && <><Campo id="reclamo-cantidad" etiqueta="Cantidad afectada" error={campos.cantidad_afectada}>
+            {pideCantidad && <><Campo id="reclamo-cantidad" etiqueta="Cantidad afectada" error={campos.cantidad_afectada}>
               <input id="reclamo-cantidad" type="number" min="0.01" step="0.01" inputMode="decimal" value={cantidad} onChange={(event) => setCantidad(event.target.value)} disabled={guardando} className={CONTROL} />
             </Campo>
             <Campo id="reclamo-unidad" etiqueta="Unidad" error={campos.unidad_afectada}>
@@ -251,7 +255,7 @@ export default function ReclamoModal({ reclamo, clienteInicial, pedidoInicial, o
           </div>
         </div>
       ) : (
-        <button type="button" onClick={() => setMasDatos(true)} className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"><Plus className="h-3.5 w-3.5" />{contraPersona ? "Agregar contacto o prioridad" : "Agregar contacto, cantidad o prioridad"}</button>
+        <button type="button" onClick={() => setMasDatos(true)} className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"><Plus className="h-3.5 w-3.5" />{pideCantidad ? "Agregar contacto, cantidad o prioridad" : "Agregar contacto o prioridad"}</button>
       )}
     </VentanaActividad>
   );
