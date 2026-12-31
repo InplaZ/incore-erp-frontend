@@ -5,15 +5,16 @@ import { AppError } from "@/app/errors/app-error";
 import { pedidosApi } from "@/features/comercial/comercial.api";
 import { comercialQueryKeys } from "@/features/comercial/comercial.hooks";
 
-import { reclamosApi } from "./reclamos.api";
+import { categoriasReclamoApi, reclamosApi } from "./reclamos.api";
 import { conTipo } from "./reclamos.model";
-import type { AltaReclamo, Conclusion, DatosReclamo, EvidenciaReclamo, Reclamo } from "./reclamos.types";
+import type { AltaReclamo, CategoriaReclamo, Conclusion, DatosReclamo, EvidenciaReclamo, Reclamo } from "./reclamos.types";
 
 export const reclamosQueryKeys = {
   all: ["reclamos"] as const,
   listas: () => [...reclamosQueryKeys.all, "lista"] as const,
   detalle: (id: number) => [...reclamosQueryKeys.all, "detalle", id] as const,
   historial: (id: number) => [...reclamosQueryKeys.all, "historial", id] as const,
+  categorias: () => [...reclamosQueryKeys.all, "categorias"] as const,
   personas: () => [...reclamosQueryKeys.all, "personas"] as const,
   responsables: () => [...reclamosQueryKeys.all, "responsables"] as const,
   asignables: (id: number) => [...reclamosQueryKeys.all, "asignables", id] as const,
@@ -52,6 +53,20 @@ export function useLineaTiempoReclamos(cliente: number) {
 
 export function useIndicadoresReclamos(params: ApiQueryParams) {
   return useQuery({ queryKey: [...reclamosQueryKeys.listas(), "indicadores", params], queryFn: () => reclamosApi.indicadores(params), placeholderData: keepPreviousData });
+}
+
+/** Todas, también las desactivadas: los reclamos que las usan las siguen mostrando. */
+export function useCategoriasReclamo() {
+  return useQuery({ queryKey: reclamosQueryKeys.categorias(), queryFn: categoriasReclamoApi.list });
+}
+
+/** Recibe la llamada a hacer; todas devuelven la categoría actualizada. */
+export function useCambiarCategorias() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (llamada: (api: typeof categoriasReclamoApi) => Promise<CategoriaReclamo>) => llamada(categoriasReclamoApi),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: reclamosQueryKeys.categorias() }),
+  });
 }
 
 /** Usuarios activos, para indicar quién está involucrado. */

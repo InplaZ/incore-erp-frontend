@@ -64,7 +64,8 @@ export default function IndicadoresReclamosPage() {
             </Cifra>
           </dl>
           <div className="grid items-start gap-4 lg:grid-cols-2">
-            <Barras titulo="Por qué reclaman" cifras={data.motivos} total={data.total} />
+            <Barras titulo="Por qué reclaman" cifras={data.motivos} total={data.total} nota={data.dirigidos.length > 0 && `Contra ${data.dirigidos.map((item) => `${item.clave === "persona" ? "una persona" : "un producto"}: ${item.total}`).join(" · ")}`} />
+            <Barras titulo="Motivos más repetidos" cifras={data.opciones} total={data.total - data.sin_opcion} vacio="Ningún reclamo tiene un motivo detallado." nota={data.sin_opcion > 0 && `${cantidad(data.sin_opcion, "reclamo no tiene", "reclamos no tienen")} el motivo detallado.`} />
             <Barras titulo="Qué lo causó" cifras={data.causas} total={data.total - data.sin_causa} vacio="Todavía no se concluyó ninguna investigación." nota={data.sin_causa > 0 && `${cantidad(data.sin_causa, "reclamo todavía no tiene", "reclamos todavía no tienen")} una investigación concluida.`} />
             <Barras titulo="Productos con más reclamos" cifras={data.productos} total={data.total - data.sin_producto} vacio="Ningún reclamo indica el producto." nota={data.sin_producto > 0 && `${cantidad(data.sin_producto, "reclamo no indica", "reclamos no indican")} el producto.`} />
             <Barras titulo="Clientes con más reclamos" cifras={data.clientes} total={data.total} enlace={(cliente) => `/clientes/${cliente}`} />

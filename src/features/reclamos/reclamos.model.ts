@@ -1,13 +1,19 @@
 import type {
-  AccionReclamo, CanalReclamo, CausaReclamo, EstadoReclamo, EtapaReclamo, MotivoReclamo, PasoReclamo, PrioridadReclamo, Reclamo, ReclamoLista, TipoSolucion, UnidadReclamo,
+  AccionReclamo, CanalReclamo, CategoriaReclamo, CausaReclamo, DirigidoA, EstadoReclamo, EtapaReclamo, PasoReclamo, PrioridadReclamo, Reclamo, ReclamoLista, TipoSolucion, UnidadReclamo,
 } from "./reclamos.types";
 
 /** Textos y reglas de pantalla de los reclamos. Las opciones son las mismas del backend. */
 
-export const MOTIVOS: Record<MotivoReclamo, string> = {
-  calidad: "Calidad del producto", medidas: "Medidas", impresion: "Impresión", cantidad: "Cantidad",
-  producto_equivocado: "Producto equivocado", entrega: "Entrega", atencion: "Atención", documentos: "Documentos", otro: "Otro",
+export const DIRIGIDOS: Record<DirigidoA, { nombre: string; ayuda: string }> = {
+  producto: { nombre: "Un producto", ayuda: "Material, impresión, confección o entrega" },
+  persona: { nombre: "Una persona", ayuda: "Ventas, reparto u otra persona de la empresa" },
 };
+/** Las que se pueden elegir. La elegida se conserva aunque después se haya desactivado. */
+export const elegibles = (categorias: CategoriaReclamo[], dirigido: DirigidoA | "", elegida: number | null) =>
+  categorias
+    .filter((item) => item.dirigido_a === dirigido)
+    .map((item) => ({ ...item, opciones: item.opciones.filter((opcion) => opcion.id === elegida || (item.activa && opcion.activa)) }))
+    .filter((item) => item.opciones.length > 0);
 export const CANALES: Record<CanalReclamo, string> = {
   whatsapp: "WhatsApp", telefono: "Teléfono", email: "Correo", presencial: "En persona", videollamada: "Videollamada", otro: "Otro",
 };
@@ -20,8 +26,6 @@ export const SOLUCIONES: Record<TipoSolucion, string> = {
   reposicion: "Reposición", reproceso: "Reproceso", devolucion: "Devolución", descuento: "Descuento o nota de crédito",
   correccion: "Corrección de entrega o documento", asesoria: "Asesoría", otra: "Otra",
 };
-/** Los que reclaman por el trabajo de Ventas: conviene saber si es por alguien en particular. */
-export const esDeVentas = (motivo: MotivoReclamo | "") => motivo === "atencion" || motivo === "documentos";
 export const UNIDADES: Record<UnidadReclamo, string> = { bolsas: "Bolsas", bobinas: "Bobinas", kg: "Kg" };
 
 export const ETAPAS: { valor: EtapaReclamo; nombre: string }[] = [

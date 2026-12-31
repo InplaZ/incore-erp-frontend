@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
 /** Marco común de las ventanas con formulario: actividades y productos de una oferta. */
-export default function VentanaActividad({ titulo, descripcion, guardar, guardando, bloqueado, error, ancha, onClose, onSubmit, children }: {
+export default function VentanaActividad({ titulo, descripcion, guardar, guardando, bloqueado, error, ancha, cancelar = "Cancelar", onClose, onSubmit, children }: {
   titulo: string;
   descripcion?: string;
   /** Sin texto no hay botón: la acción está en el contenido. */
@@ -11,6 +11,8 @@ export default function VentanaActividad({ titulo, descripcion, guardar, guardan
   guardando: boolean;
   bloqueado?: boolean;
   error?: string;
+  /** Texto del botón que cierra, si no hay nada que cancelar. */
+  cancelar?: string;
   /** Para formularios con muchos campos. */
   ancha?: boolean;
   onClose: () => void;
@@ -38,7 +40,7 @@ export default function VentanaActividad({ titulo, descripcion, guardar, guardan
             {children}
           </div>
           <footer className="flex shrink-0 justify-end gap-2 border-t border-border px-5 py-3">
-            <button type="button" onClick={onClose} disabled={guardando} className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground hover:bg-secondary disabled:opacity-50">Cancelar</button>
+            <button type="button" onClick={onClose} disabled={guardando} className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground hover:bg-secondary disabled:opacity-50">{cancelar}</button>
             {guardar && <button type="submit" disabled={guardando || bloqueado} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50">{guardando ? "Guardando…" : guardar}</button>}
           </footer>
         </form>

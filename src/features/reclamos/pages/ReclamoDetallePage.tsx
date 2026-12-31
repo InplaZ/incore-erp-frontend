@@ -21,7 +21,7 @@ import ReclamoModal from "../components/ReclamoModal";
 import SolucionReclamo from "../components/SolucionReclamo";
 import VerificacionReclamo from "../components/VerificacionReclamo";
 import { useAccionReclamo, useHistorialReclamo, useReclamo } from "../reclamos.hooks";
-import { CANALES, erroresDe, PASOS, UNIDADES } from "../reclamos.model";
+import { CANALES, DIRIGIDOS, erroresDe, PASOS, UNIDADES } from "../reclamos.model";
 import type { AccionReclamo } from "../reclamos.types";
 
 type Ventana = "corregir" | "esperar" | "anular";
@@ -83,7 +83,9 @@ export default function ReclamoDetallePage() {
     ["Persona que reclamó", reclamo.contacto_nombre],
     ["Oferta", reclamo.solicitud_comercial && <Link to={`/requerimientos/${reclamo.solicitud_comercial}`} className="font-medium text-primary hover:underline">Oferta #{reclamo.solicitud_comercial}</Link>],
   ] as [string, ReactNode][];
-  const faltan = otros.filter(([nombre, valor]) => !valor && nombre !== "Oferta").map(([nombre]) => nombre.toLowerCase());
+  // Contra una persona no se piden los datos del producto.
+  const noSePiden = reclamo.dirigido_a === "persona" ? ["Oferta", "Producto", "Pedido", "Cantidad afectada"] : ["Oferta"];
+  const faltan = otros.filter(([nombre, valor]) => !valor && !noSePiden.includes(nombre)).map(([nombre]) => nombre.toLowerCase());
   const bloques = [
     ...etapas.filter((item) => item.etapa === sigue).map((item) => item.contenido),
     <section key="reclamo" className="rounded-xl border border-border bg-card">
@@ -91,6 +93,7 @@ export default function ReclamoDetallePage() {
       <div className="space-y-4 p-5">
         <p className="whitespace-pre-line break-words text-sm text-foreground">{reclamo.descripcion}</p>
         <dl className="grid gap-4 border-t border-border pt-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
+          {reclamo.dirigido_a && <Dato nombre="Reclama contra">{DIRIGIDOS[reclamo.dirigido_a].nombre}</Dato>}
           {otros.filter(([, valor]) => valor).map(([nombre, valor]) => <Dato key={nombre} nombre={nombre}>{valor}</Dato>)}
           <Dato nombre="Fecha del reclamo">{formatDate(reclamo.fecha_reclamo)} · {CANALES[reclamo.canal]}</Dato>
           <Dato nombre="Registrado por">{reclamo.registrado_por_nombre} · {formatDateTime(reclamo.created_at)}</Dato>

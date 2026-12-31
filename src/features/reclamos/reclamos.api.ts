@@ -2,11 +2,21 @@ import { api } from "@/api/api.config";
 import type { ApiQueryParams } from "@/api/api.types";
 import type { EventoLineaTiempo, PaginatedResponse } from "@/features/comercial/comercial.types";
 
-import type { AltaReclamo, Conclusion, DatosReclamo, EventoReclamo, IndicadoresReclamos, Persona, Reclamo, ReclamoLista } from "./reclamos.types";
+import type { AltaReclamo, CategoriaReclamo, Conclusion, DatosReclamo, EventoReclamo, IndicadoresReclamos, NuevaCategoria, Persona, Reclamo, ReclamoLista } from "./reclamos.types";
 
 const URL = "/reclamo/reclamos/";
+const CATEGORIAS = "/reclamo/categorias/";
 // Varias fotos por una conexión lenta tardan más que una consulta.
 const CON_ARCHIVOS = { config: { timeout: 120_000 } };
+
+export const categoriasReclamoApi = {
+  list: () => api.get<CategoriaReclamo[]>(CATEGORIAS),
+  crear: (datos: NuevaCategoria) => api.post<CategoriaReclamo>(CATEGORIAS, datos),
+  activar: (id: number, activa: boolean) => api.patch<CategoriaReclamo>(`${CATEGORIAS}${id}/`, { activa }),
+  crearOpcion: (id: number, nombre: string) => api.post<CategoriaReclamo>(`${CATEGORIAS}${id}/opciones/`, { nombre }),
+  activarOpcion: (id: number, opcion: number, activa: boolean) =>
+    api.patch<CategoriaReclamo>(`${CATEGORIAS}${id}/opciones/${opcion}/`, { activa }),
+};
 
 export const reclamosApi = {
   list: (params?: ApiQueryParams) => api.get<PaginatedResponse<ReclamoLista>>(URL, { params }),

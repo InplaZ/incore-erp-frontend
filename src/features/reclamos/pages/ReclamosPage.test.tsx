@@ -11,6 +11,7 @@ vi.mock("@/app/store/auth.store", () => ({
   useAuthStore: (selector: (estado: unknown) => unknown) => selector({ user: { id: 2 }, hasPermission: (codigo: string) => permiso && codigo === "add_reclamo" }),
 }));
 vi.mock("../reclamos.hooks", () => ({
+  useCategoriasReclamo: () => ({ data: [{ id: 4, dirigido_a: "producto", nombre: "Entrega", opciones: [] }] }),
   useReclamos: (params: Record<string, unknown>) => {
     if (params.page) consultas(params);
     return { data: { count: resultados.length, results: resultados }, isLoading: false, isError: false };
@@ -72,9 +73,9 @@ describe("ReclamosPage", () => {
   it("los filtros quedan en la dirección y vuelven a la primera página", () => {
     abrir("/reclamos?ver=terminados&pagina=3&cliente=1");
     expect(ultima()).toMatchObject({ terminados: "true", page: 3, cuenta_comercial: "1" });
-    fireEvent.change(screen.getByLabelText("Motivo"), { target: { value: "entrega" } });
-    expect(direccion()).toBe("/reclamos?ver=terminados&cliente=1&motivo=entrega");
-    expect(ultima()).toMatchObject({ motivo: "entrega", page: 1 });
+    fireEvent.change(screen.getByLabelText("Categoría"), { target: { value: "4" } });
+    expect(direccion()).toBe("/reclamos?ver=terminados&cliente=1&categoria=4");
+    expect(ultima()).toMatchObject({ categoria: "4", page: 1 });
   });
 
   it("busca al dejar de escribir, y en todos los grupos", () => {

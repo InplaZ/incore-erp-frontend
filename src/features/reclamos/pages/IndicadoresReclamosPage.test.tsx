@@ -18,7 +18,7 @@ describe("IndicadoresReclamosPage", () => {
     consulta.mockReset();
     datos = {
       total: 4, abiertos: 2, cerrados: 1, no_procede: 1, anulados: 1, dias_promedio: 5.5, dias_mediana: 3, reaperturas: { reabiertos: 1, no_conformes: 2, reclamos: 1 },
-      motivos: [{ clave: "calidad", nombre: "Calidad del producto", total: 3 }, { clave: "entrega", nombre: "Entrega", total: 1 }], causas: [], sin_causa: 4, productos: [], sin_producto: 4,
+      motivos: [{ clave: "calidad", nombre: "Calidad del producto", total: 3 }, { clave: "entrega", nombre: "Entrega", total: 1 }], opciones: [{ clave: "Entrega: Llegó tarde", nombre: "Entrega: Llegó tarde", total: 1 }], sin_opcion: 3, dirigidos: [{ clave: "producto", nombre: "Producto", total: 1 }], causas: [], sin_causa: 4, productos: [], sin_producto: 4,
       clientes: [{ clave: 7, nombre: "El Ceibo", total: 4 }], conformidad: [],
     };
   });
@@ -29,6 +29,9 @@ describe("IndicadoresReclamosPage", () => {
     expect(screen.getByText("Sin contar 1 anulado")).toBeTruthy();
     expect(screen.getByText("1 tras el cierre · 2 por cliente no conforme")).toBeTruthy();
     expect(screen.getByText("Calidad del producto").closest("li")?.textContent).toContain("3 (75 %)");
+    expect(screen.getByText("Contra un producto: 1")).toBeTruthy();
+    expect(screen.getByText("Entrega: Llegó tarde").closest("li")?.textContent).toContain("1 (100 %)");
+    expect(screen.getByText("3 reclamos no tienen el motivo detallado.")).toBeTruthy();
     expect(screen.getByRole("link", { name: "El Ceibo" }).getAttribute("href")).toBe("/clientes/7");
     expect(screen.getByText("Todavía no se concluyó ninguna investigación.")).toBeTruthy();
   });

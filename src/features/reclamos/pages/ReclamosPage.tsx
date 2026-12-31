@@ -5,7 +5,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { BarChart3, Plus, X } from "lucide-react";
+import { BarChart3, ListChecks, Plus, X } from "lucide-react";
 
 import { useAuthStore } from "@/app/store/auth.store";
 import Toast from "@/components/ui/Toast";
@@ -14,10 +14,11 @@ import { formatDate } from "@/features/comercial/utils/comercial.formatters";
 
 import { PRIMARIO, SECUNDARIO } from "../components/estilos";
 import { EtiquetaEstado, EtiquetaPrioridad } from "../components/Etiquetas";
+import MotivosModal from "../components/MotivosModal";
 import ReclamoModal from "../components/ReclamoModal";
-import { useReclamos } from "../reclamos.hooks";
-import { MOTIVOS, PASOS, PRIORIDADES } from "../reclamos.model";
-import type { Reclamo } from "../reclamos.types";
+import { useCategoriasReclamo, useReclamos } from "../reclamos.hooks";
+import { DIRIGIDOS, PASOS, PRIORIDADES } from "../reclamos.model";
+import type { DirigidoA, Reclamo } from "../reclamos.types";
 
 const POR_PAGINA = 10;
 const VISTAS = [
@@ -35,13 +36,16 @@ export default function ReclamosPage() {
   const puedeRegistrar = useAuthStore((state) => state.hasPermission("add_reclamo"));
   const atiende = useAuthStore((state) => ATIENDEN.some((permiso) => state.hasPermission(permiso)));
   const usuario = useAuthStore((state) => state.user?.id ?? null);
+  const cambiaMotivos = useAuthStore((state) => state.hasPermission("gestionar_investigacion_reclamo"));
+  const { data: categorias = [] } = useCategoriasReclamo();
+  const [editandoMotivos, setEditandoMotivos] = useState(false);
   const [creando, setCreando] = useState(false);
   const [registrado, setRegistrado] = useState<Reclamo | null>(null);
 
   // Cualquiera puede recibir una tarea, pero a quien no atiende reclamos le sirve más empezar por todos.
   const vista = VISTAS.find((item) => item.valor === params.get("ver")) ?? VISTAS[atiende ? 0 : 1];
   const buscar = params.get("buscar") ?? "";
-  const motivo = params.get("motivo") ?? "";
+  const categoria = params.get("categoria") ?? "";
   const prioridad = params.get("prioridad") ?? "";
   const cliente = params.get("cliente") ?? "";
   const pagina = Math.max(1, Number(params.get("pagina")) || 1);
@@ -71,11 +75,11 @@ export default function ReclamosPage() {
   const buscando = buscar !== "";
   const { data, isLoading, isError, isPlaceholderData, refetch } = useReclamos({
     ...(buscando ? { search: buscar } : vista.params),
-    ...(motivo && { motivo }), ...(prioridad && { prioridad }), ...(cliente && { cuenta_comercial: cliente }),
+    ...(categoria && { categoria }), ...(prioridad && { prioridad }), ...(cliente && { cuenta_comercial: cliente }),
     page: pagina, page_size: POR_PAGINA,
   });
   const reclamos = data?.results ?? [];
-  const filtrado = buscando || Boolean(motivo || prioridad || cliente);
+  const filtrado = buscando || Boolean(categoria || prioridad || cliente);
 
   return (
     <div className="space-y-4">
@@ -86,6 +90,7 @@ export default function ReclamosPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           <Link to="/reclamos/indicadores" className={SECUNDARIO}><BarChart3 className="h-4 w-4 shrink-0" />Indicadores</Link>
+          {cambiaMotivos && <button type="button" onClick={() => setEditandoMotivos(true)} className={SECUNDARIO}><ListChecks className="h-4 w-4 shrink-0" />Motivos</button>}
           {puedeRegistrar && <button type="button" onClick={() => setCreando(true)} className={PRIMARIO}><Plus className="h-4 w-4 shrink-0" />Registrar reclamo</button>}
         </div>
       </div>
@@ -114,9 +119,13 @@ export default function ReclamosPage() {
               sinResultados={filtrado ? "No hay reclamos con esos datos." : vista.vacio}
               onFila={(item) => navigate(`/reclamos/${item.id}`)}
               filtros={<>
-                <select aria-label="Motivo" value={motivo} onChange={(event) => cambiar({ motivo: event.target.value })} className={FILTRO}>
-                  <option value="">Todos los motivos</option>
-                  {Object.entries(MOTIVOS).map(([valor, nombre]) => <option key={valor} value={valor}>{nombre}</option>)}
+                <select aria-label="Categoría" value={categoria} onChange={(event) => cambiar({ categoria: event.target.value })} className={FILTRO}>
+                  <option value="">Todas las categorías</option>
+                  {(Object.keys(DIRIGIDOS) as DirigidoA[]).map((dirigido) => (
+                    <optgroup key={dirigido} label={DIRIGIDOS[dirigido].nombre}>
+                      {categorias.filter((item) => item.dirigido_a === dirigido).map((item) => <option key={item.id} value={item.id}>{item.nombre}</option>)}
+                    </optgroup>
+                  ))}
                 </select>
                 <select aria-label="Prioridad" value={prioridad} onChange={(event) => cambiar({ prioridad: event.target.value })} className={FILTRO}>
                   <option value="">Toda prioridad</option>
@@ -135,7 +144,7 @@ export default function ReclamosPage() {
                   <td className={CELDA}>
                     {item.producto_nombre && <p className="break-words">{item.producto_nombre}</p>}
                     {item.pedido_numero && <p className="mt-0.5 text-xs text-muted-foreground">{item.pedido_numero}</p>}
-                    {!item.producto_nombre && !item.pedido_numero && <span className="text-muted-foreground">Sin indicar</span>}
+                    {!item.producto_nombre && !item.pedido_numero && <span className="text-muted-foreground">{item.dirigido_a === "persona" ? "Contra una persona" : "Sin indicar"}</span>}
                   </td>
                   <td className={CELDA}><span className="flex flex-wrap gap-1"><EtiquetaEstado reclamo={item} /><EtiquetaPrioridad reclamo={item} /></span></td>
                   <td className={CELDA}>
@@ -155,6 +164,7 @@ export default function ReclamosPage() {
         )}
       </section>
 
+      {editandoMotivos && <MotivosModal onClose={() => setEditandoMotivos(false)} />}
       {creando && <ReclamoModal onClose={() => setCreando(false)} onGuardado={(reclamo) => { setCreando(false); setRegistrado(reclamo); }} />}
       {registrado && (
         <Toast

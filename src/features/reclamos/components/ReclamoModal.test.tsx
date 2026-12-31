@@ -16,6 +16,12 @@ const cliente = (id: number, nombre: string, ejecutivo: string | null) => ({
 const linea = (id: number, nombre: string, es_historico = false) => ({ id, es_historico, producto_version: { nombre } });
 let lineas = [linea(71, "Bolsa negra"), linea(72, "Bobina"), linea(70, "Versión anterior", true)];
 let abiertos: unknown[] = [];
+const opcion = (id: number, nombre: string, activa = true) => ({ id, nombre, activa });
+const CATEGORIAS = [
+  { id: 1, dirigido_a: "producto", nombre: "Confección", investiga: "produccion", activa: true, opciones: [opcion(11, "Sello abierto"), opcion(12, "Mal troquelado"), opcion(13, "En desuso", false)] },
+  { id: 2, dirigido_a: "producto", nombre: "Desactivada", investiga: "produccion", activa: false, opciones: [opcion(21, "Otro")] },
+  { id: 3, dirigido_a: "persona", nombre: "Atención", investiga: "ventas", activa: true, opciones: [opcion(31, "Mal trato")] },
+];
 
 vi.mock("@/features/comercial/comercial.hooks", () => ({
   useCuentasComerciales: () => ({ data: [cliente(1, "El Ceibo", "Juana Pérez"), cliente(2, "Panadería", null)], isLoading: false }),
@@ -27,6 +33,7 @@ vi.mock("../reclamos.hooks", () => ({
   useRegistrarReclamo: () => ({ mutateAsync: registrar, isPending: false }),
   useCorregirReclamo: () => ({ mutateAsync: corregir, isPending: false }),
   usePedidosDeCliente: (id: number | null) => ({ data: { results: id === 1 ? [{ id: 45, numero: "PED-45", fecha_pedido: "2026-12-01" }] : [] }, isLoading: false }),
+  useCategoriasReclamo: () => ({ data: CATEGORIAS, isLoading: false, isError: false }),
   usePersonas: () => ({ data: [{ id: 7, nombre: "Rosa Vaca", roles: ["Encargada de Ventas"] }], isLoading: false }),
   useReclamos: (_: unknown, activa: boolean) => ({ data: activa ? { results: abiertos } : undefined }),
 }));
@@ -40,10 +47,16 @@ const elegirCliente = (nombre: string) => {
   fireEvent.click(screen.getByRole("option", { name: new RegExp(nombre) }));
 };
 const cambiar = (campo: string, value: string) => fireEvent.change(screen.getByLabelText(campo), { target: { value } });
+const elegirMotivo = (contra: string, categoria: string, motivo: string) => {
+  fireEvent.click(screen.getByRole("radio", { name: contra }));
+  cambiar("Categoría", categoria);
+  cambiar("Motivo", motivo);
+};
+const opciones = (campo: string) => [...(screen.getByLabelText(campo) as HTMLSelectElement).options].slice(1).map((item) => item.text);
 const guardar = (nombre = "Registrar reclamo") => screen.getByRole("button", { name: nombre });
 const llenar = () => {
   elegirCliente("El Ceibo");
-  cambiar("¿Por qué reclama?", "calidad");
+  elegirMotivo("Un producto", "1", "11");
   cambiar("¿Qué pasó?", "  Se abre  ");
   cambiar("¿Por dónde se comunicó?", "whatsapp");
 };
@@ -66,7 +79,7 @@ describe("ReclamoModal", () => {
     fireEvent.click(guardar());
     await waitFor(() => expect(onGuardado).toHaveBeenCalledWith({ id: 9 }));
     expect(registrar).toHaveBeenCalledWith(expect.objectContaining({
-      cuenta_comercial: 1, motivo: "calidad", descripcion: "Se abre", canal: "whatsapp", prioridad: "normal",
+      cuenta_comercial: 1, opcion: 11, descripcion: "Se abre", canal: "whatsapp", prioridad: "normal",
       pedido: null, pedido_detalle: null, producto: null, contacto: null, cantidad_afectada: null, evidencias: [], involucrado: null,
     }));
   });
@@ -130,28 +143,55 @@ describe("ReclamoModal", () => {
     expect(onGuardado).not.toHaveBeenCalled();
   });
 
-  it("en un reclamo por atención pregunta por quién es", async () => {
+  it("por un producto ofrece solo motivos de producto, y no pregunta por personas", () => {
+    abrir();
+    elegirCliente("El Ceibo");
+    expect(screen.queryByLabelText("Categoría")).toBeNull();
+    elegirMotivo("Un producto", "1", "11");
+    expect(opciones("Categoría")).toEqual(["Confección"]);
+    expect(opciones("Motivo")).toEqual(["Sello abierto", "Mal troquelado"]);
+    expect(screen.getByLabelText("Producto del catálogo (opcional)")).toBeTruthy();
+    expect(screen.queryByLabelText("¿Contra quién?")).toBeNull();
+  });
+
+  it("contra una persona ofrece solo motivos de persona, y olvida lo del producto", async () => {
     abrir();
     llenar();
-    const pregunta = "¿Reclama por alguien de la empresa? (opcional)";
-    expect(screen.queryByLabelText(pregunta)).toBeNull();
-    cambiar("¿Por qué reclama?", "atencion");
-    expect(screen.getByRole("option", { name: "Rosa Vaca · Encargada de Ventas" })).toBeTruthy();
-    cambiar(pregunta, "7");
+    cambiar("Pedido (opcional)", "45");
+    cambiar("Producto del pedido (opcional)", "72");
+    fireEvent.click(screen.getByRole("button", { name: /Agregar contacto/ }));
+    cambiar("Cantidad afectada", "5");
+    fireEvent.click(screen.getByRole("radio", { name: "Una persona" }));
+    expect(guardar()).toHaveProperty("disabled", true);
+    expect(opciones("Categoría")).toEqual(["Atención"]);
+    elegirMotivo("Una persona", "3", "31");
+    expect(screen.queryByLabelText("Producto del pedido (opcional)")).toBeNull();
+    expect(screen.queryByLabelText("Cantidad afectada")).toBeNull();
+    expect(screen.getByText(/se entiende que es Juana Pérez/)).toBeTruthy();
+    cambiar("¿Contra quién?", "7");
     fireEvent.click(guardar());
-    await waitFor(() => expect(registrar).toHaveBeenCalledWith(expect.objectContaining({ motivo: "atencion", involucrado: 7 })));
+    await waitFor(() => expect(registrar).toHaveBeenCalledWith(expect.objectContaining({
+      opcion: 31, involucrado: 7, pedido: 45, pedido_detalle: null, producto: null, cantidad_afectada: null, unidad_afectada: "",
+    })));
+  });
+
+  it("uno anterior a las categorías se corrige sin obligar a clasificarlo", async () => {
+    abrir({ id: 9, numero: "REC-00009", cuenta_comercial: 1, opcion: null, dirigido_a: null, motivo_label: "Medidas", descripcion: "x", fecha_reclamo: "2026-12-20", canal: "email", pedido: null, prioridad: "normal", unidad_afectada: "", acciones_permitidas: ["corregir", "corregir_motivo"] } as unknown as Reclamo);
+    expect(screen.getByText(/Se registró como «Medidas»/)).toBeTruthy();
+    fireEvent.click(guardar("Guardar cambios"));
+    await waitFor(() => expect(corregir).toHaveBeenCalledWith({ id: 9, datos: expect.objectContaining({ opcion: null }) }));
   });
 
   it("la ejecutiva involucrada no puede cambiar el motivo", () => {
-    abrir({ id: 9, numero: "REC-00009", cuenta_comercial: 1, motivo: "atencion", descripcion: "x", canal: "email", pedido: null, prioridad: "normal", unidad_afectada: "", acciones_permitidas: ["corregir"] } as unknown as Reclamo);
-    expect(screen.getByLabelText("¿Por qué reclama?")).toHaveProperty("disabled", true);
+    abrir({ id: 9, numero: "REC-00009", cuenta_comercial: 1, opcion: 31, dirigido_a: "persona", descripcion: "x", canal: "email", pedido: null, prioridad: "normal", unidad_afectada: "", acciones_permitidas: ["corregir"] } as unknown as Reclamo);
+    expect(screen.getByLabelText("Motivo")).toHaveProperty("disabled", true);
     expect(screen.getByText(/solo lo cambia Gerencia/)).toBeTruthy();
   });
 
   it("desde un pedido llega con el cliente y el pedido elegidos, aunque no esté en la lista", async () => {
     render(<MemoryRouter><ReclamoModal clienteInicial={1} pedidoInicial={{ id: 12, numero: "PED-12" }} onClose={vi.fn()} onGuardado={onGuardado} /></MemoryRouter>);
     expect(screen.getByRole("option", { name: "PED-12" })).toBeTruthy();
-    cambiar("¿Por qué reclama?", "calidad");
+    elegirMotivo("Un producto", "1", "12");
     cambiar("¿Qué pasó?", "x");
     cambiar("¿Por dónde se comunicó?", "whatsapp");
     fireEvent.click(guardar());
@@ -160,15 +200,17 @@ describe("ReclamoModal", () => {
 
   it("corrige sin permitir cambiar el cliente, y conserva un contacto dado de baja", async () => {
     abrir({
-      id: 9, numero: "REC-00009", cuenta_comercial: 1, cliente_nombre: "El Ceibo", motivo: "calidad", descripcion: "Se abre", fecha_reclamo: "2026-12-20",
+      id: 9, numero: "REC-00009", cuenta_comercial: 1, cliente_nombre: "El Ceibo", opcion: 13, dirigido_a: "producto", descripcion: "Se abre", fecha_reclamo: "2026-12-20",
       canal: "email", pedido: null, pedido_detalle: null, producto: null, contacto: 6, contacto_nombre: "De baja", prioridad: "alta",
       cantidad_afectada: "5.00", unidad_afectada: "kg", acciones_permitidas: ["corregir", "corregir_motivo"],
     } as unknown as Reclamo);
     expect(screen.queryByLabelText("Cliente")).toBeNull();
     expect(screen.queryByLabelText("Fotos o PDF (opcional)")).toBeNull();
     expect(screen.getByLabelText("Persona que reclamó")).toHaveProperty("value", "6");
-    cambiar("¿Por qué reclama?", "medidas");
+    // El motivo guardado se conserva aunque ya no se ofrezca.
+    expect(opciones("Motivo")).toEqual(["Sello abierto", "Mal troquelado", "En desuso"]);
+    cambiar("Motivo", "12");
     fireEvent.click(guardar("Guardar cambios"));
-    await waitFor(() => expect(corregir).toHaveBeenCalledWith({ id: 9, datos: expect.objectContaining({ motivo: "medidas", contacto: 6, cantidad_afectada: "5.00" }) }));
+    await waitFor(() => expect(corregir).toHaveBeenCalledWith({ id: 9, datos: expect.objectContaining({ opcion: 12, contacto: 6, cantidad_afectada: "5.00" }) }));
   });
 });
