@@ -43,7 +43,7 @@ describe("cambiar un precio", () => {
     render(<CambiarPrecioModal precio={{ tipo: "material", id: 1, nombre: "Blanco", valor: "26.49" }} onSoloAqui={vi.fn()} onClose={vi.fn()} />);
     expect(screen.queryByRole("button", { name: "Solo para esta cotización" })).toBeNull();
   });
-  it.each(["0", "-2", "abc", ""])("no acepta «%s»", async (valor) => {
+  it.each(["0", "abc", ""])("no acepta «%s»", async (valor) => {
     render(<CambiarPrecioModal precio={MANO} onSoloAqui={vi.fn()} onClose={vi.fn()} />);
     escribir(valor);
     fireEvent.click(boton("Para todas desde hoy"));

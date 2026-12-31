@@ -55,3 +55,25 @@ it("si no se puede fabricar no muestra precio y ofrece pedir la revisión", asyn
   expect(screen.queryByText(/^Bs \d/)).toBeNull();
   expect(screen.queryByRole("button", { name: "Crear oferta comercial" })).toBeNull();
 });
+
+it("el descuento no acepta letras ni negativos, y uno mal escrito no deja crear la oferta", async () => {
+  evaluar.mockResolvedValue({ estado_global: "viable", viable_global: true, ruta: [], procesos_no_viables: [], resultados_por_proceso: {} });
+  get.mockImplementation((url: string) => Promise.resolve(url.includes("categorias") ? [{ id: 9, nombre: "Bolsas", activo: true }] : Object.entries(TABLAS).find(([clave]) => url.includes(clave))?.[1] ?? []));
+  abrir();
+  await llenar();
+  const crear = await screen.findByRole<HTMLButtonElement>("button", { name: "Crear oferta comercial" }, { timeout: 3000 });
+  await waitFor(() => expect(crear.disabled).toBe(false));
+  const casilla = screen.getByLabelText<HTMLInputElement>("En Bs");
+  const escribir = (valor: string) => fireEvent.change(casilla, { target: { value: valor } });
+  escribir("sadsadasd");
+  expect(casilla.value).toBe("");
+  escribir("-100");
+  expect(casilla.value).toBe("100");
+  for (const malo of ["1,2,3", "99999"]) {
+    escribir(malo);
+    expect(crear.disabled).toBe(true);
+    expect(screen.getByText(/Corrígelo o bórralo/)).toBeDefined();
+  }
+  escribir("100");
+  expect(crear.disabled).toBe(false);
+});

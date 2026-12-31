@@ -4,6 +4,7 @@ import { cn } from "@/utils";
 
 const CAJA = "mt-1 h-11 w-full rounded-lg border bg-background px-3 text-base font-medium text-foreground outline-none placeholder:font-normal placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/20";
 
+/** Solo entran cifras, coma y punto: ni letras ni el signo menos. */
 export function CampoNumero({ etiqueta, falta, valor, onCambio, ...resto }: {
   etiqueta: string;
   falta?: boolean;
@@ -16,7 +17,7 @@ export function CampoNumero({ etiqueta, falta, valor, onCambio, ...resto }: {
       <input
         {...resto}
         type="text" inputMode="decimal" autoComplete="off" value={valor}
-        onChange={(event) => onCambio(event.target.value)}
+        onChange={(event) => onCambio(event.target.value.replace(/[^\d.,]/g, ""))}
         aria-invalid={falta || undefined}
         className={cn(CAJA, falta ? "border-amber-500 ring-1 ring-amber-500" : "border-border")}
       />

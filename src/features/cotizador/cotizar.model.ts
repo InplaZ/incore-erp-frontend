@@ -300,6 +300,9 @@ export interface PrecioFinal {
   bajoElCosto: boolean;
 }
 
+/** Lo escrito en el descuento no es un número («1,2,3»). Vacío o cero es sin descuento. */
+export const descuentoMalEscrito = ({ valor }: DatosCotizar["descuento"]) => !/^\s*$|^0*[.,]?0*$/.test(valor) && !leerCantidad(valor, 8);
+
 export function calcularTotal(kilos: number, pesoUnitario: number, desglose: DesglosePrecio, factorFactura: number, descuento: DatosCotizar["descuento"]): PrecioFinal {
   const subtotal = kilos * desglose.precio;
   const escrito = descuento.en === "porcentaje" ? leerNumero(descuento.valor, 8) : leerCantidad(descuento.valor);

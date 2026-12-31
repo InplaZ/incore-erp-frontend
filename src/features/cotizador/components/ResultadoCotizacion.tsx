@@ -36,6 +36,7 @@ interface Props {
   factorFactura: LineaCosto | null;
   aviso: string;
   ofertaBloqueada: string;
+  descuentoMal: string;
   creando: boolean;
   enlaceOferta?: string;
   onEditar: (precio: PrecioEditable) => void;
@@ -94,7 +95,6 @@ function Precio({ datos, medidas, precio, pesoUnitario }: { datos: DatosCotizar;
         <Dato etiqueta="Por kilo" valor={`Bs ${dinero(precio.porKilo)}`} />
       </dl>
       {detalle && <p className="text-sm text-muted-foreground">{detalle}.</p>}
-      {precio.descuentoExcesivo && <Aviso fuerte="El descuento es igual o mayor que el total.">No se aplicó.</Aviso>}
       {precio.bajoElCosto && <Aviso fuerte="Con ese descuento vendes por debajo del costo.">Puedes seguir igual.</Aviso>}
       {precio.kilos < 100 && <Aviso fuerte="Son menos de 100 kg.">Puedes cotizar igual.</Aviso>}
     </div>
@@ -121,7 +121,8 @@ export default function ResultadoCotizacion(props: Props) {
           <div className="space-y-2">
             {estado === "por_confirmar" && <p className="text-sm text-muted-foreground">Al crear la oferta, Producción la recibe en Revisión técnica antes de enviarla.</p>}
             {props.ofertaBloqueada && <Aviso fuerte="No se puede crear la oferta desde aquí.">{props.ofertaBloqueada}</Aviso>}
-            <button type="button" onClick={props.onCrear} disabled={creando || !precio || Boolean(props.ofertaBloqueada)} className={PRINCIPAL}>{creando ? "Creando la oferta…" : "Crear oferta comercial"}</button>
+            {props.descuentoMal && <Aviso fuerte={props.descuentoMal}>No se aplicó. Corrígelo o bórralo para seguir.</Aviso>}
+            <button type="button" onClick={props.onCrear} disabled={creando || !precio || Boolean(props.ofertaBloqueada || props.descuentoMal)} className={PRINCIPAL}>{creando ? "Creando la oferta…" : "Crear oferta comercial"}</button>
             {siguiente}
             <p className="text-sm text-muted-foreground">No se guarda nada si no creas la oferta.</p>
           </div>
@@ -130,7 +131,8 @@ export default function ResultadoCotizacion(props: Props) {
           <div className="space-y-2">
             <p className="text-sm">El precio aparece cuando la medida se puede fabricar. Cambia la medida con el cliente o pide que Producción la revise.</p>
             {props.ofertaBloqueada && <Aviso fuerte="No se puede pedir la revisión desde aquí.">{props.ofertaBloqueada}</Aviso>}
-            <button type="button" onClick={props.onCrear} disabled={creando || !precio || Boolean(props.ofertaBloqueada)} className={PRINCIPAL}>{creando ? "Enviando a Producción…" : "Pedir revisión a Producción"}</button>
+            {props.descuentoMal && <Aviso fuerte={props.descuentoMal}>No se aplicó. Corrígelo o bórralo para seguir.</Aviso>}
+            <button type="button" onClick={props.onCrear} disabled={creando || !precio || Boolean(props.ofertaBloqueada || props.descuentoMal)} className={PRINCIPAL}>{creando ? "Enviando a Producción…" : "Pedir revisión a Producción"}</button>
             {siguiente}
           </div>
         )}

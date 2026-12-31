@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { DesglosePrecio } from "@/features/comercial/utils/precioCotizador";
 
 import {
-  armarOferta, calcularTotal, coloresDe, DATOS_VACIOS, especificar, filaMaterial, leerCantidad, leerNumero, margenInicial, medir,
+  armarOferta, calcularTotal, coloresDe, DATOS_VACIOS, descuentoMalEscrito, especificar, filaMaterial, leerCantidad, leerNumero, margenInicial, medir,
   type DatosCotizar,
 } from "./cotizar.model";
 import type { MargenComercial, MaterialCotizador } from "./cotizador.types";
@@ -73,6 +73,12 @@ describe("total", () => {
     expect(total("porcentaje", "100")).toMatchObject({ total: 8348.08, descuentoExcesivo: true });
     expect(total("monto", "9.000")).toMatchObject({ total: 8348.08, descuentoExcesivo: true });
   });
+});
+
+it("reconoce un descuento mal escrito", () => {
+  const mal = (valor: string) => descuentoMalEscrito({ en: "monto", valor });
+  expect(["", "0", "0,", "7,5", "1.250,50"].map(mal)).toEqual([false, false, false, false, false]);
+  expect(["sadsadasd", "-5", "1,2,3"].map(mal)).toEqual([true, true, true]);
 });
 
 describe("armarOferta", () => {

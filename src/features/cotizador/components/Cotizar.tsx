@@ -10,7 +10,7 @@ import { useProductosCategorias } from "@/features/productos/productos.hooks";
 import { cn } from "@/utils";
 
 import {
-  armarOferta, calcularTotal, coloresDe, DATOS_VACIOS, dictaminar, especificar, explicaMargen, filaMaterial, FONDO, leerCantidad, leerNumero,
+  armarOferta, calcularTotal, coloresDe, DATOS_VACIOS, descuentoMalEscrito, dictaminar, especificar, explicaMargen, filaMaterial, FONDO, leerCantidad, leerNumero,
   margenInicial, materialesConPrecio, medir, NOMBRE_MATERIAL, tienePeso, TITULO, TROQUELES, TROQUELES_SIN_OFERTA, unidadDe,
   type Campo, type DatosCotizar, type EstadoResultado,
 } from "../cotizar.model";
@@ -135,6 +135,10 @@ export default function Cotizar() {
   const enPorcentaje = en === "porcentaje" ? valor : precio && !precio.descuentoExcesivo ? redondo(Number(porcentajeDeMonto(leerCantidad(valor), subtotal))) : "";
   const enBs = en === "monto" ? valor : precio && !precio.descuentoExcesivo ? redondo(subtotal * leerNumero(valor, 8) / 100) : "";
 
+  // Con un descuento que no se puede aplicar no se sigue: la oferta saldría sin él.
+  const descuentoMal = descuentoMalEscrito(datos.descuento) ? "El descuento no es un número."
+    : precio?.descuentoExcesivo ? "El descuento es igual o mayor que el total." : "";
+
   // ── Oferta ──
   const categoria = categorias.find((c) => c.activo && c.nombre.trim().toLowerCase() === (bolsa ? "bolsas" : "bobinas"))
     ?? categorias.find((c) => c.activo && c.nombre.toLowerCase().includes(bolsa ? "bolsa" : "bobina"));
@@ -142,7 +146,7 @@ export default function Cotizar() {
     : bolsa && TROQUELES_SIN_OFERTA.has(datos.troquel) ? `Ofertas comerciales todavía no acepta el troquel ${etiquetaDe(TROQUELES, datos.troquel)}.` : "";
 
   const crearOferta = async () => {
-    if (creando.current || !cliente.cuentaId || !categoria || !calculado.precio || !precio) return;
+    if (creando.current || !cliente.cuentaId || !categoria || !calculado.precio || !precio || descuentoMal) return;
     creando.current = true;
     setCliente((actual) => ({ ...actual, abierto: false }));
     setAviso("");
@@ -235,8 +239,8 @@ export default function Cotizar() {
           <div role="group" aria-label="Descuento al cliente">
             <span className="text-sm font-semibold text-foreground">Descuento al cliente (opcional)</span>
             <div className="mt-1 grid grid-cols-2 gap-3">
-              <CampoNumero etiqueta="En %" placeholder="0" valor={enPorcentaje} falta={en === "porcentaje" && precio?.descuentoExcesivo} onCambio={(v) => cambiar({ descuento: { en: "porcentaje", valor: v } })} />
-              <CampoNumero etiqueta="En Bs" placeholder="0" valor={enBs} falta={en === "monto" && precio?.descuentoExcesivo} onCambio={(v) => cambiar({ descuento: { en: "monto", valor: v } })} />
+              <CampoNumero etiqueta="En %" placeholder="0" valor={enPorcentaje} falta={en === "porcentaje" && Boolean(descuentoMal)} onCambio={(v) => cambiar({ descuento: { en: "porcentaje", valor: v } })} />
+              <CampoNumero etiqueta="En Bs" placeholder="0" valor={enBs} falta={en === "monto" && Boolean(descuentoMal)} onCambio={(v) => cambiar({ descuento: { en: "monto", valor: v } })} />
             </div>
             <p className="mt-1.5 text-sm text-muted-foreground">Llena una y la otra se calcula sola.</p>
           </div>
@@ -247,7 +251,7 @@ export default function Cotizar() {
           <ResultadoCotizacion
             estado={estado} texto={texto} datos={datos} medidas={medidas} veredicto={estado === "error" || estado === "calculando" ? null : veredicto} precio={precio} sinPrecio={sinPrecio}
             pesoUnitario={pesoUnitario} desglose={desglose} costos={costos} margenNombre={margen?.nombre ?? ""} factorFactura={lineaFactor}
-            aviso={aviso} ofertaBloqueada={ofertaBloqueada} creando={formalizar.isPending} enlaceOferta={revision?.enlace}
+            aviso={aviso} ofertaBloqueada={ofertaBloqueada} descuentoMal={descuentoMal} creando={formalizar.isPending} enlaceOferta={revision?.enlace}
             onEditar={setEditando} onCrear={() => setCliente((actual) => ({ ...actual, abierto: true }))} onSiguiente={siguienteCliente}
             onReintentar={() => { tablas.filter((t) => t.isError).forEach((t) => void t.refetch()); evaluacion.reintentar(); }}
           />
