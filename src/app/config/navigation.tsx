@@ -1,4 +1,4 @@
-import { Home, PanelsTopLeft, BriefcaseBusiness, Package, Users, PhoneCallIcon, ShoppingCart, Workflow, Factory, CalculatorIcon, HandCoins, ClipboardList, Tags, CalendarRange, ListOrdered, CirclePlay, BadgeCheck, Blend, ArrowRightLeft, MonitorPlay, NotebookPen, PackageCheck, MessageSquareWarning } from "lucide-react";
+import { Home, PanelsTopLeft, BriefcaseBusiness, Package, Users, PhoneCallIcon, ShoppingCart, Workflow, Factory, HandCoins, ClipboardList, Tags, CalendarRange, ListOrdered, CirclePlay, BadgeCheck, Blend, ArrowRightLeft, MonitorPlay, NotebookPen, PackageCheck, MessageSquareWarning } from "lucide-react";
 
 import type { SidebarItem } from "../../components/navigation";
 
@@ -91,13 +91,6 @@ export const navigationItems: NavigationItem[] = [
     label: "Cotizador",
     href: "/cotizador",
     icon: <HandCoins className="size-5" />,
-  },
-  {
-    id: "simulador",
-    group: "Comercial",
-    label: "Simulador",
-    href: "/simulador",
-    icon: <CalculatorIcon className="size-5" />,
   },
   {
     id: "pedidos-ids",

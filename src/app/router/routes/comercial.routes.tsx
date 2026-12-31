@@ -1,4 +1,5 @@
 import { lazy } from "react";
+import { Navigate } from "react-router-dom";
 import type { AppRoute } from "../route.types";
 
 const ComercialPage = lazy(
@@ -26,10 +27,6 @@ const DetalleCliente = lazy(
 
 const RequerimientoDetallePage = lazy(
     () => import("@/features/comercial/pages/RequerimientoDetallePage")
-)
-
-const Simulador = lazy(
-    () => import("@/features/comercial/components/ofertas/Simulador")
 )
 
 const Maquinas = lazy(
@@ -68,7 +65,7 @@ export const comercialRoutes: AppRoute[] = [
     },
     {
         path: "simulador",
-        element: <Simulador />
+        element: <Navigate to="/cotizador" replace />
     },
     {
         path: "maquinas",

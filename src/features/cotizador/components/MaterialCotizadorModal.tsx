@@ -220,6 +220,7 @@ export default function MaterialCotizadorModal({
               <option value="PEBD">PEBD - Baja densidad</option>
               <option value="PEAD">PEAD - Alta densidad</option>
               <option value="PP">PP - Polipropileno</option>
+              <option value="BOPP">BOPP - Polipropileno biorientado</option>
               <option value="OTRO">Otro</option>
             </select>
           </Field>

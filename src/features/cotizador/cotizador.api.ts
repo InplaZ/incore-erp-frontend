@@ -8,6 +8,9 @@ import type {
   MargenComercial,
   CalculoCotizador,
   CalcularCotizacionRequest,
+  CambioPrecio,
+  HistorialPrecios,
+  PreciosPorMes,
 } from "./cotizador.types";
 
 // ============================================================
@@ -58,7 +61,7 @@ export const materialesCotizadorApi = {
 
 export type TarifaImpresionInput = Pick<
   TarifaImpresion,
-  "nombre" | "categoria_colores" | "importe" | "activo"
+  "nombre" | "categoria_colores" | "costo_por_kg" | "activo"
 >;
 
 export const tarifasImpresionApi = {
@@ -144,7 +147,7 @@ export const margenesComercialesApi = {
     ),
 
   delete: async (id: number): Promise<void> =>
-    api.delete<void>(`/cotizador/tarifas-impresion/${id}/`),
+    api.delete<void>(`/cotizador/margenes/${id}/`),
 };
 
 // ============================================================
@@ -165,4 +168,18 @@ export const calculosCotizadorApi = {
       "/cotizador/calculos/calcular/",
       data,
     ),
+};
+
+// ============================================================
+// HISTORIAL DE PRECIOS
+// ============================================================
+
+export const historialPreciosApi = {
+  list: (): Promise<HistorialPrecios> => api.get<HistorialPrecios>("/cotizador/cambios-precio/"),
+
+  porMes: (): Promise<PreciosPorMes> => api.get<PreciosPorMes>("/cotizador/cambios-precio/por-mes/"),
+
+  /** Deja constancia de un valor usado en una sola cotización: el general no cambia. */
+  registrarSoloUna: (data: { codigo: "mano_obra" | "costos_indirectos"; valor: string }): Promise<CambioPrecio> =>
+    api.post<CambioPrecio>("/cotizador/cambios-precio/solo-una/", data),
 };

@@ -101,3 +101,41 @@ export interface CalculoCotizador {
   created_at: string;
 }
 
+// ============================================================
+// HISTORIAL DE PRECIOS
+// ============================================================
+
+export type TipoPrecio = "material" | "impresion" | "parametro";
+
+export interface CambioPrecio {
+  id: number;
+  tipo: TipoPrecio;
+  objeto_id: number;
+  nombre: string;
+  /** null si el precio se creó con ese valor. */
+  valor_anterior: string | null;
+  valor_nuevo: string;
+  alcance: "todas" | "una";
+  usuario_nombre: string;
+  created_at: string;
+}
+
+export interface HistorialPrecios {
+  /** Todos los registrados; `cambios` trae los más recientes. */
+  total: number;
+  cambios: CambioPrecio[];
+}
+
+export interface PreciosPorMes {
+  /** «2026-12», del más antiguo al actual. */
+  meses: string[];
+  filas: Array<{
+    tipo: TipoPrecio;
+    objeto_id: number;
+    nombre: string;
+    /** Valor con el que cerró cada mes; null si todavía no se registraba. */
+    cierres: Array<string | number | null>;
+    /** De los dos últimos meses; null si falta alguno. */
+    promedio: string | number | null;
+  }>;
+}

@@ -26,14 +26,14 @@ interface TarifaImpresionModalProps {
 interface TarifaForm {
   nombre: string;
   categoria_colores: "" | "1" | "2" | "3" | "4" | "FULL";
-  importe: string;
+  costo_por_kg: string;
   activo: boolean;
 }
 
 const initialForm: TarifaForm = {
   nombre: "",
   categoria_colores: "",
-  importe: "",
+  costo_por_kg: "",
   activo: true,
 };
 
@@ -60,7 +60,7 @@ export default function TarifaImpresionModal({
       setForm({
         nombre: tarifa.nombre,
         categoria_colores: tarifa.categoria_colores ?? "",
-        importe: tarifa.importe,
+        costo_por_kg: tarifa.costo_por_kg,
         activo: tarifa.activo,
       });
     } else {
@@ -88,7 +88,7 @@ export default function TarifaImpresionModal({
     setError("");
 
     const nombre = form.nombre.trim();
-    const importe = Number(form.importe);
+    const costo = Number(form.costo_por_kg);
 
     if (!nombre) {
       setError("Ingresa el nombre de la tarifa de impresión.");
@@ -101,11 +101,11 @@ export default function TarifaImpresionModal({
     }
 
     if (
-      !form.importe.trim() ||
-      !Number.isFinite(importe) ||
-      importe < 0
+      !form.costo_por_kg.trim() ||
+      !Number.isFinite(costo) ||
+      costo < 0
     ) {
-      setError("Ingresa un importe por cara válido, mayor o igual a cero.");
+      setError("Ingresa un costo por kilo válido, mayor o igual a cero.");
       return;
     }
 
@@ -120,7 +120,7 @@ export default function TarifaImpresionModal({
     const payload = {
       nombre,
       categoria_colores: form.categoria_colores,
-      importe: form.importe.trim(),
+      costo_por_kg: form.costo_por_kg.trim(),
       activo: form.activo,
     };
 
@@ -205,15 +205,15 @@ export default function TarifaImpresionModal({
               onChange={(e) => updateField("categoria_colores", e.target.value as TarifaForm["categoria_colores"])}
             >
               <option value="">Seleccionar categoría</option>
-              <option value="1">1 color</option>
-              <option value="2">2 colores</option>
+              <option value="1">1 a 2 colores</option>
+              {form.categoria_colores === "2" && <option value="2">2 colores (no se usa: vale la de 1 a 2)</option>}
               <option value="3">3 colores</option>
               <option value="4">4 colores</option>
               <option value="FULL">FULL · más de 4 colores</option>
             </select>
           </Field>
 
-          <Field label="Importe fijo por cara (Bs) *">
+          <Field label="Costo por kilo y por cara (Bs) *">
             <input
               required
               type="number"
@@ -221,9 +221,9 @@ export default function TarifaImpresionModal({
               step="0.01"
               className={inputClass}
               placeholder="0.00"
-              value={form.importe}
+              value={form.costo_por_kg}
               onChange={(e) =>
-                updateField("importe", e.target.value)
+                updateField("costo_por_kg", e.target.value)
               }
             />
           </Field>

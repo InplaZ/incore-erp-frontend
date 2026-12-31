@@ -11,6 +11,7 @@ import {
   parametrosCotizadorApi,
   margenesComercialesApi,
   calculosCotizadorApi,
+  historialPreciosApi,
   type MaterialCotizadorInput,
   type TarifaImpresionInput,
   type MargenComercialInput,
@@ -23,6 +24,7 @@ import type {
   ParametroCotizador,
   MargenComercial,
   CalculoCotizador,
+  TipoPrecio,
 } from "./cotizador.types";
 
 // ============================================================
@@ -55,6 +57,12 @@ export const cotizadorQueryKeys = {
 
   margen: (id: number) =>
     [...cotizadorQueryKeys.margenes(), id] as const,
+
+  historial: () =>
+    [...cotizadorQueryKeys.all, "historial"] as const,
+
+  porMes: () =>
+    [...cotizadorQueryKeys.all, "por-mes"] as const,
 
   calculos: () =>
     [...cotizadorQueryKeys.all, "calculos"] as const,
@@ -362,5 +370,45 @@ export function useCalcularCotizacion() {
         data,
       );
     },
+  });
+}
+
+// ============================================================
+// HISTORIAL DE PRECIOS
+// ============================================================
+
+export function useHistorialPrecios() {
+  return useQuery({ queryKey: cotizadorQueryKeys.historial(), queryFn: historialPreciosApi.list });
+}
+
+export function usePreciosPorMes() {
+  return useQuery({ queryKey: cotizadorQueryKeys.porMes(), queryFn: historialPreciosApi.porMes });
+}
+
+/** Un precio cambiado se ve en todo lo que sale de él: el Cotizador, su historial y el precio de los productos. */
+export function useRefrescarPrecios() {
+  const queryClient = useQueryClient();
+  return () => Promise.all([
+    queryClient.invalidateQueries({ queryKey: cotizadorQueryKeys.all }),
+    queryClient.invalidateQueries({ queryKey: ["productos"] }),
+  ]);
+}
+
+export function useCambiarPrecio() {
+  const refrescar = useRefrescarPrecios();
+  return useMutation({
+    mutationFn: ({ tipo, id, valor }: { tipo: TipoPrecio; id: number; valor: string }): Promise<unknown> =>
+      tipo === "material" ? materialesCotizadorApi.update(id, { costo_por_kg: valor })
+        : tipo === "impresion" ? tarifasImpresionApi.update(id, { costo_por_kg: valor })
+          : parametrosCotizadorApi.update(id, { valor }),
+    onSuccess: refrescar,
+  });
+}
+
+export function useRegistrarSoloUna() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: historialPreciosApi.registrarSoloUna,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: cotizadorQueryKeys.historial() }),
   });
 }
